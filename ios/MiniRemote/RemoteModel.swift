@@ -629,14 +629,14 @@ final class RemoteModel: ObservableObject {
 
 extension RemoteModel {
     /**
-     * The power key. Not connected: turns the TV on. Connected: asks the TV whether it's on (where
-     * it can tell). Off (standby, still on the network): turns it on. On, or it can't tell: askOff
-     * opens the "Turn off?" sheet.
+     * The power key: opens the "Turn on?" sheet (ask(true)) or the "Turn off?" one (ask(false)).
+     * Not connected: Turn on. Connected: asks the TV whether it's on (where it can tell); off
+     * (standby, still on the network) is Turn on; on, or it can't tell, is Turn off.
      */
-    func powerTap(askOff: @escaping () -> Void) {
-        if demo { askOff(); return }
+    func powerTap(ask: @escaping (_ off: Bool) -> Void) {
+        if demo { ask(false); return }
         guard active != nil else { say("Choose a TV first"); return }
-        guard let a = adapter, link == .ready else { wake(); return }
+        guard let a = adapter, link == .ready else { ask(true); return }
         // Ask the TV, but wait at most 1.5 s: past that, go by what it last said.
         final class Decided { var done = false }
         let once = Decided()
@@ -644,7 +644,7 @@ extension RemoteModel {
             guard let self, !once.done, self.adapter === a else { return }
             once.done = true
             if let fresh { self.tvOn = fresh }
-            if self.tvOn == false { self.wake() } else { askOff() }
+            ask(self.tvOn == false)
         }
         Task { decide(await a.isOn()) }
         Task { try? await Task.sleep(nanoseconds: 1_500_000_000); decide(nil) }
