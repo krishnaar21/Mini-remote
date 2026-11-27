@@ -26,6 +26,8 @@ struct HomeView: View {
 
     @State private var pad = PadState()
     @State private var askPower = false
+    /** The power sheet offers Turn on (the TV is off: not connected, or in standby and says so) rather than Turn off. */
+    @State private var powerOn = false
     @State private var pendingOk: Task<Void, Never>?
     @State private var lastTwoTap: TimeInterval = 0
 
@@ -92,10 +94,16 @@ struct HomeView: View {
         .onChange(of: vm.link) { _, l in vm.followNowOn(l == .ready) }
         .onDisappear { vm.followNowOn(false) }
         .sheet(isPresented: $askPower) {
-            ConfirmSheet(title: "Turn off \(vm.active.map { shortName($0.name, $0.brand.label) } ?? "the TV")?",
-                         // Known to be on: say what happens. Can't tell (it may be in standby): hedge.
-                         text: vm.tvOn == true ? "It goes to standby. Tap power again to turn it on." : "If the TV is already off, this turns it on.",
-                         action: "Turn off", symbol: "power") { vm.press(.power) }
+            let name = vm.active.map { shortName($0.name, $0.brand.label) } ?? "the TV"
+            if powerOn {
+                ConfirmSheet(title: "Turn on \(name)?", text: "It can take a few seconds to wake up.",
+                             action: "Turn on", danger: false, symbol: "power") { vm.wake() }
+            } else {
+                ConfirmSheet(title: "Turn off \(name)?",
+                             // Known to be on: say what happens. Can't tell (it may be in standby): hedge.
+                             text: vm.tvOn == true ? "It goes to standby. Tap power again to turn it on." : "If the TV is already off, this turns it on.",
+                             action: "Turn off", symbol: "power") { vm.press(.power) }
+            }
         }
     }
 
@@ -130,9 +138,9 @@ struct HomeView: View {
                 .coach("tv")
                 .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
                 Spacer(minLength: 0)
-                // Off (not reachable, or in standby and says so): turn it on. On, or can't tell: ask before turning it off.
+                // Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off.
                 GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
-                    if vm.active == nil { openDevices() } else { vm.powerTap { askPower = true } }
+                    if vm.active == nil { openDevices() } else { vm.powerTap { off in powerOn = off; askPower = true } }
                 }
                 .coach("power")
             }
