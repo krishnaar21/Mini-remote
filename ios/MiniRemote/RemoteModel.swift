@@ -38,6 +38,12 @@ final class RemoteModel: ObservableObject {
     @Published private(set) var nowOn: NowOn?
     /** The TV's own volume, when it tells us (Android TV, LG, most Samsung). */
     @Published private(set) var tvVolume: TvVolume?
+    /**
+     * Whether the connected TV is on: true / false when it says so (LG, Android TV, Roku, newer
+     * Samsung), nil when it can't tell. Many TVs stay connected in standby, so the power key
+     * reads this to turn the TV on instead of asking to turn it off.
+     */
+    @Published private(set) var tvOn: Bool?
     /** Bumps when the TV asks for a keyboard: the Search sheet opens. */
     @Published var keyboardAsk = 0
     /** The TV's inputs, for the More sheet. */
@@ -150,6 +156,7 @@ final class RemoteModel: ObservableObject {
         devices = [Device(id: "demo", name: "Demo TV", host: "192.168.1.20", brand: .ANDROID_TV)]
         activeId = "demo"
         link = .ready
+        tvOn = true
         tvVolume = TvVolume(level: 24, max: 100, muted: false)
         nowOn = NowOn(name: "Netflix", live: false, positionMs: 1_204_000, durationMs: 2_710_000)
     }
@@ -276,7 +283,9 @@ final class RemoteModel: ObservableObject {
                     onPin: { pin in Task { @MainActor in self.updateDevice(d.id) { $0.pin = pin } } },
                     askCode: { err in await self.askCode(d.name, err) })
                 self.tvVolume = nil
+                self.tvOn = nil
                 a.onVolume = { v in Task { @MainActor in self.tvVolume = v; self.muted = v.muted } }
+                a.onPower = { on in Task { @MainActor in if self.activeId == d.id { self.tvOn = on } } }
                 a.onDropped = { [weak a] in Task { @MainActor in if let a { self.dropped(d, a) } } }
                 // A text box got focus on the TV: the phone keyboard opens if the phone is what's
                 // driving it (something sent from here in the last 20 s), not the physical remote.
@@ -289,6 +298,7 @@ final class RemoteModel: ObservableObject {
                 self.link = .ready
                 self.redials = 0
                 self.refreshVolume(after: 0)
+                Task { if let on = await a.isOn(), self.adapter === a { self.tvOn = on } }
                 // Remember the TV's network address so it can be woken later.
                 if d.mac == nil { Task { if let m = await a.macAddress() { self.updateDevice(d.id) { $0.mac = m } } } }
                 self.fetchName(d)
@@ -317,6 +327,7 @@ final class RemoteModel: ObservableObject {
     func disconnect() {
         connectTask?.cancel()
         adapter?.close(); adapter = nil
+        tvOn = nil
         codeAnswer?.resume(returning: nil); codeAnswer = nil
         pairPrompt = nil
         link = .idle
@@ -617,16 +628,61 @@ final class RemoteModel: ObservableObject {
 /* ------------------------------------------------ wake, voice, more */
 
 extension RemoteModel {
-    /** Turns the TV on: Roku's PowerOn, or Wake-on-LAN with its saved network address; then connects. */
+    /**
+     * The power key. Not connected: turns the TV on. Connected: asks the TV whether it's on (where
+     * it can tell). Off (standby, still on the network): turns it on. On, or it can't tell: askOff
+     * opens the "Turn off?" sheet.
+     */
+    func powerTap(askOff: @escaping () -> Void) {
+        if demo { askOff(); return }
+        guard active != nil else { say("Choose a TV first"); return }
+        guard let a = adapter, link == .ready else { wake(); return }
+        // Ask the TV, but wait at most 1.5 s: past that, go by what it last said.
+        final class Decided { var done = false }
+        let once = Decided()
+        let decide: (Bool?) -> Void = { [weak self] fresh in
+            guard let self, !once.done, self.adapter === a else { return }
+            once.done = true
+            if let fresh { self.tvOn = fresh }
+            if self.tvOn == false { self.wake() } else { askOff() }
+        }
+        Task { decide(await a.isOn()) }
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); decide(nil) }
+    }
+
+    /** Where to allow waking over the network, said when a TV in standby didn't wake. */
+    private func wakeHint(_ d: Device) -> String {
+        switch d.brand {
+        case .LG: return "\(d.name) didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › Devices)."
+        case .SAMSUNG: return "\(d.name) didn't turn on. On the TV, turn on Power On with Mobile (Settings › General › Network › Expert Settings)."
+        case .ROKU: return "\(d.name) didn't turn on. On the TV, turn on Fast TV start (Settings › System › Power)."
+        default: return "\(d.name) didn't turn on. Use the TV's own remote this time."
+        }
+    }
+
+    /** Turns the TV on: its own power-on where it has one, else Wake-on-LAN with its saved network address; then connects. */
     func wake() {
         guard let d = active else { say("Choose a TV first"); return }
         feel.fire(.heavy)
         Task {
-            if let a = adapter, link == .ready, await a.powerOn() { say("Turning on \(d.name)"); return }
+            // Connected while in standby: the TV can say when it's on.
+            let standby = link == .ready ? adapter : nil
+            if let a = standby, await a.powerOn() { say("Turning on \(d.name)"); tvOn = true; return }
             guard let mac = d.mac else { say("\(d.name) can't be turned on from here yet. Connect once while it's on."); return }
             let ok = await Task.detached { Wol.wake(mac: mac, host: d.host) }.value
             guard ok else { say("Couldn't wake \(d.name) from this iPhone"); return }
-            say("Waking \(d.name)…")
+            say(standby != nil ? "Turning on \(d.name)…" : "Waking \(d.name)…")
+            if let a = standby {
+                // Still connected: wait for the TV to say it's on.
+                for _ in 0..<6 {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard adapter === a else { return }
+                    let on = await a.isOn() ?? tvOn
+                    if on == true { tvOn = true; return }
+                }
+                if tvOn == false { say(wakeHint(d)) }
+                return
+            }
             for _ in 0..<6 {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
                 if link == .ready { return }

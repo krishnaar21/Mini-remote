@@ -8,6 +8,13 @@ protocol RemoteAdapter: AnyObject {
     var onVolume: ((TvVolume) -> Void)? { get set }
     /** An open connection broke by itself (not after close()). */
     var onDropped: (() -> Void)? { get set }
+    /** The TV said by itself that it turned on (true) or off (false) (LG, Android TV). */
+    var onPower: ((Bool) -> Void)? { get set }
+    /**
+     * Whether the TV is on (picture showing): true / false when it says so, nil when it can't tell.
+     * Many TVs stay on the network in standby, so being connected doesn't mean they're on.
+     */
+    func isOn() async -> Bool?
     /** Asks the TV for its volume; nil when it can't tell. */
     func readVolume() async -> TvVolume?
     /** The TV's network address, inputs, waking from standby, and the whole-text-box path. */
@@ -40,6 +47,8 @@ extension RemoteAdapter {
     func listInputs() async -> [TvInput] { [] }
     func switchInput(_ id: String) async throws { throw UserFacing("Pick the input on the TV", unsupported: true) }
     func powerOn() async -> Bool { false }
+    var onPower: ((Bool) -> Void)? { get { nil } set {} }
+    func isOn() async -> Bool? { nil }
     var replacesText: Bool { false }
     func setText(_ text: String) async throws { throw UserFacing("Typing isn't supported on this TV yet", unsupported: true) }
     func typeText(_ text: String) async throws { throw UserFacing("Typing isn't supported on this TV yet", unsupported: true) }
@@ -138,6 +147,16 @@ final class RokuAdapter: RemoteAdapter {
     }
     func switchInput(_ id: String) async throws { try await Http.post(base + "launch/" + enc(id)) }
     func powerOn() async -> Bool { (try? await Http.post(base + "keypress/PowerOn")) != nil }
+    /** device-info's power-mode: PowerOn when the picture is on; DisplayOff / Ready / Suspend in standby. Sticks say Headless. */
+    func isOn() async -> Bool? {
+        guard let x = try? await Http.get(base + "query/device-info"),
+              let mode = firstMatch("<power-mode>([^<]*)</power-mode>", in: x).map({ $0[1].trimmingCharacters(in: .whitespaces) }) else { return nil }
+        switch mode {
+        case "PowerOn": return true
+        case "DisplayOff", "Ready", "Suspend", "PowerOff": return false
+        default: return nil
+        }
+    }
     func close() {}
 }
 
@@ -247,6 +266,17 @@ final class SamsungAdapter: RemoteAdapter {
               let m = d["wifiMac"] as? String, !m.isEmpty else { return nil }
         return m
     }
+    /** The REST info's PowerState ("on" / "standby"), sent by 2018-and-later TVs; nil on older ones. */
+    func isOn() async -> Bool? {
+        guard let s = try? await Http.get("http://\(host):8001/api/v2/"), let j = json(s), let d = j["device"] as? [String: Any],
+              let st = (d["PowerState"] as? String)?.lowercased() else { return nil }
+        return st == "on" ? true : st == "standby" ? false : nil
+    }
+    /** In standby with the connection still open, the power key turns it on. */
+    func powerOn() async -> Bool {
+        guard ws != nil, await isOn() == false else { return false }
+        return (try? await send(.power)) != nil
+    }
     /** No input list over this channel: the HDMI keys. */
     func listInputs() async -> [TvInput] { (1...4).map { TvInput(id: "KEY_HDMI\($0)", name: "HDMI \($0)") } + [TvInput(id: "KEY_TV", name: "TV")] }
     func switchInput(_ id: String) async throws {
@@ -289,7 +319,12 @@ final class LgAdapter: RemoteAdapter {
     private var playing = false
     var onVolume: ((TvVolume) -> Void)?
     var onDropped: (() -> Void)?
+    var onPower: ((Bool) -> Void)?
     private var alive = false
+    /** The last power state the TV reported (nil: it hasn't, or won't say). */
+    private var power: Bool?
+    /** On, but with only the screen turned off: turnOnScreen lights it again. */
+    private var screenOff = false
 
     init(host: String, token: String?, pin: String?, onToken: @escaping (String) -> Void, onPin: @escaping (String) -> Void) {
         self.host = host; self.token = token; self.pin = pin; self.onToken = onToken; self.onPin = onPin
@@ -317,9 +352,41 @@ final class LgAdapter: RemoteAdapter {
 
     func readVolume() async -> TvVolume? { parseVolume((try? await request("ssap://audio/getVolume"))?["payload"] as? [String: Any]) }
 
+    /**
+     * getPowerState's answer. With Quick Start+ an LG TV that's "off" stays on the network in
+     * Active Standby, so the connection alone doesn't say it's on. "Screen Off" counts as off here:
+     * the picture is dark, and Turn on lights it.
+     */
+    private func parsePower(_ p: [String: Any]?) -> Bool? {
+        guard let state = p?["state"] as? String, !state.isEmpty else { return nil }
+        let processing = (p?["processing"] as? String) ?? ""
+        screenOff = state == "Screen Off"
+        if ["Power Off", "Suspend", "Standby"].contains(where: { processing.localizedCaseInsensitiveContains($0) }) { return false }
+        switch state {
+        case "Active", "Screen Saver": return true
+        case "Screen Off", "Active Standby", "Suspend", "Power Off": return false
+        default: return nil
+        }
+    }
+
+    func isOn() async -> Bool? {
+        if let on = parsePower((try? await request("ssap://com.webos.service.tvpower/power/getPowerState"))?["payload"] as? [String: Any]) {
+            power = on; return on
+        }
+        return power
+    }
+
+    /** Only the screen off: light it. In Active Standby the TV needs Wake-on-LAN ("TV On With Mobile"). */
+    func powerOn() async -> Bool {
+        guard screenOff else { return false }
+        return (try? await request("ssap://com.webos.service.tvpower/power/turnOnScreen", ["standbyMode": "active"])) != nil
+    }
+
     private let manifest: [String: Any] = ["manifestVersion": 1, "appVersion": "1.1", "permissions": [
         "LAUNCH", "CONTROL_AUDIO", "CONTROL_POWER", "CONTROL_INPUT_TEXT", "CONTROL_MOUSE_AND_KEYBOARD",
         "CONTROL_INPUT_MEDIA_PLAYBACK", "READ_INSTALLED_APPS", "READ_INPUT_DEVICE_LIST", "READ_NETWORK_STATE", "CONTROL_INPUT_TV",
+        // Whether the TV is on or in standby (the power key turns it on), and lighting the screen again.
+        "READ_POWER_STATE", "CONTROL_TV_SCREEN",
     ]]
 
     private func tryConnect(_ url: String) async throws -> WS {
@@ -331,6 +398,11 @@ final class LgAdapter: RemoteAdapter {
             let type = j["type"] as? String
             let id = j["id"] as? String ?? ""
             if id == "vol" { if let v = self.parseVolume(j["payload"] as? [String: Any]) { self.onVolume?(v) }; return }
+            // Power state, sent again whenever it changes. Refused (no permission, older webOS): stays unknown.
+            if id == "pwr" {
+                if type != "error", let on = self.parsePower(j["payload"] as? [String: Any]) { self.power = on; self.onPower?(on) }
+                return
+            }
             if type == "registered" {
                 if let k = (j["payload"] as? [String: Any])?["client-key"] as? String, !k.isEmpty { self.token = k; self.onToken(k) }
                 registered.succeed(())
@@ -362,6 +434,7 @@ final class LgAdapter: RemoteAdapter {
         if pin == nil, let seen = s.delegate.seen { onPin(seen) }
         // Keep the volume in step: the TV sends it again whenever it changes.
         try? await s.send(jsonString(["type": "subscribe", "id": "vol", "uri": "ssap://audio/getVolume"]))
+        try? await s.send(jsonString(["type": "subscribe", "id": "pwr", "uri": "ssap://com.webos.service.tvpower/power/getPowerState"]))
     }
 
     @discardableResult
