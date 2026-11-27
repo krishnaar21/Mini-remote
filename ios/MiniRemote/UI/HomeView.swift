@@ -93,7 +93,9 @@ struct HomeView: View {
         .onDisappear { vm.followNowOn(false) }
         .sheet(isPresented: $askPower) {
             ConfirmSheet(title: "Turn off \(vm.active.map { shortName($0.name, $0.brand.label) } ?? "the TV")?",
-                         text: "If the TV is already off, this turns it on.", action: "Turn off", symbol: "power") { vm.press(.power) }
+                         // Known to be on: say what happens. Can't tell (it may be in standby): hedge.
+                         text: vm.tvOn == true ? "It goes to standby. Tap power again to turn it on." : "If the TV is already off, this turns it on.",
+                         action: "Turn off", symbol: "power") { vm.press(.power) }
         }
     }
 
@@ -128,9 +130,9 @@ struct HomeView: View {
                 .coach("tv")
                 .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
                 Spacer(minLength: 0)
-                GlassKey(symbol: "power", label: "Power", size: 52, icon: 19) {
-                    // Off (not reachable): wake it. On: ask before turning it off.
-                    if vm.active == nil { openDevices() } else if vm.link != .ready { vm.wake() } else { askPower = true }
+                // Off (not reachable, or in standby and says so): turn it on. On, or can't tell: ask before turning it off.
+                GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
+                    if vm.active == nil { openDevices() } else { vm.powerTap { askPower = true } }
                 }
                 .coach("power")
             }

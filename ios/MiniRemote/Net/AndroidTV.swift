@@ -290,6 +290,9 @@ final class AndroidTvAdapter: RemoteAdapter {
     private var reader: Task<Void, Never>?
     var onVolume: ((TvVolume) -> Void)?
     var onDropped: (() -> Void)?
+    var onPower: ((Bool) -> Void)?
+    /** RemoteStart.started: whether the TV is on. It keeps this link open in standby and says when that changes. */
+    private var power: Bool?
     /** The TV asked for a keyboard (a text box got focus). */
     var onKeyboard: (() -> Void)?
     private var up = false
@@ -429,6 +432,10 @@ final class AndroidTvAdapter: RemoteAdapter {
                         self?.voiceWait?.succeed(long(v, 1) ?? 0)
                     } else if sub(m, 31) != nil {
                         self?.onVoiceDone?()
+                    } else if m[40] != nil {
+                        // RemoteStart: the TV turned on (started = true) or went to standby (false, or left out).
+                        let on = (sub(m, 40).flatMap { long($0, 1) } ?? 0) != 0
+                        self?.power = on; self?.onPower?(on)
                     } else if let v = sub(m, 50) {
                         // RemoteSetVolumeLevel: max (6), level (7), muted (8), sent whenever it changes.
                         let mx = Int(long(v, 6) ?? 0)
@@ -457,6 +464,14 @@ final class AndroidTvAdapter: RemoteAdapter {
     func send(_ k: RemoteKey) async throws {
         guard let c = Self.keys[k] else { throw missing(k, "this TV") }
         try await key(c)
+    }
+
+    func isOn() async -> Bool? { power }
+
+    /** In standby the link stays up, and the power key turns it on. Only sent when it's known to be off. */
+    func powerOn() async -> Bool {
+        guard power == false else { return false }
+        return (try? await key(26)) != nil // KEYCODE_POWER
     }
 
     /** Opens an app: a full app link, or a package name (via its Play Store launch link). */
