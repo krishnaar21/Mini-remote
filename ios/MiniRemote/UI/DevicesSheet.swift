@@ -17,8 +17,6 @@ struct DevicesSheet: View {
     @State private var heights: [String: CGFloat] = DevicesSheet.known
     /** A page has a sheet open over it: the whole TV sheet (title bar too) blurs behind it. */
     @State private var covered = false
-    /** Settings is about to open: the sheet grows to full height first. */
-    @State private var growing = false
     private static var known: [String: CGFloat] = [:]
 
     /** The bar with the title and buttons, the grabber above it, and room at the foot. */
@@ -26,23 +24,20 @@ struct DevicesSheet: View {
 
     /** Fits the page showing; Settings (and the pages under it) are long, so they get the full height. */
     private var detent: PresentationDetent {
-        if growing || path.contains(.settings) { return .large }
+        if path.contains(.settings) { return .large }
         guard let h = heights[path.last.map { "\($0)" } ?? "root"] else { return .large }
         return .height(max(260, h + chrome))
     }
 
     /**
-     * Grows the sheet to full height, then slides Settings in. Pushed at the small height, the
-     * page was laid out in the small sheet and only its first rows showed until the sheet caught up.
+     * Settings opens straight at full height, with no slide: pushed with the usual slide while the
+     * sheet was still small, it was laid out in the small sheet and only its first rows showed
+     * until the sheet caught up; growing the sheet first showed the TV list stretched for a moment.
      */
     private func openSettings() {
-        guard !growing else { return }
-        if detent == .large { path.append(.settings); return }
-        growing = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            path.append(.settings)
-            growing = false
-        }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { path.append(.settings) }
     }
 
     var body: some View {
