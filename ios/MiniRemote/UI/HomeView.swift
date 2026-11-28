@@ -89,8 +89,9 @@ struct HomeView: View {
                     topBar.frame(width: KEYROW_W).padding(.top, 30)
                     middle.padding(.top, 14)
                     if touchStyle {
+                        // Sits lower than the rows of circles: the foot here holds only what's playing.
                         TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
-                            .padding(.top, 10).padding(.bottom, 56)
+                            .padding(.top, 18).padding(.bottom, 34)
                     } else {
                         KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                             .padding(.top, 10).padding(.bottom, 56)
@@ -149,6 +150,10 @@ struct HomeView: View {
                 .coach("tv")
                 .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
                 Spacer(minLength: 0)
+                // Touch has no pages of circles: More (keys, inputs, apps) sits up here, by power.
+                if touchStyle {
+                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: 52, icon: 18, action: openMore)
+                }
                 // Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off.
                 GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
                     if vm.active == nil { openDevices() } else { vm.powerTap { off in powerOn = off; askPower = true } }
@@ -167,7 +172,14 @@ struct HomeView: View {
                 switch deck {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
                 case .trackpad:
-                    if touchStyle { trackpad(width: min(g.size.width, KEYROW_W), height: g.size.height).coach("dial") }
+                    if touchStyle {
+                        // A little taller than wide, at the top; the room left over goes above the keys.
+                        let w = min(g.size.width, KEYROW_W)
+                        VStack(spacing: 0) {
+                            trackpad(width: w, height: min(g.size.height, w * 1.08)).coach("dial")
+                            Spacer(minLength: 0)
+                        }
+                    }
                     else { let t = min(g.size.width - 8, g.size.height, KEYROW_W); trackpad(width: t, height: t) }
                 case .dial: dial(size: s)
                 }
