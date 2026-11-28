@@ -410,7 +410,7 @@ private struct SettingsPage: View {
             VStack(spacing: 18) {
                 SHead(text: "Remote")
                 SCard {
-                    row(s.controlStyle == "trackpad" ? "hand.draw" : "circle.circle", "Control", s.controlStyle == "trackpad" ? "Trackpad" : "Dial") { open = "control" }
+                    row(s.controlStyle == "dial" ? "circle.circle" : (s.controlStyle == "touch" ? "hand.tap" : "hand.draw"), "Control", s.controlStyle == "touch" ? "Touch" : (s.controlStyle == "trackpad" ? "Trackpad" : "Dial")) { open = "control" }
                     SLine()
                     row("square.grid.2x2", "Quick access", s.appsIn == "more" ? "More sheet" : "Home page") { open = "apps" }
                     SLine()
@@ -529,6 +529,8 @@ private struct SettingsSheets: View {
                     choice("circle.circle", "Dial", "Arrows and OK; turn for volume", s.controlStyle == "dial") { set { $0.controlStyle = "dial" } }
                     SLine()
                     choice("hand.draw", "Trackpad", "Swipe to move, tap to select", s.controlStyle == "trackpad") { set { $0.controlStyle = "trackpad" } }
+                    SLine()
+                    choice("hand.tap", "Touch", "Big swipe area, four keys", s.controlStyle == "touch") { set { $0.controlStyle = "touch" } }
                 }
             case "apps":
                 SheetTitle(title: "Quick access", sub: "Where your apps sit.").padding(.top, 28)

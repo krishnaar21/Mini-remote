@@ -121,11 +121,21 @@ struct ContentView: View {
                 .transition(.opacity)
                 .id(line)
             } else { Spacer() }
-            PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
-                vm.feel.fire(.tick)
-                withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
+            if vm.settings.controlStyle == "touch" {
+                // Touch has no pages of circles: one quiet More key instead (keys, inputs, apps).
+                Button { vm.feel.fire(.tick); showMore = true } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(T.ink)
+                        .frame(width: 40, height: 40).background(Circle().fill(T.key))
+                }
+                .buttonStyle(Pressable())
+                .accessibilityLabel("More: keys, inputs and apps")
+            } else {
+                PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
+                    vm.feel.fire(.tick)
+                    withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
+                }
+                .coach("pills")
             }
-            .coach("pills")
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
         .frame(width: KEYROW_W)
@@ -165,6 +175,8 @@ extension ContentView {
             case "sleep": showSleep = true
             case "homeicons": showIcons = true
             case "depth": var st = vm.settings; st.depth = true; vm.update(st)
+            case "touch": var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
+            case "touchdepth": var st = vm.settings; st.controlStyle = "touch"; st.depth = true; vm.update(st)
             case "welcome": var st = vm.settings; st.onboarded = false; vm.update(st)
             case "tour": var st = vm.settings; st.toured = false; vm.update(st)
             case "page2": keyPage = 1
