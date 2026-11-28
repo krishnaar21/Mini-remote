@@ -51,24 +51,24 @@ extension View {
     }
 
     /**
-     * What's behind an open sheet: blurred and darkened, so the sheet stands on its own and
-     * nothing underneath reads through or around it (iOS 26's floating sheets leave a gap).
+     * What's behind an open sheet: softly blurred and dimmed, so it still reads as the page you
+     * came from (like the design's scrim) while the sheet stands on its own. The page itself is
+     * blurred rather than covered with a material: a material over these dark surfaces flattened
+     * everything to one colour, so the page behind looked blank with only its header showing.
      */
     func sheetBackdrop(_ on: Bool) -> some View {
-        // The system's own blur material, faded in as a sheet opens. It's removed at once when the
-        // sheet closes (a swiped sheet only reports closing once it's already gone, so any fade-out
-        // there reads as lag), and it isn't in the view tree at all while no sheet is open.
-        self.overlay {
-            if on {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Color.black.opacity(Look.p.light ? 0.18 : 0.42)
+        // Fades in as a sheet opens; goes at once when it closes (a swiped sheet only reports
+        // closing once it's already gone, so any fade-out there reads as lag).
+        self
+            .animation(on ? .easeOut(duration: 0.16) : nil) { $0.blur(radius: on ? 7 : 0, opaque: true) }
+            .overlay {
+                if on {
+                    Color.black.opacity(Look.p.light ? 0.16 : 0.34)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .identity))
                 }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .identity))
             }
-        }
     }
 
     /** A short grabber pill at the top of a sheet (the system one is wide). */
