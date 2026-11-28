@@ -229,6 +229,16 @@ final class TlsLink {
         conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: tls))
     }
 
+    /** The TV took the connection but turned down the handshake (it no longer trusts this phone's key). */
+    static func refused(_ e: Error) -> Bool {
+        guard let n = e as? NWError else { return false }
+        switch n {
+        case .tls: return true
+        case .posix(let c): return c == .ECONNRESET || c == .ECONNABORTED
+        default: return false
+        }
+    }
+
     func open(_ timeout: Double = 8) async throws {
         let ready = Once<Void>()
         let peer = self.peer
@@ -382,8 +392,10 @@ final class AndroidTvAdapter: RemoteAdapter {
     private func openRemote(_ id: SecIdentity) async throws {
         let l = TlsLink(host: host, port: 6466, identity: id, pin: pin)
         do { try await l.open() } catch {
-            if error is CertChanged || pin == nil { throw error }
-            throw UserFacing("The TV no longer recognises this phone. Remove it and add it again to re-pair.")
+            // Only a refused handshake means the TV forgot this phone. A TV that's asleep, off or
+            // on another network fails differently and is reported as unreachable (and retried).
+            if error is CertChanged || pin == nil || !TlsLink.refused(error) { throw error }
+            throw UserFacing("The TV doesn't recognise this phone any more.", repair: true)
         }
         link = l
         let ready = Once<Void>()

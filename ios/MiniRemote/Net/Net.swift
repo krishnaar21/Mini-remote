@@ -6,7 +6,9 @@ import Security
 struct UserFacing: LocalizedError {
     let message: String
     var unsupported = false
-    init(_ m: String, unsupported: Bool = false) { message = m; self.unsupported = unsupported }
+    /** The TV turned this phone away: pairing again fixes it (the toast offers Re-pair). */
+    var repair = false
+    init(_ m: String, unsupported: Bool = false, repair: Bool = false) { message = m; self.unsupported = unsupported; self.repair = repair }
     var errorDescription: String? { message }
 }
 
