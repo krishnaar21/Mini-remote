@@ -181,15 +181,37 @@ struct ConfirmSheet: View {
     }
 }
 
+/**
+ * Messages and errors: a rounded card near the top of the screen, under the top bar and clear of
+ * the dial and keys. Long messages wrap; an [action] (like Re-pair) sits on the right.
+ */
 struct ToastChip: View {
     let text: String?
+    var action: ToastAction? = nil
+    var accent: Color = T.ink
     var body: some View {
         if let text {
-            Text(text).font(.system(size: 13.5, weight: .medium)).foregroundStyle(T.ink)
-                .padding(.horizontal, 18).padding(.vertical, 11)
-                .background(Capsule().fill(T.container))
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                .accessibilityAddTraits(.updatesFrequently)
+            HStack(spacing: 12) {
+                Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(T.ink)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(action == nil ? .center : .leading)
+                if let action {
+                    Button { action.run() } label: {
+                        Text(action.label).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent)
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(Capsule().fill(T.high))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.leading, 18).padding(.trailing, action == nil ? 18 : 8).padding(.vertical, action == nil ? 11 : 8)
+            .frame(maxWidth: 360)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
+            .shadow(color: .black.opacity(Look.p.light ? 0.12 : 0.35), radius: 12, y: 4)
+            .padding(.horizontal, 20)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.updatesFrequently)
         }
     }
 }

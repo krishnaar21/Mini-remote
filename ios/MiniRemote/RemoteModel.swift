@@ -15,6 +15,8 @@ final class RemoteModel: ObservableObject {
     @Published private(set) var link: Link = .idle
     @Published private(set) var toast: String?
     @Published private(set) var toastKey: RemoteKey?
+    /** A button on the toast (e.g. Re-pair), when there's one thing to do about the message. */
+    @Published private(set) var toastAction: ToastAction?
     @Published private(set) var scanning = false
     @Published private(set) var found: [Device] = []
     @Published private(set) var lastError: String?
@@ -238,13 +240,13 @@ final class RemoteModel: ObservableObject {
         if n.count > common { textOps?.yield(String(n[common...])) }
     }
 
-    func say(_ t: String, _ key: RemoteKey? = nil) {
-        toast = t; toastKey = key
+    func say(_ t: String, _ key: RemoteKey? = nil, action: ToastAction? = nil) {
+        toast = t; toastKey = key; toastAction = action
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(1.1e9 + 45e6 * Double(min(t.count, 80))))
+            try? await Task.sleep(nanoseconds: UInt64((action != nil ? 5e9 : 1.1e9) + 45e6 * Double(min(t.count, 80))))
             if Task.isCancelled { return }
-            self?.toast = nil; self?.toastKey = nil
+            self?.toast = nil; self?.toastKey = nil; self?.toastAction = nil
         }
     }
 
@@ -322,7 +324,9 @@ final class RemoteModel: ObservableObject {
                     msg = "\(d.name) answered, but the secure connection failed."
                 } else { msg = "Couldn't connect to \(d.name)" }
                 self.lastError = msg
-                self.say(msg)
+                if (error as? UserFacing)?.repair == true {
+                    self.say(msg, action: ToastAction(label: "Re-pair") { [weak self] in self?.repair(d) })
+                } else { self.say(msg) }
                 self.feel.fire(.error)
             }
         }
@@ -408,6 +412,14 @@ final class RemoteModel: ObservableObject {
     func rename(_ id: String, _ name: String) {
         let n = String(name.trimmingCharacters(in: .whitespaces).prefix(30))
         if !n.isEmpty { updateDevice(id) { $0.name = n } }
+    }
+
+    /** Forgets the pairing with this TV and connects again, so it shows a new code to enter. */
+    func repair(_ d: Device) {
+        toastTask?.cancel(); toast = nil; toastKey = nil; toastAction = nil
+        updateDevice(d.id) { $0.pin = nil; $0.token = nil }
+        activeId = d.id; store.activeId = d.id
+        connect(d, quiet: false)
     }
 
     func remove(_ d: Device) {
@@ -971,4 +983,12 @@ func prettyPackage(_ pkg: String) -> String {
     let pick = parts.reversed().first { !skip.contains($0.lowercased()) && $0.count > 1 } ?? parts.last ?? pkg
     let spaced = pick.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
     return spaced.prefix(1).uppercased() + spaced.dropFirst()
+}
+
+/** A button on a toast: a short label and what it does. */
+struct ToastAction: Equatable {
+    let id = UUID()
+    let label: String
+    let run: @MainActor () -> Void
+    static func == (a: ToastAction, b: ToastAction) -> Bool { a.id == b.id }
 }

@@ -17,6 +17,8 @@ struct DevicesSheet: View {
     @State private var heights: [String: CGFloat] = DevicesSheet.known
     /** A page has a sheet open over it: the whole TV sheet (title bar too) blurs behind it. */
     @State private var covered = false
+    /** Settings is about to open: the sheet grows to full height first. */
+    @State private var growing = false
     private static var known: [String: CGFloat] = [:]
 
     /** The bar with the title and buttons, the grabber above it, and room at the foot. */
@@ -24,9 +26,23 @@ struct DevicesSheet: View {
 
     /** Fits the page showing; Settings (and the pages under it) are long, so they get the full height. */
     private var detent: PresentationDetent {
-        if path.contains(.settings) { return .large }
+        if growing || path.contains(.settings) { return .large }
         guard let h = heights[path.last.map { "\($0)" } ?? "root"] else { return .large }
         return .height(max(260, h + chrome))
+    }
+
+    /**
+     * Grows the sheet to full height, then slides Settings in. Pushed at the small height, the
+     * page was laid out in the small sheet and only its first rows showed until the sheet caught up.
+     */
+    private func openSettings() {
+        guard !growing else { return }
+        if detent == .large { path.append(.settings); return }
+        growing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            path.append(.settings)
+            growing = false
+        }
     }
 
     var body: some View {
@@ -36,7 +52,7 @@ struct DevicesSheet: View {
                 .onAppear { if path.isEmpty && !start.isEmpty { path = start } }
                 .navigationTitle("Choose a TV").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) { Button { path.append(.settings) } label: { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }
+                    ToolbarItem(placement: .navigationBarLeading) { Button(action: openSettings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }
                     ToolbarItem(placement: .navigationBarTrailing) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close") }
                 }
                 .navigationDestination(for: Route.self) { r in
