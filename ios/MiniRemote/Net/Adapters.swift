@@ -389,10 +389,15 @@ final class LgAdapter: RemoteAdapter {
         "READ_POWER_STATE", "CONTROL_TV_SCREEN",
     ]]
 
+    /// The socket itself didn't open (port closed, TLS refused): another port may still work.
+    private struct NotOpened: Error { let cause: Error }
+
     private func tryConnect(_ url: String) async throws -> WS {
         guard let u = URL(string: url) else { throw UserFacing("Bad address") }
         let registered = Once<Void>()
+        let opened = Once<Void>()
         let s = WS(u, pin: url.hasPrefix("wss") ? pin : nil)
+        s.delegate.onOpen = { opened.succeed(()) }
         s.onText = { [weak self] text in
             guard let self, let j = json(text) else { return }
             let type = j["type"] as? String
@@ -407,17 +412,20 @@ final class LgAdapter: RemoteAdapter {
                 if let k = (j["payload"] as? [String: Any])?["client-key"] as? String, !k.isEmpty { self.token = k; self.onToken(k) }
                 registered.succeed(())
             } else if type == "error" && id == "register" {
-                registered.fail(UserFacing((j["error"] as? String) ?? "Pairing refused"))
+                // Usually "403 User denied access" (No on the TV, or its prompt timed out).
+                registered.fail(UserFacing("The TV didn't allow Mini Remote. Try again and choose Yes on the TV."))
             }
             self.lock.lock(); let p = self.pending.removeValue(forKey: id); self.lock.unlock()
             p?.succeed(j)
         }
         s.onFail = { [weak self, weak s] e in
+            opened.fail(e)
             registered.fail(e)
             guard let self, let s, self.ws === s, self.alive else { return }
             self.alive = false; self.ws = nil; self.pointer = nil; self.onDropped?()
         }
         s.start()
+        do { try await opened.wait(8) } catch { s.close(); throw NotOpened(cause: error) }
         var payload: [String: Any] = ["forcePairing": false, "pairingType": "PROMPT", "manifest": manifest]
         if let t = token { payload["client-key"] = t }
         try await s.send(jsonString(["type": "register", "id": "register", "payload": payload]))
@@ -427,8 +435,20 @@ final class LgAdapter: RemoteAdapter {
 
     func connect() async throws {
         close()
-        // Encrypted only (port 3001): Mini Remote supports TVs from 2017 on, which have it.
-        let s = try await tryConnect("wss://\(host):3001")
+        let s: WS
+        if pin != nil {
+            // Paired over TLS before: never drop back to the unencrypted port.
+            do { s = try await tryConnect("wss://\(host):3001") } catch let e as NotOpened { throw e.cause }
+        } else {
+            // Encrypted port 3001 first (webOS 4+, and current firmware, which may close 3000).
+            // Only when nothing opened there, plain port 3000: the TV never saw a pairing request on
+            // 3001, so it can't ask twice. Older webOS (1-3, some 2018-19 sets on old firmware) only
+            // listens on 3000. Unencrypted, but it stays on the home network (HostValidator).
+            do { s = try await tryConnect("wss://\(host):3001") }
+            catch is NotOpened {
+                do { s = try await tryConnect("ws://\(host):3000") } catch let e as NotOpened { throw e.cause }
+            }
+        }
         ws = s
         alive = true
         if pin == nil, let seen = s.delegate.seen { onPin(seen) }
