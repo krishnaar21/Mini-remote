@@ -121,15 +121,8 @@ struct ContentView: View {
                 .transition(.opacity)
                 .id(line)
             } else { Spacer() }
-            if vm.settings.controlStyle == "touch" {
-                // Touch has no pages of circles: one quiet More key instead (keys, inputs, apps).
-                Button { vm.feel.fire(.tick); showMore = true } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(T.ink)
-                        .frame(width: 40, height: 40).background(Circle().fill(T.key))
-                }
-                .buttonStyle(Pressable())
-                .accessibilityLabel("More: keys, inputs and apps")
-            } else {
+            // Touch has no pages of circles (its More key sits in the top bar).
+            if vm.settings.controlStyle != "touch" {
                 PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
                     vm.feel.fire(.tick)
                     withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
