@@ -316,7 +316,11 @@ final class RemoteModel: ObservableObject {
                 let msg: String
                 if let u = error as? UserFacing { msg = u.message }
                 else if error is CertChanged { msg = "\(d.name)'s certificate changed. Remove and add it again if you reset it." }
-                else { msg = "Couldn't reach \(d.name)" }
+                else if let u = error as? URLError, [.cannotConnectToHost, .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost].contains(u.code) {
+                    msg = "Couldn't reach \(d.name) at \(d.host). Check it's on and on the same Wi-Fi as this iPhone."
+                } else if let u = error as? URLError, u.code.rawValue <= -1200 && u.code.rawValue >= -1206 {
+                    msg = "\(d.name) answered, but the secure connection failed."
+                } else { msg = "Couldn't connect to \(d.name)" }
                 self.lastError = msg
                 self.say(msg)
                 self.feel.fire(.error)
@@ -356,19 +360,39 @@ final class RemoteModel: ObservableObject {
     }
 
     func addAndSelect(_ d: Device) {
-        devices = devices.filter { $0.id != d.id } + [d]
+        // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
+        devices = devices.filter { $0.id != d.id && $0.host != d.host } + [d]
         store.saveDevices(devices)
         found = found.filter { $0.host != d.host }
         select(d)
     }
 
-    func addManual(_ host: String, _ brand: Brand) -> (String?, Device?) {
-        let h = host.trimmingCharacters(in: .whitespaces)
-        guard HostValidator.isPrivateIPv4(h) else { return ("Enter a home-network address like 192.168.1.20.", nil) }
-        let d = Device(id: "\(brand.rawValue.lowercased())-\(h)", name: brand.label, host: h, brand: brand)
-        addAndSelect(d)
-        fetchName(d)
-        return (nil, d)
+    /// True while a typed-in address is being checked.
+    @Published private(set) var checkingManual = false
+
+    /// Checks a typed-in address before saving it: is something there, and which TV is it?
+    /// [brand] nil = work it out. Returns an error to show, or the saved device (pairing starts).
+    /// A TV already saved at that address with the same brand keeps its pairing.
+    func addManual(_ host: String, _ brand: Brand?) async -> (String?, Device?) {
+        guard let h = HostValidator.normalize(host) else { return ("Enter the TV's address as four numbers, like 192.168.1.20.", nil) }
+        guard HostValidator.isPrivateIPv4(h) else {
+            return ("That isn't a home Wi-Fi address. TV addresses start with 192.168, 10 or 172.16 to 172.31.", nil)
+        }
+        guard !checkingManual else { return (nil, nil) }
+        checkingManual = true
+        defer { checkingManual = false }
+        switch await Discovery.check(h, brand) {
+        case .tv(let found):
+            let d = devices.first(where: { $0.id == found.id }) ?? found
+            addAndSelect(d)
+            fetchName(d)
+            return (nil, d)
+        case .silent:
+            return ("Nothing answered at \(h). Check the TV is on, the address matches Settings › Network on the TV, and this iPhone is on the same Wi-Fi.", nil)
+        case .unknown:
+            return (brand == nil ? "Something answered at \(h), but it doesn't look like a TV. Choose the TV's brand and try again."
+                    : "Something answered at \(h), but not like a \(brand!.label) TV. Check the address and brand.", nil)
+        }
     }
 
     /** Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says. */

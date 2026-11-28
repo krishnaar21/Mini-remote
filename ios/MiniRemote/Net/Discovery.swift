@@ -27,8 +27,42 @@ enum Discovery {
         return String(ip[..<dot])
     }
 
-    /** The ports that give a TV away: Roku, Samsung, LG, Android / Google TV. */
-    private static let tvPorts: [UInt16] = [8060, 8001, 3000, 6466]
+    /** The ports that give a TV away: Roku, Samsung, LG (plain and secure), Android / Google TV. */
+    private static let tvPorts: [UInt16] = [8060, 8001, 3000, 3001, 6466]
+
+    /** Every port each brand's remote control uses, for checking a typed-in address. */
+    static let brandPorts: [Brand: [UInt16]] = [.ROKU: [8060], .SAMSUNG: [8001, 8002], .LG: [3001, 3000], .ANDROID_TV: [6466, 6467]]
+
+    /** What a typed-in address turned out to be. */
+    enum Check {
+        /** Identified (or the chosen brand's ports answer). */
+        case tv(Device)
+        /** Nothing answered on any TV port: wrong address, TV off, or another Wi-Fi. */
+        case silent
+        /** Something answered, but not like a supported TV (or the chosen brand). */
+        case unknown
+    }
+
+    /**
+     * Looks at one address the user typed. Slower knocks than [scan] (a TV's Wi-Fi can take a
+     * moment to wake), and LG counts with either port, since a typed address is meant to be a TV.
+     * [brand] nil = work it out; a clear answer from another brand wins over a wrong pick.
+     */
+    static func check(_ host: String, _ brand: Brand?) async -> Check {
+        guard HostValidator.isPrivateIPv4(host) else { return .silent }
+        let ports = Array(Set(brandPorts.values.flatMap { $0 }))
+        var open = Set<UInt16>()
+        await withTaskGroup(of: UInt16?.self) { k in
+            for p in ports { k.addTask { await portOpen(host, p, wait: 1.5) ? p : nil } }
+            for await r in k { if let r { open.insert(r) } }
+        }
+        if open.isEmpty { return .silent }
+        if let d = await probe(host, open, lenient: true) { return .tv(d) }
+        if let b = brand, (brandPorts[b] ?? []).contains(where: open.contains) {
+            return .tv(Device(id: "\(b.rawValue.lowercased())-\(host)", name: await nameOf(host, b) ?? b.label, host: host, brand: b))
+        }
+        return .unknown
+    }
 
     /**
      * Two passes, so empty addresses cost almost nothing: a quick knock on the TV ports of every
@@ -92,6 +126,29 @@ enum Discovery {
         return String(v.prefix(30))
     }
 
+    /** Whether [host] answers SSDP as an LG webOS TV ("SERVER: WebOS/…" in its reply). */
+    private static func ssdpSaysWebOs(_ host: String) async -> Bool {
+        let c = NWConnection(host: NWEndpoint.Host(host), port: 1900, using: .udp)
+        let lock = NSLock()
+        var yes = false
+        let ask = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n".data(using: .utf8)!
+        func receive() {
+            c.receiveMessage { data, _, _, err in
+                if let data, let t = String(data: data, encoding: .utf8), firstMatch("(?im)^server:.*(webos|lge)", in: t) != nil {
+                    lock.withLock { yes = true }
+                }
+                if err == nil && !lock.withLock({ yes }) { receive() }
+            }
+        }
+        c.stateUpdateHandler = { st in
+            if case .ready = st { c.send(content: ask, completion: .idempotent); c.send(content: ask, completion: .idempotent); receive() }
+        }
+        c.start(queue: .global())
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        c.cancel()
+        return lock.withLock { yes }
+    }
+
     /** Asks [host] where its UPnP descriptions are (unicast SSDP) and reads a friendlyName. */
     private static func ssdpName(_ host: String) async -> String? {
         let c = NWConnection(host: NWEndpoint.Host(host), port: 1900, using: .udp)
@@ -134,7 +191,7 @@ enum Discovery {
         return ok
     }
 
-    private static func probe(_ host: String, _ open: Set<UInt16>) async -> Device? {
+    private static func probe(_ host: String, _ open: Set<UInt16>, lenient: Bool = false) async -> Device? {
         if open.contains(8060), let xml = try? await Http.get("http://\(host):8060/query/device-info", session: Http.probe) {
             let name = firstMatch("<user-device-name>(.*?)</user-device-name>", in: xml)?[1]
                 ?? firstMatch("<friendly-device-name>(.*?)</friendly-device-name>", in: xml)?[1] ?? "Roku"
@@ -144,8 +201,18 @@ enum Discovery {
             let n = ((json(j)?["device"] as? [String: Any])?["name"] as? String) ?? ""
             return Device(id: "samsung-\(host)", name: n.isEmpty ? "Samsung TV" : n, host: host, brand: .SAMSUNG)
         }
-        if open.contains(3000), await portOpen(host, 3001) { return Device(id: "lg-\(host)", name: await nameOf(host, .LG) ?? "LG TV", host: host, brand: .LG) }
-        if open.contains(6466), await portOpen(host, 6467) { return Device(id: "android_tv-\(host)", name: await nameOf(host, .ANDROID_TV) ?? "Google TV", host: host, brand: .ANDROID_TV) }
+        let lg3000 = open.contains(3000)
+        let lg3001 = open.contains(3001)
+        // Both LG ports, or one and the TV says it's webOS. Typed addresses (lenient) need just one:
+        // a scan shouldn't call a computer running a dev server on 3000 an LG TV.
+        var isLg = lg3000 && lg3001
+        if !isLg && (lg3000 || lg3001) {
+            if lenient { isLg = true } else { isLg = await ssdpSaysWebOs(host) }
+        }
+        if isLg { return Device(id: "lg-\(host)", name: await nameOf(host, .LG) ?? "LG TV", host: host, brand: .LG) }
+        var atv6467 = open.contains(6467)
+        if open.contains(6466) && !atv6467 { atv6467 = await portOpen(host, 6467) }
+        if open.contains(6466), atv6467 { return Device(id: "android_tv-\(host)", name: await nameOf(host, .ANDROID_TV) ?? "Google TV", host: host, brand: .ANDROID_TV) }
         return nil
     }
 }

@@ -26,6 +26,18 @@ enum HostValidator {
         guard o.count == 4, o.allSatisfy({ $0 <= 255 }) else { return false }
         return o[0] == 10 || (o[0] == 172 && (16...31).contains(o[1])) || (o[0] == 192 && o[1] == 168)
     }
+
+    /// Tidies a typed address into plain dotted form ("192.168.001.020 " -> "192.168.1.20"), or nil
+    /// when it isn't four numbers 0-255.
+    static func normalize(_ input: String) -> String? {
+        var t = input.trimmingCharacters(in: .whitespaces)
+        while t.hasSuffix(".") { t.removeLast() }
+        let p = t.split(separator: ".", omittingEmptySubsequences: false)
+        guard p.count == 4 else { return nil }
+        let o = p.compactMap { s -> Int? in (1...3).contains(s.count) && s.allSatisfy({ ("0"..."9").contains($0) }) ? Int(s) : nil }
+        guard o.count == 4, o.allSatisfy({ $0 <= 255 }) else { return nil }
+        return o.map(String.init).joined(separator: ".")
+    }
 }
 
 /** SHA-256 (base64) of a certificate's DER bytes. */
@@ -153,6 +165,8 @@ final class WS {
         delegate = PinDelegate(expected: pin)
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 30
+        // Older TVs (LG webOS 3/4, early Tizen) only speak older TLS. The pin proves it's the same TV.
+        c.tlsMinimumSupportedProtocolVersion = .TLSv10
         session = URLSession(configuration: c, delegate: delegate, delegateQueue: nil)
         task = session.webSocketTask(with: url)
     }

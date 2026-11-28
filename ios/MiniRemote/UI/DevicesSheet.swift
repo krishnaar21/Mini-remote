@@ -284,7 +284,8 @@ private struct ManualPage: View {
     @ObservedObject var vm: RemoteModel
     @Binding var path: [Route]
     @State private var ip = ""
-    @State private var brand: Brand = .ROKU
+    /// nil = work out the brand from what answers at the address (the usual case).
+    @State private var brand: Brand?
     @State private var err: String?
     var body: some View {
         Page {
@@ -293,15 +294,22 @@ private struct ManualPage: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(T.high)).foregroundStyle(T.ink)
                 .onChange(of: ip) { _, _ in err = nil }
             Text("Brand").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 18).padding(.bottom, 8)
-            Picker("Brand", selection: $brand) { ForEach(Brand.allCases) { Text($0.label).tag($0) } }.pickerStyle(.menu)
+            Picker("Brand", selection: $brand) {
+                Text("Detect automatically").tag(Brand?.none)
+                ForEach(Brand.allCases) { Text($0.label).tag(Brand?.some($0)) }
+            }.pickerStyle(.menu).disabled(vm.checkingManual)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 52)
                 .background(RoundedRectangle(cornerRadius: 12).fill(T.high))
             Text(err ?? " ").font(.system(size: 13)).foregroundStyle(Color(hex: 0xFF8A8A)).padding(.top, 8)
-            WideButton(title: "Continue") {
-                let (e, d) = vm.addManual(ip, brand)
-                if let e { err = e; vm.feel.fire(.error) } else if let d { path.append(.pair(d.id)) }
+            WideButton(title: vm.checkingManual ? "Checking \(HostValidator.normalize(ip) ?? ip)…" : "Continue") {
+                guard !vm.checkingManual else { return }
+                Task {
+                    let (e, d) = await vm.addManual(ip, brand)
+                    if let e { err = e; vm.feel.fire(.error) } else if let d { path.append(.pair(d.id)) }
+                }
             }
-            Text("Find it on your TV under Settings › Network. Only home-network addresses (like 192.168…) are accepted.")
+            .disabled(vm.checkingManual || ip.isEmpty)
+            Text("Find it on the TV under Settings › Network, in the Wi-Fi or connection details. The TV must be on.")
                 .font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 18)
         }
         .navigationTitle("Enter an address").navigationBarTitleDisplayMode(.inline)
