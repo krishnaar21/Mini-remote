@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension Color {
     init(hex: UInt32, alpha: Double = 1) {
@@ -52,23 +53,25 @@ extension View {
 
     /**
      * What's behind an open sheet: softly blurred and dimmed, so it still reads as the page you
-     * came from (like the design's scrim) while the sheet stands on its own. The page itself is
-     * blurred rather than covered with a material: a material over these dark surfaces flattened
-     * everything to one colour, so the page behind looked blank with only its header showing.
+     * came from (like the design's scrim) while the sheet stands on its own. The blur is the
+     * system's own (a UIVisualEffectView laid over the page, so it blurs whatever is drawn there,
+     * UIKit or SwiftUI), held at a fraction of its full strength: full strength flattened the dark
+     * pages into one colour, and SwiftUI's `.blur` on a whole screen drew clipped fragments.
      */
     func sheetBackdrop(_ on: Bool) -> some View {
         // Fades in as a sheet opens; goes at once when it closes (a swiped sheet only reports
         // closing once it's already gone, so any fade-out there reads as lag).
-        self
-            .animation(on ? .easeOut(duration: 0.16) : nil) { $0.blur(radius: on ? 7 : 0, opaque: true) }
-            .overlay {
-                if on {
-                    Color.black.opacity(Look.p.light ? 0.16 : 0.34)
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
-                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .identity))
+        self.overlay {
+            if on {
+                ZStack {
+                    SoftBlur(amount: 0.22)
+                    Color.black.opacity(Look.p.light ? 0.14 : 0.30)
                 }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .identity))
             }
+        }
     }
 
     /** A short grabber pill at the top of a sheet (the system one is wide). */
@@ -132,4 +135,54 @@ func keySymbol(_ k: RemoteKey, muted: Bool, playing: Bool) -> String? {
 
 func linkWord(_ l: Link) -> String {
     switch l { case .ready: return "Connected"; case .connecting: return "Connecting…"; case .error: return "Can't reach"; case .idle: return "" }
+}
+
+/**
+ * The system blur at part strength: a blur effect view whose "fade in" is paused part-way, the
+ * usual way to get a lighter UIKit blur. The pause is lost when the app goes to the background,
+ * so it's set up again when the app comes back.
+ */
+struct SoftBlur: UIViewRepresentable {
+    /** 0 is no blur, 1 the full system blur. */
+    let amount: CGFloat
+
+    final class Host: UIVisualEffectView {
+        var amount: CGFloat = 0.2 { didSet { if oldValue != amount { animator?.fractionComplete = amount } } }
+        private var animator: UIViewPropertyAnimator?
+        private var token: NSObjectProtocol?
+
+        init(amount: CGFloat) {
+            self.amount = amount
+            super.init(effect: nil)
+            isUserInteractionEnabled = false
+        }
+        required init?(coder: NSCoder) { return nil }
+
+        // Set up while on screen; everything is stopped and let go as it leaves (UIKit doesn't
+        // allow a paused animator to be released).
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil {
+                if token == nil {
+                    token = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.restart() }
+                }
+                restart()
+            } else {
+                if let t = token { NotificationCenter.default.removeObserver(t); token = nil }
+                animator?.stopAnimation(true); animator = nil; effect = nil
+            }
+        }
+
+        func restart() {
+            animator?.stopAnimation(true)
+            effect = nil
+            let a = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak self] in self?.effect = UIBlurEffect(style: .regular) }
+            a.pausesOnCompletion = true
+            a.fractionComplete = amount
+            animator = a
+        }
+    }
+
+    func makeUIView(context: Context) -> Host { Host(amount: amount) }
+    func updateUIView(_ v: Host, context: Context) { v.amount = amount }
 }
