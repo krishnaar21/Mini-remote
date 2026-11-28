@@ -244,7 +244,7 @@ final class RemoteModel: ObservableObject {
         toast = t; toastKey = key; toastAction = action
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((action != nil ? 5e9 : 1.1e9) + 45e6 * Double(min(t.count, 80))))
+            try? await Task.sleep(nanoseconds: UInt64(key != nil ? 1.1e9 : (action != nil ? 6e9 : 2.2e9) + 60e6 * Double(min(t.count, 90))))
             if Task.isCancelled { return }
             self?.toast = nil; self?.toastKey = nil; self?.toastAction = nil
         }
