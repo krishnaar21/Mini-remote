@@ -52,9 +52,9 @@ struct ContentView: View {
                 // The remote stays the same size when a sheet brings up the keyboard.
                 .ignoresSafeArea(.keyboard)
 
-            // Under the top bar, clear of the dial and keys.
+            // Bottom centre, just above the foot line.
             ToastChip(text: vm.toastKey == nil ? vm.toast : nil, action: vm.toastAction, accent: accent)
-                .frame(maxHeight: .infinity, alignment: .top).padding(.top, 84)
+                .padding(.bottom, 44)
                 .animation(.easeOut(duration: 0.2), value: vm.toast)
 
             foot
