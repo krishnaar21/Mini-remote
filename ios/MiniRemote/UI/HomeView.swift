@@ -31,7 +31,9 @@ struct HomeView: View {
     @State private var pendingOk: Task<Void, Never>?
     @State private var lastTwoTap: TimeInterval = 0
 
-    private var style: Deck { vm.settings.controlStyle == "trackpad" ? .trackpad : .dial }
+    private var style: Deck { vm.settings.controlStyle == "dial" ? .dial : .trackpad }
+    /** Touch (Settings › Control): one big surface over a short row of keys. */
+    private var touchStyle: Bool { vm.settings.controlStyle == "touch" && !numpad }
     private var deck: Deck { numpad ? .numpad : style }
     private var offline: Bool { vm.active == nil || vm.link == .error }
     private var connected: Bool { vm.link == .ready }
@@ -54,6 +56,7 @@ struct HomeView: View {
     private func key(_ k: RemoteKey) { if k == .ok { okTap() } else { vm.press(k) } }
 
     private func twoTap() {
+        if vm.settings.controlStyle == "touch" { return } // its own layout: nothing to swap with
         let now = CACurrentMediaTime()
         if now - lastTwoTap < 0.45 {
             lastTwoTap = 0
@@ -74,16 +77,24 @@ struct HomeView: View {
                         middle
                     }
                     .frame(maxWidth: .infinity)
-                    KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Group {
+                        if touchStyle { TouchKeys(vm: vm, accent: accent, width: KEYROW_W) }
+                        else { KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.bottom, 44)
             } else {
                 VStack(spacing: 0) {
                     topBar.frame(width: KEYROW_W).padding(.top, 30)
                     middle.padding(.top, 14)
-                    KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
-                        .padding(.top, 10).padding(.bottom, 56)
+                    if touchStyle {
+                        TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
+                            .padding(.top, 10).padding(.bottom, 56)
+                    } else {
+                        KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
+                            .padding(.top, 10).padding(.bottom, 56)
+                    }
                 }
                 .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity)
@@ -155,7 +166,9 @@ struct HomeView: View {
             Group {
                 switch deck {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
-                case .trackpad: trackpad(size: min(g.size.width - 8, g.size.height, KEYROW_W))
+                case .trackpad:
+                    if touchStyle { trackpad(width: min(g.size.width, KEYROW_W), height: g.size.height).coach("dial") }
+                    else { let t = min(g.size.width - 8, g.size.height, KEYROW_W); trackpad(width: t, height: t) }
                 case .dial: dial(size: s)
                 }
             }
@@ -200,10 +213,10 @@ struct HomeView: View {
     }
 
     /** The trackpad lines up with the rows of circles under it. */
-    private func trackpad(size s: CGFloat) -> some View {
+    private func trackpad(width w: CGFloat, height h: CGFloat) -> some View {
         ZStack {
-            TrackpadFace(width: s, height: s, pad: pad, offline: offline)
-            touch(.trackpad, ring: false).frame(width: s, height: s)
+            TrackpadFace(width: w, height: h, pad: pad, offline: offline)
+            touch(.trackpad, ring: false).frame(width: w, height: h)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trackpad")
@@ -251,6 +264,76 @@ struct GlassKey: View {
         .accessibilityLabel(label)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityHint(enabled ? "" : "Not available right now")
+    }
+}
+
+/**
+ * The Touch style's keys under the big surface: Home over Play / Pause on the left, a large
+ * Back in the middle, and a tall pill on the right (volume, or channels on live TV, like the
+ * second row of circles). Everything scales from [width].
+ */
+struct TouchKeys: View {
+    @ObservedObject var vm: RemoteModel
+    let accent: Color
+    let width: CGFloat
+
+    var body: some View {
+        let small = min(68, max(52, width * 0.17))
+        let gap = small * 0.2
+        let big = small * 2 + gap
+        let live = vm.nowOn?.live == true
+        HStack(spacing: 0) {
+            VStack(spacing: gap) {
+                GlassKey(symbol: "tv", label: "Home", size: small, icon: 19, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.press(.home) }
+                GlassKey(symbol: vm.playing ? "pause.fill" : "play.fill", label: vm.playing ? "Pause" : "Play", size: small, icon: 19,
+                         enabled: vm.can(.playPause), onDisabled: { vm.explain(.playPause) }) { vm.press(.playPause) }
+            }
+            Spacer(minLength: 0)
+            GlassKey(symbol: "chevron.left", label: "Back", size: big, icon: 30, enabled: vm.can(.back), onDisabled: { vm.explain(.back) }) { vm.press(.back) }
+            Spacer(minLength: 0)
+            if live {
+                TouchRocker(word: "CH", upLabel: "Channel up", downLabel: "Channel down", width: small, height: big,
+                            enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) },
+                            onUp: { vm.press(.chUp) }, onDown: { vm.press(.chDown) })
+            } else {
+                TouchRocker(word: "VOL", upLabel: "Volume up", downLabel: "Volume down", width: small, height: big,
+                            enabled: vm.can(.volUp), onDisabled: { vm.explain(.volUp) },
+                            onUp: { vm.press(.volUp, quiet: true) }, onDown: { vm.press(.volDown, quiet: true) })
+            }
+        }
+        .frame(width: width)
+    }
+}
+
+/** The Touch style's tall pill: up, the word (VOL / CH), down; both ends repeat while held. Same fill as the round keys. */
+struct TouchRocker: View {
+    let word: String
+    let upLabel: String
+    let downLabel: String
+    let width: CGFloat
+    let height: CGFloat
+    var enabled = true
+    var onDisabled: () -> Void = {}
+    let onUp: () -> Void
+    let onDown: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            RepeatKey(action: { enabled ? onUp() : onDisabled() }) {
+                Image(systemName: "chevron.up").font(.system(size: 20, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .accessibilityLabel(upLabel)
+            Text(word).font(.system(size: 13, weight: .semibold)).tracking(1).accessibilityHidden(true)
+            RepeatKey(action: { enabled ? onDown() : onDisabled() }) {
+                Image(systemName: "chevron.down").font(.system(size: 20, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .accessibilityLabel(downLabel)
+        }
+        .foregroundStyle(T.ink.opacity(enabled ? 1 : 0.32))
+        .frame(width: width, height: height)
+        .background(Capsule().fill(T.key))
+        .clipShape(Capsule())
+        .depth(Capsule())
     }
 }
 
