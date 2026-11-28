@@ -15,6 +15,8 @@ struct DevicesSheet: View {
     /** How tall each page's content is, so the sheet fits the page showing (and grows with it). */
     /** Kept across openings, so the sheet opens straight at its fitted height (no resize while it appears). */
     @State private var heights: [String: CGFloat] = DevicesSheet.known
+    /** A page has a sheet open over it: the whole TV sheet (title bar too) blurs behind it. */
+    @State private var covered = false
     private static var known: [String: CGFloat] = [:]
 
     /** The bar with the title and buttons, the grabber above it, and room at the foot. */
@@ -59,6 +61,8 @@ struct DevicesSheet: View {
             guard abs((heights[key] ?? -1) - h) > 0.5 else { return }
             heights[key] = h; DevicesSheet.known[key] = h
         }
+        .environment(\.coverSheet) { covered = $0 }
+        .sheetBackdrop(covered)
         .tint(T.ink)
         .background(T.sheet)
         .presentationBackground(T.sheet)
@@ -70,11 +74,14 @@ struct DevicesSheet: View {
 
 private struct PageKey: EnvironmentKey { static let defaultValue = "" }
 private struct PageHeight: EnvironmentKey { static let defaultValue: (String, CGFloat) -> Void = { _, _ in } }
+private struct CoverSheet: EnvironmentKey { static let defaultValue: (Bool) -> Void = { _ in } }
 extension EnvironmentValues {
     /** Which page of the TV sheet this is (its route). */
     fileprivate var pageKey: String { get { self[PageKey.self] } set { self[PageKey.self] = newValue } }
     /** Reports a page's content height to the TV sheet. */
     fileprivate var pageHeight: (String, CGFloat) -> Void { get { self[PageHeight.self] } set { self[PageHeight.self] = newValue } }
+    /** Tells the TV sheet a page has a sheet open over it, so it blurs as a whole (title bar too). */
+    fileprivate var coverSheet: (Bool) -> Void { get { self[CoverSheet.self] } set { self[CoverSheet.self] = newValue } }
 }
 
 /**
@@ -419,7 +426,7 @@ private struct SettingsPage: View {
         }
         .background(T.sheet.ignoresSafeArea())
         .focusEffectDisabled()
-        .sheetBackdrop(open != nil)
+        .coversSheet(open != nil)
         #if DEBUG
         .task { if let o = Shot.openSetting { Shot.openSetting = nil; try? await Task.sleep(nanoseconds: 700_000_000); open = o } }
         #endif
@@ -663,7 +670,7 @@ private struct PrivacyPage: View {
             WideButton(title: "Forget all TVs", kind: .secondary) { ask = "tvs" }
             WideButton(title: "Erase all data", kind: .danger) { ask = "all" }
         }
-        .sheetBackdrop(ask != nil)
+        .coversSheet(ask != nil)
         .navigationTitle("Privacy & data").navigationBarTitleDisplayMode(.inline)
         .sheet(item: Binding(get: { ask.map { Ask(id: $0) } }, set: { ask = $0?.id })) { a in
             if a.id == "tvs" {
@@ -692,3 +699,18 @@ private struct LicensesPage: View {
 /** Where Help & feedback goes: an email address (when set), else new issues on GitHub. */
 let SUPPORT_EMAIL = "iamyourdev123@gmail.com"
 let SUPPORT_ISSUES = "https://github.com/krishnaar21/mini-remote/issues/new"
+
+private struct CoversSheet: ViewModifier {
+    let on: Bool
+    @Environment(\.coverSheet) private var cover
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: on, initial: true) { _, v in cover(v) }
+            .onDisappear { if on { cover(false) } }
+    }
+}
+
+private extension View {
+    /** For a page inside the TV sheet: its own sheet blurs the whole TV sheet, not just the page under its title bar. */
+    func coversSheet(_ on: Bool) -> some View { modifier(CoversSheet(on: on)) }
+}
