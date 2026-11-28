@@ -182,8 +182,7 @@ struct ConfirmSheet: View {
 }
 
 /**
- * Messages and errors: a rounded card near the top of the screen, under the top bar and clear of
- * the dial and keys. Long messages wrap; an [action] (like Re-pair) sits on the right.
+ * Messages and errors: a rounded card at the bottom centre of the screen. Long messages wrap; an [action] (like Re-pair) sits on the right.
  */
 struct ToastChip: View {
     let text: String?
@@ -209,7 +208,7 @@ struct ToastChip: View {
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
             .shadow(color: .black.opacity(Look.p.light ? 0.12 : 0.35), radius: 12, y: 4)
             .padding(.horizontal, 20)
-            .transition(.opacity.combined(with: .move(edge: .top)))
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
         }

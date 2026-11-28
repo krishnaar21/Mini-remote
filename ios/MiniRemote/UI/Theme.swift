@@ -64,8 +64,9 @@ extension View {
         self.overlay {
             if on {
                 ZStack {
-                    SoftBlur(amount: 0.22)
-                    Color.black.opacity(Look.p.light ? 0.14 : 0.30)
+                    // Light enough that the remote clearly shows through, just out of focus.
+                    SoftBlur(amount: 0.12)
+                    Color.black.opacity(Look.p.light ? 0.06 : 0.12)
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
