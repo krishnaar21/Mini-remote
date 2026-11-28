@@ -182,7 +182,7 @@ struct ConfirmSheet: View {
 }
 
 /**
- * Messages and errors: a rounded card at the bottom centre of the screen. Long messages wrap; an [action] (like Re-pair) sits on the right.
+ * Messages and errors: a rounded card at the bottom centre of the screen. It hugs its text, up to two lines; an [action] (like Re-pair) sits on the right.
  */
 struct ToastChip: View {
     let text: String?
@@ -191,8 +191,8 @@ struct ToastChip: View {
     var body: some View {
         if let text {
             HStack(spacing: 12) {
-                Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(T.ink)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(action == nil ? .center : .leading)
                 if let action {
                     Button { action.run() } label: {
@@ -203,7 +203,7 @@ struct ToastChip: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.leading, 18).padding(.trailing, action == nil ? 18 : 8).padding(.vertical, action == nil ? 11 : 8)
+            .padding(.leading, 20).padding(.trailing, action == nil ? 20 : 10).padding(.vertical, action == nil ? 15 : 10)
             .frame(maxWidth: 360)
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
             .shadow(color: .black.opacity(Look.p.light ? 0.12 : 0.35), radius: 12, y: 4)
