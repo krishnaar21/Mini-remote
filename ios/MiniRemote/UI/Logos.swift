@@ -169,9 +169,11 @@ extension Logos {
         // The tile is a soft blur of the icon itself (for a plain background that's just its colour),
         // and the icon fades into it at the edges: no box, strips, seams or corner patches, even
         // when the background is a gradient (JioHotstar) or the art has its own frame (Zee5).
-        blurFill(c, src, W, H)
+        let spread = blurFill(c, src, W, H)
         let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
-        if let mask = softMask(0.06) {
+        // One flat colour (Netflix, Spotify): a crisp edge, just enough fade to hide seams. A gradient
+        // or a frame (JioHotstar, Zee5): a wide fade so no box shows.
+        if let mask = softMask(spread > 0.08 ? 0.24 : 0.06, Int(box.width), Int(box.height)) {
             c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
         } else { c.draw(src, in: box) }
         guard let out = c.makeImage() else { return .plate(nil) }
@@ -216,7 +218,7 @@ extension Logos {
             let round = abs(W - H) < 2
             let side = (min(W, H) * (round ? 0.9 : 1.0)).rounded()
             let box = CGRect(x: ((W - side) / 2).rounded(), y: ((H - side) / 2).rounded(), width: side, height: side)
-            if let mask = softMask(0.16) {
+            if let mask = softMask(0.22, Int(box.width), Int(box.height)) {
                 c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
             } else { c.draw(src, in: box) }
         }
@@ -229,40 +231,65 @@ extension Logos {
      * corners only (a little inside, past any rounding): a mark that runs close to the edges
      * (Spotify's green circle, Netflix's N) never tints it.
      */
-    private static func blurFill(_ c: CGContext, _ src: CGImage, _ W: CGFloat, _ H: CGFloat) {
+    @discardableResult
+    private static func blurFill(_ c: CGContext, _ src: CGImage, _ W: CGFloat, _ H: CGFloat) -> Double {
         let w = src.width, h = src.height, i = max(1, min(w, h) / 25)
         var px = [UInt8](repeating: 0, count: 16)
         let pts = [(i, h - 1 - i), (w - 1 - i, h - 1 - i), (i, i), (w - 1 - i, i)] // image rows run top-down
         for (n, p) in pts.enumerated() {
-            guard let dot = src.cropping(to: CGRect(x: p.0, y: p.1, width: 1, height: 1)) else { return }
+            guard let dot = src.cropping(to: CGRect(x: p.0, y: p.1, width: 1, height: 1)) else { return 0 }
             px.withUnsafeMutableBytes { buf in
                 guard let one = CGContext(data: buf.baseAddress! + n * 4, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
                 one.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             }
         }
-        guard let prov = CGDataProvider(data: Data(px) as CFData),
-              let soft = CGImage(width: 2, height: 2, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 8,
+        // Blended pixel by pixel at the tile's own size: Core Graphics doesn't smooth a tiny image
+        // stretched this far (it shows blocks).
+        let pw = max(1, Int(W.rounded())), ph = max(1, Int(H.rounded()))
+        var out = [UInt8](repeating: 0, count: pw * ph * 4)
+        // px holds the corners as bottom-left, bottom-right, top-left, top-right in CG terms (y up);
+        // `out` rows run top-down, so row 0 is the top.
+        for y in 0..<ph {
+            let fy = ph > 1 ? Double(y) / Double(ph - 1) : 0 // 0 at the top
+            for x in 0..<pw {
+                let fx = pw > 1 ? Double(x) / Double(pw - 1) : 0
+                for ch in 0..<4 {
+                    let tl = Double(px[8 + ch]), tr = Double(px[12 + ch]), bl = Double(px[ch]), br = Double(px[4 + ch])
+                    let top = tl + (tr - tl) * fx, bottom = bl + (br - bl) * fx
+                    out[(y * pw + x) * 4 + ch] = UInt8(min(255, max(0, top + (bottom - top) * fy)))
+                }
+            }
+        }
+        guard let prov = CGDataProvider(data: Data(out) as CFData),
+              let soft = CGImage(width: pw, height: ph, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pw * 4,
                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                                 provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
-        c.interpolationQuality = .high
-        // A 2×2 image stretched smoothly: corner colours blend across the tile. Drawn past the tile so
-        // the half-pixel borders sit off-edge and the corners land on the tile's corners.
-        c.draw(soft, in: CGRect(x: -W / 2, y: -H / 2, width: W * 2, height: H * 2))
+                                 provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return 0 }
+        c.draw(soft, in: CGRect(x: 0, y: 0, width: W, height: H))
+        // How far apart the corner colours are (0 for one flat colour, about 1 for black against white).
+        var spread = 0.0
+        for a in 0..<4 { for b in (a + 1)..<4 { for ch in 0..<3 {
+            spread = max(spread, abs(Double(px[a * 4 + ch]) - Double(px[b * 4 + ch])) / 255)
+        } } }
+        return spread
     }
 
-    /** A square alpha mask: solid in the middle, fading to clear over the outer [edge] of each side. */
-    private static func softMask(_ edge: Double = 0.2) -> CGImage? {
-        let n = 64
-        var px = [UInt8](repeating: 0, count: n * n)
-        for y in 0..<n { for x in 0..<n {
-            let fx = (Double(x) + 0.5) / Double(n), fy = (Double(y) + 0.5) / Double(n)
+    /**
+     * An alpha mask [w]×[h] pixels (the exact size it's drawn at: a clip mask isn't smoothed when
+     * scaled, so a small one shows steps): solid in the middle, fading to clear over the outer
+     * [edge] of each side.
+     */
+    private static func softMask(_ edge: Double, _ w: Int, _ h: Int) -> CGImage? {
+        let n = max(2, w), m = max(2, h)
+        var px = [UInt8](repeating: 0, count: n * m)
+        for y in 0..<m { for x in 0..<n {
+            let fx = (Double(x) + 0.5) / Double(n), fy = (Double(y) + 0.5) / Double(m)
             let d = min(fx, 1 - fx, fy, 1 - fy)            // 0 at the edge, 0.5 in the middle
             let t = min(1, max(0, d / edge))
             px[y * n + x] = UInt8((t * t * (3 - 2 * t)) * 255) // smoothstep
         } }
         guard let prov = CGDataProvider(data: Data(px) as CFData) else { return nil }
-        return CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: n,
+        return CGImage(width: n, height: m, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: n,
                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
                        provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
