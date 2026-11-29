@@ -229,7 +229,22 @@ extension Logos {
                 c.saveGState(); c.clip(to: art, mask: mask); c.draw(src, in: art); c.restoreGState()
             } else { c.draw(src, in: art) }
         } else {
-            c.draw(src, in: art)
+            // A round (or narrow) tile would clip the art's corners and edges (SonyLIV's "SONY",
+            // Disney+'s arc): draw it whole as a rounded square that fits inside the circle, on a
+            // soft blur of itself (the art squeezed to a few pixels, then stretched to fill).
+            if let tiny = CGContext(data: nil, width: 6, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                tiny.interpolationQuality = .high
+                tiny.draw(src, in: CGRect(x: 0, y: 0, width: 6, height: 6))
+                if let soft = tiny.makeImage() { c.interpolationQuality = .high; c.draw(soft, in: CGRect(x: 0, y: 0, width: W, height: H)) }
+            }
+            let side = (min(W, H) * 0.74).rounded()
+            let box = CGRect(x: ((W - side) / 2).rounded(), y: ((H - side) / 2).rounded(), width: side, height: side)
+            c.saveGState()
+            c.addPath(CGPath(roundedRect: box, cornerWidth: side * 0.22, cornerHeight: side * 0.22, transform: nil))
+            c.clip()
+            c.draw(src, in: box)
+            c.restoreGState()
         }
         guard let img = c.makeImage() else { return .plate(nil) }
         return .extend(UIImage(cgImage: img, scale: scale, orientation: .up))
