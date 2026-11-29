@@ -442,9 +442,9 @@ fun FourKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, size: Dp = 62.dp
     }
 }
 
-/** Touch style: Mute, Input, Apps and Search as circles in a row just under the pad. */
+/** Touch style: Mute, Input, All apps, Search and More as small circles in a row just under the pad. */
 @Composable
-fun TouchQuickKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, openApps: (Boolean) -> Unit) {
+fun TouchQuickKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, openApps: (Boolean) -> Unit, openMore: () -> Unit) {
     // Smaller than the keys below (0.72×), spread across the pad's width.
     val k = KeySize.key * 0.72f
     Row(Modifier.width(KEYROW_W), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -452,6 +452,7 @@ fun TouchQuickKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, openApps: 
         StripKey(accent, "Input", k, icoSize = k * 0.4f, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
         StripKey(accent, "All apps", k, icoSize = k * 0.4f, ico = Ico.GRID) { openApps(false) }
         StripKey(accent, "Search", k, icoSize = k * 0.4f, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
+        StripKey(accent, "More: keys, inputs and apps", k, icoSize = k * 0.4f, ico = Ico.MORE, onClick = openMore)
     }
 }
 

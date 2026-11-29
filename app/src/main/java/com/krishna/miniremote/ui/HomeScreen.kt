@@ -242,10 +242,6 @@ fun HomeScreen(
         // Lined up with the keys and the bottom line: the same side margins.
         Row(Modifier.width(KEYROW_W).padding(top = 32.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TvPicker(vm, Modifier.weight(1f), openDevices)
-            // Touch has no pages of circles: More (keys, inputs, apps) sits up here, by power.
-            if (touch) KeyButton(accent, "More: keys, inputs and apps", Modifier.padding(end = 12.dp).size(52.dp), pressedScale = 0.94f, onPress = openMore) { c, _ ->
-                LineIcon(Ico.MORE, c, 22.dp)
-            }
             // Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off.
             val off = vm.active != null && (vm.link != Link.READY || vm.tvOn == false)
             KeyButton(accent, "Power", Modifier.size(52.dp).coach("power"), pressedScale = 1f,
@@ -260,14 +256,14 @@ fun HomeScreen(
     val cards = androidx.compose.foundation.pager.rememberPagerState { 3 }
     // The middle: the cards (Cards) or the dial in its ring (Black).
     val middle: @Composable (Modifier) -> Unit = { m ->
-        // The Trackpad style's square pad at the top of the middle, with small Mute, Input,
-        // Apps and Search circles right under it (as on iOS).
-        if (touch) BoxWithConstraints(m.padding(vertical = 8.dp), contentAlignment = Alignment.TopCenter) {
+        // The Trackpad style's square pad with a row of five small circles right under it (Mute,
+        // Input, All apps, Search, More), the two centred together in the middle.
+        if (touch) BoxWithConstraints(m.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
             val row = KeySize.key * 0.72f + 14.dp
             val w = minOf(maxWidth - 8.dp, maxHeight - row, KEYROW_W)
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.then(a11y).coach("dial")) { trackpadAt(w, w) }
-                TouchQuickKeys(vm, accent, openKeys, openApps)
+                TouchQuickKeys(vm, accent, openKeys, openApps, openMore)
             }
         } else
         when (layout) {
