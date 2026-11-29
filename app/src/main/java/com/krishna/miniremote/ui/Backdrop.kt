@@ -1,0 +1,64 @@
+package com.krishna.miniremote.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+
+/**
+ * What's behind an open sheet: a light dim, no blur, so the page you came from stays clearly
+ * visible (like the design's scrim). Blur was dropped to match iOS: the remote is dark keys on
+ * black, and any blur strong enough to notice smeared it into a black page.
+ */
+object Backdrop {
+    /** The sheets showing, bottom to top. */
+    internal val open = mutableStateListOf<Any>()
+
+    /** The dark layer over what's behind a sheet: 8% (4% in Light), the same on every Android version. */
+    fun scrim(): Color = Color.Black.copy(alpha = if (Look.p.light) 0.04f else 0.08f)
+}
+
+/** Kept so call sites read the same; the backdrop is now only the sheet's scrim, nothing is drawn here. */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.underSheets(token: Any? = null): Modifier = this
+
+/**
+ * Every sheet in the app: the sheet colour, a short grabber, and the backdrop scrim.
+ * Same shape as Material's ModalBottomSheet so call sites read the same; [scrimColor] and
+ * [dragHandle] are fixed here so every sheet matches.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState,
+    containerColor: Color = SheetBg,
+    contentColor: Color = T.Ink,
+    shape: Shape = SheetShape,
+    @Suppress("UNUSED_PARAMETER") scrimColor: Color = Color.Unspecified,
+    @Suppress("UNUSED_PARAMETER") dragHandle: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val token = remember { Any() }
+    // Counted as open from the moment it starts to show until it starts to hide.
+    val showing = sheetState.targetValue != SheetValue.Hidden
+    DisposableEffect(showing) {
+        if (showing) Backdrop.open.add(token)
+        onDispose { Backdrop.open.remove(token) }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest, sheetState = sheetState, containerColor = containerColor, contentColor = contentColor,
+        shape = shape, scrimColor = Backdrop.scrim(), dragHandle = { Grab() },
+    ) {
+        Column(Modifier.underSheets(token), content = content)
+    }
+}

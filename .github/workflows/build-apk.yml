@@ -12,12 +12,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.10.2
       - name: Set up the stable signing key
@@ -42,12 +42,21 @@ jobs:
           printf '{"versionCode":%s,"versionName":"0.2.%s","sha256":"%s"}\n' \
             "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(sha256sum MiniRemote.apk | cut -d' ' -f1)" > version.json
           cat version.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: MiniRemote-apk
           path: |
             MiniRemote.apk
             version.json
+      - name: Publish a pull request's APK to the pr-apk branch (for trying it before merging)
+        # Same-repo pull requests only (a fork's token can't push). Overwritten by each build.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          mkdir -p pr && cp MiniRemote.apk version.json pr/ && cd pr
+          git init -q -b pr-apk
+          git -c user.name="github-actions[bot]" -c user.email=41898282+github-actions[bot]@users.noreply.github.com add -A
+          git -c user.name="github-actions[bot]" -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "APK for PR #${{ github.event.pull_request.number }} at ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pr-apk
       - name: Publish as the latest release (stable download link)
         # Only builds of main replace the public download; PR builds stay as run artifacts.
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
