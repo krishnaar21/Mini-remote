@@ -260,8 +260,10 @@ fun HomeScreen(
         // Input, All apps, Search, More), the two centred together in the middle.
         if (touch) BoxWithConstraints(m.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
             val row = KeySize.key * 0.72f + 26.dp
-            val w = minOf(maxWidth - 8.dp, maxHeight - row, KEYROW_W)
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
+            // 20 dp smaller than the Trackpad style's pad, nudged down 14 dp so the gaps above and
+            // below even out against the keys (as on iOS).
+            val w = minOf(maxWidth - 8.dp, maxHeight - row - 14.dp, KEYROW_W - 20.dp)
+            Column(Modifier.offset(y = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 Box(Modifier.then(a11y).coach("dial")) { trackpadAt(w, w) }
                 TouchQuickKeys(vm, accent, openKeys, openApps, openMore)
             }
