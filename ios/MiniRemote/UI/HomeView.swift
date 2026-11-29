@@ -174,16 +174,43 @@ struct HomeView: View {
                 switch deck {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
                 case .trackpad:
-                    // Touch and Trackpad share the pad: square, as wide as the key rows, centred in the middle.
-                    let t = min(g.size.width - 8, g.size.height, KEYROW_W)
-                    if touchStyle { trackpad(width: t, height: t).coach("dial") }
-                    else { trackpad(width: t, height: t) }
+                    if touchStyle {
+                        // Touch: the pad (as wide as the key rows) near the top, Mute / Input / Apps /
+                        // Search right under it; the room left over goes above the keys.
+                        let rowH = (KEY * 0.72).rounded(), gap: CGFloat = 16
+                        let t = max(120, min(g.size.width - 8, g.size.height - rowH - gap, KEYROW_W))
+                        VStack(spacing: gap) {
+                            trackpad(width: t, height: t).coach("dial")
+                            touchRow(width: t, size: rowH)
+                            Spacer(minLength: 0)
+                        }
+                    } else {
+                        let t = min(g.size.width - 8, g.size.height, KEYROW_W)
+                        trackpad(width: t, height: t)
+                    }
                 case .dial: dial(size: s)
                 }
             }
             .frame(width: g.size.width, height: g.size.height)
         }
         .padding(.vertical, 8)
+    }
+
+    /** Touch style: Mute, Input, Apps and Search in a row under the pad. */
+    private func touchRow(width: CGFloat, size: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            GlassKey(symbol: vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: vm.muted ? "Unmute" : "Mute", size: size, icon: 17,
+                     enabled: vm.can(.mute), onDisabled: { vm.explain(.mute) }) { vm.press(.mute) }
+            Spacer(minLength: 0)
+            GlassKey(symbol: "rectangle.portrait.and.arrow.right", label: "Input", size: size, icon: 17,
+                     enabled: vm.can(.input), onDisabled: { vm.explain(.input) }) { vm.press(.input) }
+            Spacer(minLength: 0)
+            GlassKey(symbol: "square.grid.2x2", label: "All apps", size: size, icon: 18) { openApps(false) }
+            Spacer(minLength: 0)
+            GlassKey(symbol: "magnifyingglass", label: "Search", size: size, icon: 19,
+                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys)
+        }
+        .frame(width: width)
     }
 
     private func touch(_ mode: TouchPadView.Mode, ring: Bool) -> TouchPad {
