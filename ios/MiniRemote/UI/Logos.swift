@@ -171,7 +171,7 @@ extension Logos {
         // when the background is a gradient (JioHotstar) or the art has its own frame (Zee5).
         blurFill(c, src, W, H)
         let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
-        if let mask = softMask(0.18) {
+        if let mask = softMask(0.06) {
             c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
         } else { c.draw(src, in: box) }
         guard let out = c.makeImage() else { return .plate(nil) }
@@ -225,35 +225,30 @@ extension Logos {
     }
 
     /**
-     * The whole tile filled with a soft gradient of [src]'s own background: the art squeezed to
-     * 5×5, its middle 3×3 rebuilt from the border pixels only (so the logo mark itself, Netflix's
-     * red N or YouTube's play button, doesn't tint it), then stretched smoothly to the tile.
+     * The whole tile filled with a soft gradient of [src]'s own background, taken from its four
+     * corners only (a little inside, past any rounding): a mark that runs close to the edges
+     * (Spotify's green circle, Netflix's N) never tints it.
      */
     private static func blurFill(_ c: CGContext, _ src: CGImage, _ W: CGFloat, _ H: CGFloat) {
-        let n = 5
-        var px = [UInt8](repeating: 0, count: n * n * 4)
-        let drew: Bool = px.withUnsafeMutableBytes { buf in
-            guard let t = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
-                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            t.interpolationQuality = .high
-            t.draw(src, in: CGRect(x: 0, y: 0, width: n, height: n))
-            return true
+        let w = src.width, h = src.height, i = max(1, min(w, h) / 25)
+        var px = [UInt8](repeating: 0, count: 16)
+        let pts = [(i, h - 1 - i), (w - 1 - i, h - 1 - i), (i, i), (w - 1 - i, i)] // image rows run top-down
+        for (n, p) in pts.enumerated() {
+            guard let dot = src.cropping(to: CGRect(x: p.0, y: p.1, width: 1, height: 1)) else { return }
+            px.withUnsafeMutableBytes { buf in
+                guard let one = CGContext(data: buf.baseAddress! + n * 4, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                one.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
         }
-        guard drew else { return }
-        for y in 1..<(n - 1) { for x in 1..<(n - 1) { for ch in 0..<4 {
-            func at(_ xx: Int, _ yy: Int) -> Double { Double(px[(yy * n + xx) * 4 + ch]) }
-            let fx = Double(x) / Double(n - 1), fy = Double(y) / Double(n - 1)
-            let h = at(0, y) * (1 - fx) + at(n - 1, y) * fx
-            let v = at(x, 0) * (1 - fy) + at(x, n - 1) * fy
-            px[(y * n + x) * 4 + ch] = UInt8(min(255, max(0, (h + v) / 2)))
-        } } }
         guard let prov = CGDataProvider(data: Data(px) as CFData),
-              let soft = CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: n * 4,
+              let soft = CGImage(width: 2, height: 2, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 8,
                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                  provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
         c.interpolationQuality = .high
-        // Drawn a little past the tile so the outermost pixels (half-blended at a 5 px source) sit off-edge.
-        c.draw(soft, in: CGRect(x: -W * 0.1, y: -H * 0.1, width: W * 1.2, height: H * 1.2))
+        // A 2×2 image stretched smoothly: corner colours blend across the tile. Drawn past the tile so
+        // the half-pixel borders sit off-edge and the corners land on the tile's corners.
+        c.draw(soft, in: CGRect(x: -W / 2, y: -H / 2, width: W * 2, height: H * 2))
     }
 
     /** A square alpha mask: solid in the middle, fading to clear over the outer [edge] of each side. */
