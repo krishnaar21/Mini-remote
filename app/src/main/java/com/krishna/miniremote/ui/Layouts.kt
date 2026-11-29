@@ -442,17 +442,20 @@ fun FourKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, size: Dp = 62.dp
     }
 }
 
+/** The Touch style's circle size (Home, Play and the row under the pad) for a row [w] wide. */
+fun touchKeySize(w: Dp): Dp = (w.value * 0.17f).coerceIn(52f, 68f).dp
+
 /** Touch style: Mute, Input, All apps, Search and More as small circles in a row just under the pad. */
 @Composable
 fun TouchQuickKeys(vm: RemoteVM, accent: Color, w: Dp, openKeys: () -> Unit, openApps: (Boolean) -> Unit, openMore: () -> Unit) {
-    // Smaller than the keys below (0.62×), spread across [w] (the pad's width less 8 dp a side).
-    val k = KeySize.key * 0.62f
+    // The same size as the Home and Play circles below, spread across [w] (the pad's width).
+    val k = touchKeySize(KEYROW_W)
     Row(Modifier.width(w), horizontalArrangement = Arrangement.SpaceBetween) {
-        StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, icoSize = k * 0.4f, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
-        StripKey(accent, "Input", k, icoSize = k * 0.4f, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
-        StripKey(accent, "All apps", k, icoSize = k * 0.4f, ico = Ico.GRID) { openApps(false) }
-        StripKey(accent, "Search", k, icoSize = k * 0.4f, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
-        StripKey(accent, "More: keys, inputs and apps", k, icoSize = k * 0.4f, ico = Ico.MORE, onClick = openMore)
+        StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, icoSize = k * 0.36f, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
+        StripKey(accent, "Input", k, icoSize = k * 0.36f, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
+        StripKey(accent, "All apps", k, icoSize = k * 0.36f, ico = Ico.GRID) { openApps(false) }
+        StripKey(accent, "Search", k, icoSize = k * 0.36f, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
+        StripKey(accent, "More: keys, inputs and apps", k, icoSize = k * 0.36f, ico = Ico.MORE, onClick = openMore)
     }
 }
 
@@ -463,7 +466,7 @@ fun TouchQuickKeys(vm: RemoteVM, accent: Color, w: Dp, openKeys: () -> Unit, ope
  */
 @Composable
 fun TouchKeys(vm: RemoteVM, accent: Color, w: Dp) {
-    val small = (w.value * 0.17f).coerceIn(52f, 68f).dp
+    val small = touchKeySize(w)
     val gap = (small.value * 0.2f).dp
     val big = small * 2 + gap
     val tv = vm.nowOn?.live == true
