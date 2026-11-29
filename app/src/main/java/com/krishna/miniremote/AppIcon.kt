@@ -16,15 +16,25 @@ object AppIcon {
     private const val DEFAULT = "pebble"
 
     /**
-     * Someone who picked an icon before Pebble existed has that one switched on, and Pebble is on by
-     * default too: two launcher entries. Keep their pick and switch Pebble off. Run at start.
+     * Run at start. Once, on the first launch of a build with Pebble, everyone moves to Pebble,
+     * even if they'd picked another icon before it existed (Pebble is the new house icon). After
+     * that a pick made in Settings › App icon is kept. Also makes sure exactly one launcher entry
+     * is on, so the app never shows twice or vanishes from the home screen.
      */
     fun reconcile(ctx: Context) = runCatching {
+        val prefs = ctx.getSharedPreferences("app_icon", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(MOVED_TO_PEBBLE, false)) {
+            set(ctx, DEFAULT)
+            prefs.edit().putBoolean(MOVED_TO_PEBBLE, true).apply()
+            return@runCatching
+        }
         val pm = ctx.packageManager
         val picked = all.any { (k, _) -> k != DEFAULT && pm.getComponentEnabledSetting(component(ctx, k)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
         if (picked && pm.getComponentEnabledSetting(component(ctx, DEFAULT)) == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
             pm.setComponentEnabledSetting(component(ctx, DEFAULT), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
     }
+
+    private const val MOVED_TO_PEBBLE = "moved_to_pebble_v1"
 
     private fun component(ctx: Context, key: String) = ComponentName(ctx, "${ctx.packageName}.Icon${key.replaceFirstChar { it.uppercase() }}")
 
