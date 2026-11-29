@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
         Outside.vm = java.lang.ref.WeakReference(vm)
         handle(intent)
         // Android 13+: ask once so a ready update can show a notification.
-        if ((vm.settings.autoUpdate || vm.settings.notifRemote) && android.os.Build.VERSION.SDK_INT >= 33 &&
+        if (((vm.settings.autoUpdate && BuildConfig.SELF_UPDATE) || vm.settings.notifRemote) && android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         setContent {
