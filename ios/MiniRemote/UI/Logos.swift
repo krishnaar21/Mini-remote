@@ -94,8 +94,12 @@ extension Logos {
         return nil
     }
 
-    /** The best icon for a catalog app: App Store first, then its website. */
+    /** Artwork shipped with the app (Assets: logo-<key>), full-bleed squares chosen by hand. */
+    static func bundled(_ key: String) -> UIImage? { UIImage(named: "logo-\(key)") }
+
+    /** The best icon for a catalog app: artwork shipped with the app, then the App Store, then its website. */
     static func best(_ key: String) async -> UIImage? {
+        if let b = bundled(key) { return b }
         if let s = await storeIcon(key) { return s }
         if let site = sites[key] { return await icon(site: site) }
         return nil
@@ -333,7 +337,8 @@ struct AppTile: View {
         .task(id: "\(s.id)-\(Int(width))") {
             guard width > 0, let key = cat?.key, let img = await Logos.best(key) else { return }
             image = img
-            fit = Logos.fit(img, width: width, height: size, scale: scale)
+            // Hand-picked artwork fills a round tile as it is; anything else is fitted.
+            fit = Logos.bundled(key) != nil && abs(width - size) < 1 ? .extend(img) : Logos.fit(img, width: width, height: size, scale: scale)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(s.name)
