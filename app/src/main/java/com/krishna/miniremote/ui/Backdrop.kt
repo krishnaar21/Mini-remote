@@ -23,8 +23,12 @@ object Backdrop {
     /** The sheets showing, bottom to top. */
     internal val open = mutableStateListOf<Any>()
 
-    /** The dark layer over what's behind a sheet: 8% (4% in Light), the same on every Android version. */
-    fun scrim(): Color = Color.Black.copy(alpha = if (Look.p.light) 0.04f else 0.08f)
+    /**
+     * The dark layer over what's behind a sheet. iOS adds its 8% on top of the system's own sheet
+     * dim; Android has no dim of its own, so this is the two together: the page stays readable
+     * but clearly steps back, and the sheet's edge stands out.
+     */
+    fun scrim(): Color = Color.Black.copy(alpha = if (Look.p.light) 0.22f else 0.38f)
 }
 
 /** Kept so call sites read the same; the backdrop is now only the sheet's scrim, nothing is drawn here. */

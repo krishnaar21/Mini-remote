@@ -260,10 +260,10 @@ fun HomeScreen(
     val cards = androidx.compose.foundation.pager.rememberPagerState { 3 }
     // The middle: the cards (Cards) or the dial in its ring (Black).
     val middle: @Composable (Modifier) -> Unit = { m ->
-        // A little taller than wide, at the top; the room left over goes above the keys.
-        if (touch) BoxWithConstraints(m.padding(top = 4.dp, bottom = 6.dp).then(a11y).coach("dial"), contentAlignment = Alignment.TopCenter) {
-            val w = minOf(maxWidth, KEYROW_W)
-            trackpadAt(w, minOf(maxHeight, w * 1.08f))
+        // Same size and place as the Trackpad style: square, the keys' width, centred in the middle.
+        if (touch) BoxWithConstraints(m.padding(vertical = 8.dp).then(a11y).coach("dial"), contentAlignment = Alignment.Center) {
+            val w = minOf(maxWidth - 8.dp, maxHeight, KEYROW_W)
+            trackpadAt(w, w)
         } else
         when (layout) {
             HomeLayout.CARDS -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -317,8 +317,8 @@ fun HomeScreen(
                     topBar()
                     Spacer(Modifier.height(14.dp))
                     middle(Modifier.weight(1f).fillMaxWidth())
-                    // Touch sits lower: its foot holds only what's playing.
-                    Box(Modifier.padding(top = if (touch) 18.dp else if (layout == HomeLayout.CARDS) 8.dp else 10.dp, bottom = if (touch) 6.dp else if (layout == HomeLayout.STRIP) 26.dp else 0.dp)) { keysBlock() }
+                    // Touch keys sit where the Trackpad style's keys do.
+                    Box(Modifier.padding(top = if (touch) 10.dp else if (layout == HomeLayout.CARDS) 8.dp else 10.dp, bottom = if (touch) 26.dp else if (layout == HomeLayout.STRIP) 26.dp else 0.dp)) { keysBlock() }
                 }
                 Spacer(Modifier.height(NAV_H + 28.dp))
             }
