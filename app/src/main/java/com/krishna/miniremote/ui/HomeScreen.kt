@@ -260,10 +260,15 @@ fun HomeScreen(
     val cards = androidx.compose.foundation.pager.rememberPagerState { 3 }
     // The middle: the cards (Cards) or the dial in its ring (Black).
     val middle: @Composable (Modifier) -> Unit = { m ->
-        // Same size and place as the Trackpad style: square, the keys' width, centred in the middle.
-        if (touch) BoxWithConstraints(m.padding(vertical = 8.dp).then(a11y).coach("dial"), contentAlignment = Alignment.Center) {
-            val w = minOf(maxWidth - 8.dp, maxHeight, KEYROW_W)
-            trackpadAt(w, w)
+        // The Trackpad style's square pad, with Mute, Input, Apps and Search circles just under it;
+        // the two together are centred, so the pad sits a little higher than on its own.
+        if (touch) BoxWithConstraints(m.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            val row = KeySize.key + 14.dp
+            val w = minOf(maxWidth - 8.dp, maxHeight - row, KEYROW_W)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.then(a11y).coach("dial")) { trackpadAt(w, w) }
+                TouchQuickKeys(vm, accent, openKeys, openApps)
+            }
         } else
         when (layout) {
             HomeLayout.CARDS -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {

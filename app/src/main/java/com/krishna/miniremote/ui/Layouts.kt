@@ -442,6 +442,18 @@ fun FourKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, size: Dp = 62.dp
     }
 }
 
+/** Touch style: Mute, Input, Apps and Search as circles in a row just under the pad. */
+@Composable
+fun TouchQuickKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, openApps: (Boolean) -> Unit) {
+    val k = KeySize.key
+    Row(horizontalArrangement = Arrangement.spacedBy(KeySize.gap)) {
+        StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
+        StripKey(accent, "Input", k, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
+        StripKey(accent, "Apps", k, ico = Ico.GRID) { openApps(false) }
+        StripKey(accent, "Search", k, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
+    }
+}
+
 /**
  * The Touch style's keys under the big surface: Home over Play / Pause on the left, a large
  * Back in the middle, and a tall pill on the right (volume, or channels on live TV, like the

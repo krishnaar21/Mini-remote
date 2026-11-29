@@ -18,8 +18,8 @@ import kotlin.math.sqrt
  * it's never stretched or cropped (the same rules as the iOS app):
  * - plain edges (Netflix, YouTube, Prime): the icon at about three quarters of the tile's short
  *   side, its own edge pixels carried out to the tile's edges, in whole pixels so no seam shows;
- * - busy or very rounded artwork (SonyLIV, Disney+): the art fills the tile edge to edge, its
- *   rounded corners cropped off, its sides carried outward on wider tiles with a feathered join;
+ * - busy or very rounded artwork (SonyLIV, Disney+): the whole icon at 80% of the tile, on a
+ *   soft blur of itself, so a round tile never cuts its wordmark off;
  * - a glyph on nothing (see-through): null, and the caller shows it as a plate on the tile colour.
  * On a dark theme a black icon background is lifted to the key grey so it doesn't melt away.
  */
@@ -118,45 +118,38 @@ object LogoFit {
     }.getOrNull()
 
     /**
-     * Busy or very rounded artwork (SonyLIV, Disney+): the art itself fills the tile edge to edge.
-     * Its rounded corners are cropped off, it's drawn as tall as the tile (a circle clips the rest),
-     * and on a wider tile its left and right edges carry on outward as a smooth fade of their own
-     * colours, the art's sides feathered into them. No plate, no tile inside a tile.
+     * Busy or very rounded artwork (SonyLIV, Disney+): the whole icon, nothing cut off. Filling
+     * the tile edge to edge let a round tile clip the art (SONY lost its top, Disney+ its sides),
+     * so the icon is drawn whole at 80% of the tile's short side, which keeps a rounded-square
+     * icon inside a circle, on a soft, enlarged blur of itself so there's no hard plate around it.
      */
     private fun ambient(icon: Bitmap, pw: Int, ph: Int, lift: Boolean): Bitmap? {
         // Just inside the rounding of an iOS-style icon (radius about 22%): corners come out opaque.
         val t = (min(icon.width, icon.height) * 0.08f).roundToInt()
-        val src = crop(icon, t, t, icon.width - 2 * t, icon.height - 2 * t) ?: return null
+        val inner = crop(icon, t, t, icon.width - 2 * t, icon.height - 2 * t) ?: return null
         val (out, paint) = canvas(pw, ph, lift)
         val c = Canvas(out)
-        // As tall as the tile: a circle (or a wider art) clips the sides; a wider tile carries them on.
-        val k = ph.toFloat() / src.height
-        val iw = (src.width * k).roundToInt(); val ih = ph
-        val x0 = ((pw - iw) / 2f).roundToInt()
-        val art = Rect(x0, 0, x0 + iw, ih)
-        if (x0 > 0) {
-            // Each side: its edge column squeezed to a few pixels (so it's a smooth fade, not
-            // streaks), then stretched across the margin; 4 px tucked under the art.
-            fun side(x: Int, l: Int, r: Int) {
-                val col = crop(src, x, 0, 1, src.height) ?: return
-                val soft = Bitmap.createScaledBitmap(col, 1, 10, true)
-                c.drawBitmap(soft, null, RectF(l.toFloat(), 0f, r.toFloat(), ph.toFloat()), paint)
-            }
-            side(2, 0, x0 + 4)
-            side(src.width - 3, x0 + iw - 4, pw)
-            // The art, its left and right edges faded over the first and last 10% so they melt in.
-            val layer = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
-            val lc = Canvas(layer)
-            lc.drawBitmap(src, null, art, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            val f = max(1f, iw * 0.1f)
-            val fade = android.graphics.LinearGradient(art.left.toFloat(), 0f, art.right.toFloat(), 0f,
-                intArrayOf(0, -0x1000000, -0x1000000, 0), floatArrayOf(0f, f / iw, 1f - f / iw, 1f), android.graphics.Shader.TileMode.CLAMP)
-            lc.drawRect(art, Paint().apply { shader = fade; xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
-            c.drawBitmap(layer, 0f, 0f, paint)
-            layer.recycle()
-        } else {
-            c.drawBitmap(src, null, art, paint)
-        }
+        // Behind: the art covering the tile, blurred by shrinking it to a few pixels and scaling back up.
+        val tiny = Bitmap.createScaledBitmap(inner, 6, 6, true)
+        val cover = max(pw, ph).toFloat()
+        val bx = (pw - cover) / 2f; val by = (ph - cover) / 2f
+        c.drawBitmap(tiny, null, RectF(bx, by, bx + cover, by + cover), paint)
+        tiny.recycle()
+        // A light veil so the sharp icon on top stands out from its own blur.
+        c.drawColor(android.graphics.Color.argb(if (Look.p.light) 40 else 70, 0, 0, 0))
+        // On top: the whole icon, rounded like an app icon (its own corners if it has them).
+        val side = min(pw, ph) * 0.80f
+        val x0 = (pw - side) / 2f; val y0 = (ph - side) / 2f
+        val box = RectF(x0, y0, x0 + side, y0 + side)
+        val layer = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
+        val lc = Canvas(layer)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val r = side * 0.22f
+        lc.drawRoundRect(box, r, r, fill)
+        fill.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        lc.drawBitmap(icon, null, box, fill)
+        c.drawBitmap(layer, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        layer.recycle()
         return out
     }
 }
