@@ -540,17 +540,35 @@ final class RemoteModel: ObservableObject {
         }
     }
 
-    func launchApp(_ name: String, _ id: String) {
+    func launchApp(_ name: String, _ id: String) { launchFirst(name, [id]) }
+
+    /**
+     * Opens the first of `ids` the TV has. A TV that reports a missing app (LG) moves on to the
+     * next id; the toast names the app instead of showing the TV's raw error.
+     */
+    private func launchFirst(_ name: String, _ ids: [String]) {
         feel.fire(.press); say(name)
-        act("Couldn't open \(name)") { try await $0.launchApp(id) }
+        let listed = appsFor == activeId && ids.contains { id in tvApps.contains { $0.id == id } }
+        act("Couldn't open \(name)") { a in
+            for id in ids {
+                do { try await a.launchApp(id); return } catch is NotInstalled { continue }
+            }
+            throw UserFacing(listed ? "\(name) is on the TV but isn't installed yet. Open it once on the TV to finish installing it."
+                                    : "\(name) isn't installed on this TV. Install it from the TV's app store.")
+        }
     }
 
+    /** A popular app: the id this TV lists it under, else the catalog's ids for this kind of TV. */
     func launchCatalog(_ c: CatalogApp) {
         guard let brand = active?.brand else { feel.fire(.error); say("Choose a TV first"); return }
-        let id = (brand == .ANDROID_TV ? c.link : nil) ?? c.ids[brand]
-            ?? tvApps.first { $0.name.caseInsensitiveCompare(c.name) == .orderedSame || $0.name.localizedCaseInsensitiveContains(c.name) }?.id
-        guard let id else { feel.fire(.error); say("\(c.name) isn't set up for this TV. Add it with its app ID."); return }
-        launchApp(c.name, id)
+        let known = appsFor == activeId ? tvApps : []
+        var ids: [String]
+        if brand == .ANDROID_TV { ids = [c.link ?? c.ids[brand]].compactMap { $0 } }
+        else if let on = Catalog.onTv(c, brand, known) { ids = [on.id] }
+        else if !known.isEmpty { feel.fire(.error); say("\(c.name) isn't installed on this TV. Install it from the TV's app store."); return }
+        else { ids = Catalog.ids(c, brand) }
+        guard !ids.isEmpty else { feel.fire(.error); say("\(c.name) isn't set up for this TV. Add it with its app ID."); return }
+        launchFirst(c.name, ids)
     }
 
     func openStore(_ name: String, _ id: String) {
@@ -560,8 +578,7 @@ final class RemoteModel: ObservableObject {
 
     func installed(_ c: CatalogApp) -> Bool? {
         guard let brand = active?.brand, !tvApps.isEmpty else { return nil }
-        let id = c.ids[brand]
-        return tvApps.contains { $0.id == id || $0.name.caseInsensitiveCompare(c.name) == .orderedSame }
+        return Catalog.onTv(c, brand, tvApps) != nil
     }
 
     func tune(_ name: String, _ number: String) {

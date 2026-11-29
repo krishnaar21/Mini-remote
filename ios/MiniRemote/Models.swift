@@ -147,32 +147,78 @@ struct TvInput: Equatable, Identifiable { var id: String; var name: String }
 struct CatalogApp: Identifiable {
     var key: String; var name: String; var bg: UInt32; var ink: UInt32; var ids: [Brand: String]
     var vendor: String = ""; var link: String? = nil
+    /** More ids per TV, tried after `ids`: older or regional builds of the same app. */
+    var alts: [Brand: [String]] = [:]
+    /** Other names TVs list it under (old brand names, regional names). */
+    var aliases: [String] = []
     var id: String { key }
 }
 
 /** Popular apps and their ids per TV platform (Android TV: package names). */
 enum Catalog {
     static let apps: [CatalogApp] = [
-        CatalogApp(key: "netflix", name: "Netflix", bg: 0x0B0B0B, ink: 0xE50914, ids: [.ROKU: "12", .SAMSUNG: "3201907018807", .LG: "netflix", .ANDROID_TV: "com.netflix.ninja"], vendor: "Netflix, Inc.", link: "https://www.netflix.com/title"),
+        CatalogApp(key: "netflix", name: "Netflix", bg: 0x0B0B0B, ink: 0xE50914, ids: [.ROKU: "12", .SAMSUNG: "3201907018807", .LG: "netflix", .ANDROID_TV: "com.netflix.ninja"], vendor: "Netflix, Inc.", link: "https://www.netflix.com/title", alts: [.SAMSUNG: ["11101200001"]]),
         CatalogApp(key: "youtube", name: "YouTube", bg: 0xFF0000, ink: 0xFFFFFF, ids: [.ROKU: "837", .SAMSUNG: "111299001912", .LG: "youtube.leanback.v4", .ANDROID_TV: "com.google.android.youtube.tv"], vendor: "Google LLC", link: "https://www.youtube.com"),
-        CatalogApp(key: "prime", name: "Prime Video", bg: 0x0F79AF, ink: 0xFFFFFF, ids: [.ROKU: "13", .SAMSUNG: "3201910019365", .LG: "amazon", .ANDROID_TV: "com.amazon.amazonvideo.livingroom"], vendor: "Amazon", link: "https://app.primevideo.com"),
-        CatalogApp(key: "hotstar", name: "JioHotstar", bg: 0x0C1B4D, ink: 0xFFFFFF, ids: [.ANDROID_TV: "in.startv.hotstar.dplus.tv"], vendor: "JioStar"),
-        CatalogApp(key: "disney", name: "Disney+", bg: 0x0E2A5C, ink: 0xFFFFFF, ids: [.ROKU: "291097", .SAMSUNG: "3201901017640", .LG: "com.disney.disneyplus-prod", .ANDROID_TV: "com.disney.disneyplus"], vendor: "Disney", link: "https://www.disneyplus.com"),
-        CatalogApp(key: "sonyliv", name: "SonyLIV", bg: 0x111111, ink: 0xF5F5F5, ids: [.ANDROID_TV: "com.sonyliv"], vendor: "Sony Pictures Networks India"),
-        CatalogApp(key: "zee5", name: "ZEE5", bg: 0x6B21A8, ink: 0xFFFFFF, ids: [.ANDROID_TV: "com.graymatrix.did"], vendor: "Zee Entertainment"),
+        CatalogApp(key: "prime", name: "Prime Video", bg: 0x0F79AF, ink: 0xFFFFFF, ids: [.ROKU: "13", .SAMSUNG: "3201910019365", .LG: "amazon", .ANDROID_TV: "com.amazon.amazonvideo.livingroom"], vendor: "Amazon", link: "https://app.primevideo.com", alts: [.SAMSUNG: ["3201512006785"]], aliases: ["Amazon Prime Video", "Prime"]),
+        CatalogApp(key: "hotstar", name: "JioHotstar", bg: 0x0C1B4D, ink: 0xFFFFFF, ids: [.ANDROID_TV: "in.startv.hotstar.dplus.tv"], vendor: "JioStar", aliases: ["Hotstar", "Disney+ Hotstar", "Disney Plus Hotstar", "Star Hotstar", "Jio Hotstar"]),
+        CatalogApp(key: "disney", name: "Disney+", bg: 0x0E2A5C, ink: 0xFFFFFF, ids: [.ROKU: "291097", .SAMSUNG: "3201901017640", .LG: "com.disney.disneyplus-prod", .ANDROID_TV: "com.disney.disneyplus"], vendor: "Disney", link: "https://www.disneyplus.com", alts: [.SAMSUNG: ["3202009021709", "3202204027038"]]),
+        CatalogApp(key: "sonyliv", name: "SonyLIV", bg: 0x111111, ink: 0xF5F5F5, ids: [.ANDROID_TV: "com.sonyliv"], vendor: "Sony Pictures Networks India", aliases: ["Sony LIV"]),
+        CatalogApp(key: "zee5", name: "ZEE5", bg: 0x6B21A8, ink: 0xFFFFFF, ids: [.SAMSUNG: "3201810017104", .ANDROID_TV: "com.graymatrix.did"], vendor: "Zee Entertainment"),
         CatalogApp(key: "spotify", name: "Spotify", bg: 0x1DB954, ink: 0x0B0B0B, ids: [.ROKU: "22297", .SAMSUNG: "3201606009684", .LG: "spotify-beehive", .ANDROID_TV: "com.spotify.tv.android"], vendor: "Spotify AB"),
         CatalogApp(key: "appletv", name: "Apple TV", bg: 0x3A3A3D, ink: 0xFFFFFF, ids: [.ROKU: "551012", .SAMSUNG: "3201807016597", .LG: "com.apple.appletv", .ANDROID_TV: "com.apple.atve.androidtv.appletv"], vendor: "Apple Inc."),
-        CatalogApp(key: "ytmusic", name: "YouTube Music", bg: 0x3A3A3D, ink: 0xFF4E45, ids: [.ANDROID_TV: "com.google.android.youtube.tvmusic"], vendor: "Google LLC"),
-        CatalogApp(key: "plex", name: "Plex", bg: 0x1F1F1F, ink: 0xE5A00D, ids: [.ROKU: "13535", .SAMSUNG: "3201512006963", .ANDROID_TV: "com.plexapp.android"], vendor: "Plex, Inc."),
-        CatalogApp(key: "hulu", name: "Hulu", bg: 0x1CE783, ink: 0x0B0B0B, ids: [.ROKU: "2285", .ANDROID_TV: "com.hulu.livingroomplus"], vendor: "Hulu, LLC"),
-        CatalogApp(key: "max", name: "Max", bg: 0x002BE7, ink: 0xFFFFFF, ids: [.ROKU: "61322", .ANDROID_TV: "com.wbd.stream"], vendor: "Warner Bros. Discovery"),
-        CatalogApp(key: "peacock", name: "Peacock", bg: 0x0B0B0B, ink: 0xFFFFFF, ids: [.ROKU: "593099", .ANDROID_TV: "com.peacocktv.peacockandroid"], vendor: "NBCUniversal"),
-        CatalogApp(key: "paramount", name: "Paramount+", bg: 0x0064FF, ink: 0xFFFFFF, ids: [.ROKU: "31440", .ANDROID_TV: "com.cbs.ott"], vendor: "Paramount"),
-        CatalogApp(key: "tubi", name: "Tubi", bg: 0x7408FF, ink: 0xFFF200, ids: [.ROKU: "41468", .ANDROID_TV: "com.tubitv"], vendor: "Tubi, Inc."),
-        CatalogApp(key: "pluto", name: "Pluto TV", bg: 0x2B2B2B, ink: 0xFFF200, ids: [.ROKU: "74519", .ANDROID_TV: "tv.pluto.android"], vendor: "Paramount"),
+        CatalogApp(key: "ytmusic", name: "YouTube Music", bg: 0xFF0000, ink: 0xFFFFFF, ids: [.ANDROID_TV: "com.google.android.youtube.tvmusic"], vendor: "Google LLC"),
+        CatalogApp(key: "plex", name: "Plex", bg: 0x1F1F1F, ink: 0xE5A00D, ids: [.ROKU: "13535", .SAMSUNG: "3201512006963", .LG: "cdp-30", .ANDROID_TV: "com.plexapp.android"], vendor: "Plex, Inc."),
+        CatalogApp(key: "hulu", name: "Hulu", bg: 0x1CE783, ink: 0x0B0B0B, ids: [.ROKU: "2285", .SAMSUNG: "3201601007625", .ANDROID_TV: "com.hulu.livingroomplus"], vendor: "Hulu, LLC"),
+        CatalogApp(key: "max", name: "Max", bg: 0x002BE7, ink: 0xFFFFFF, ids: [.ROKU: "61322", .SAMSUNG: "3202301029760", .ANDROID_TV: "com.wbd.stream"], vendor: "Warner Bros. Discovery", alts: [.SAMSUNG: ["3201601007230"]], aliases: ["HBO Max"]),
+        CatalogApp(key: "peacock", name: "Peacock", bg: 0x0B0B0B, ink: 0xFFFFFF, ids: [.ROKU: "593099", .SAMSUNG: "3202006020991", .ANDROID_TV: "com.peacocktv.peacockandroid"], vendor: "NBCUniversal", aliases: ["Peacock TV"]),
+        CatalogApp(key: "paramount", name: "Paramount+", bg: 0x0064FF, ink: 0xFFFFFF, ids: [.ROKU: "31440", .SAMSUNG: "3201710014981", .ANDROID_TV: "com.cbs.ott"], vendor: "Paramount", alts: [.SAMSUNG: ["3202110025305"]], aliases: ["Paramount Plus"]),
+        CatalogApp(key: "tubi", name: "Tubi", bg: 0x7408FF, ink: 0xFFF200, ids: [.ROKU: "41468", .SAMSUNG: "3201504001965", .ANDROID_TV: "com.tubitv"], vendor: "Tubi, Inc.", aliases: ["Tubi TV", "Tubi - Free Movies & TV"]),
+        CatalogApp(key: "pluto", name: "Pluto TV", bg: 0x2B2B2B, ink: 0xFFF200, ids: [.ROKU: "74519", .SAMSUNG: "3201808016802", .ANDROID_TV: "tv.pluto.android"], vendor: "Paramount"),
         CatalogApp(key: "rokuchannel", name: "The Roku Channel", bg: 0x6C3C97, ink: 0xFFFFFF, ids: [.ROKU: "151908"], vendor: "Roku, Inc."),
     ]
     static func byKey(_ k: String) -> CatalogApp? { apps.first { $0.key == k } }
+
+    /** Every id this app may have on `brand`, best first. */
+    static func ids(_ c: CatalogApp, _ brand: Brand) -> [String] { (c.ids[brand].map { [$0] } ?? []) + (c.alts[brand] ?? []) }
+
+    /** "Disney+ Hotstar" -> "disneyplushotstar": names compared without case, spaces or symbols. */
+    private static func norm(_ s: String) -> String {
+        String(s.lowercased().replacingOccurrences(of: "+", with: "plus").filter { $0.isLetter || $0.isNumber })
+    }
+
+    /** Whether a TV's app title is this app (whole-name match, so "YouTube" isn't "YouTube Music"). */
+    static func named(_ c: CatalogApp, _ title: String) -> Bool {
+        let t = norm(title)
+        return !t.isEmpty && ([c.name] + c.aliases).contains { norm($0) == t }
+    }
+
+    /** Catalog entry for a TV app title, if it's one of ours. */
+    static func byName(_ title: String) -> CatalogApp? { apps.first { named($0, title) } }
+
+    /** The catalog app a saved shortcut is: by key, or for a TV-specific app by its id on that TV, then by name. */
+    static func forShortcut(_ s: Shortcut) -> CatalogApp? {
+        guard s.kind == .app else { return nil }
+        guard let b = s.brand else { return byKey(s.value) }
+        return apps.first { ids($0, b).contains(s.value) } ?? byName(s.name)
+    }
+
+    /** Brand tile colours (background, ink) for well-known TV apps that aren't in `apps`. */
+    private static let tiles: [String: (UInt32, UInt32)] = [
+        "applemusic": (0xFA2D48, 0xFFFFFF), "youtubekids": (0xFF0000, 0xFFFFFF),
+        "twitch": (0x9146FF, 0xFFFFFF), "crunchyroll": (0xF47521, 0xFFFFFF),
+    ]
+
+    /** Tile colours for an app by name: its catalog colours, or a known brand's. */
+    static func tile(_ title: String) -> (bg: UInt32, ink: UInt32)? {
+        if let c = byName(title) { return (c.bg, c.ink) }
+        return tiles[norm(title)].map { (bg: $0.0, ink: $0.1) }
+    }
+
+    /** This app among the TV's own apps: by a known id first, then by name. */
+    static func onTv(_ c: CatalogApp, _ brand: Brand, _ tvApps: [TvApp]) -> TvApp? {
+        for id in ids(c, brand) { if let a = tvApps.first(where: { $0.id == id }) { return a } }
+        return tvApps.first { named(c, $0.name) }
+    }
 }
 
 /** A TV's name for the top bar: without its IP address, at most 18 characters. */

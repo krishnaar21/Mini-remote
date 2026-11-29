@@ -287,10 +287,11 @@ struct AppTile: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        let cat = s.kind == .app && s.brand == nil ? Catalog.byKey(s.value) : (s.kind == .app ? Catalog.apps.first { $0.name.caseInsensitiveCompare(s.name) == .orderedSame } : nil)
-        let base = s.kind == .channel ? Color(hex: 0x263042) : (cat.map { Color(hex: $0.bg) } ?? Color(hex: 0x3A3A3F))
+        let cat = Catalog.forShortcut(s)
+        let known = cat.map { $0.bg } ?? (s.kind == .app ? Catalog.tile(s.name)?.bg : nil)
+        let base = s.kind == .channel ? Color(hex: 0x263042) : Color(hex: known ?? 0x3A3A3F)
         // Near-black tiles would vanish on a dark remote: lift them to a dark grey.
-        let bg = !Look.p.light && (cat?.bg ?? 0x3A3A3F) < 0x181818 ? T.high : base
+        let bg = !Look.p.light && (known ?? 0x3A3A3F) < 0x181818 ? T.high : base
         let shape = square ? AnyShape(RoundedRectangle(cornerRadius: 18, style: .continuous)) : AnyShape(Circle())
         ZStack {
             shape.fill(bg)
