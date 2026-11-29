@@ -173,12 +173,12 @@ struct HomeView: View {
                     if touchStyle {
                         // Touch: the pad (as wide as the key rows) with Mute / Input / Apps / Search / More
                         // right under it.
-                        let rowH = (KEY * 0.62).rounded(), gap: CGFloat = 30
+                        let rowH = TouchKeys.small(KEYROW_W), gap: CGFloat = 30
                         let t = max(120, min(g.size.width - 8, g.size.height - rowH - gap - 20, KEYROW_W))
                         // Centred in the space between the top bar and the keys.
                         VStack(spacing: gap) {
                             trackpad(width: t, height: t).coach("dial")
-                            touchRow(width: t - 16, size: rowH)
+                            touchRow(width: t, size: rowH)
                         }
                         // The keys below sit low in their block: nudge down so the space above the pad
                         // and below the row look even.
@@ -314,8 +314,11 @@ struct TouchKeys: View {
     let accent: Color
     let width: CGFloat
 
+    /** The small round keys' size (Home, Play; also the row under the Touch pad). */
+    static func small(_ width: CGFloat) -> CGFloat { min(68, max(52, width * 0.17)) }
+
     var body: some View {
-        let small = min(68, max(52, width * 0.17))
+        let small = Self.small(width)
         let gap = small * 0.2
         let big = small * 2 + gap
         let live = vm.nowOn?.live == true
