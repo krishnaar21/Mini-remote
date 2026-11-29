@@ -166,21 +166,14 @@ extension Logos {
         let W = CGFloat(pw), H = CGFloat(ph)
         let x0 = ((W - iw) / 2).rounded(), y0 = ((H - ih) / 2).rounded()
         let x1 = x0 + iw, y1 = y0 + ih
-        // The tile is filled flat with the icon's own background colour (a pixel a little inside its
-        // top edge), then the icon is drawn on top clipped to a rounded square, so any rounding or
-        // soft edge baked into the artwork is cut away: no strips, seams or corner patches.
-        let e = 3
-        c.interpolationQuality = .none
-        if let dot = src.cropping(to: CGRect(x: sw / 2, y: e, width: 1, height: 1)) {
-            c.draw(dot, in: CGRect(x: 0, y: 0, width: W, height: H))
-        }
-        c.interpolationQuality = .high
-        let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).insetBy(dx: k * 2, dy: k * 2)
-        c.saveGState()
-        c.addPath(CGPath(roundedRect: box, cornerWidth: box.width * 0.24, cornerHeight: box.height * 0.24, transform: nil))
-        c.clip()
-        c.draw(src, in: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0))
-        c.restoreGState()
+        // The tile is a soft blur of the icon itself (for a plain background that's just its colour),
+        // and the icon fades into it at the edges: no box, strips, seams or corner patches, even
+        // when the background is a gradient (JioHotstar) or the art has its own frame (Zee5).
+        blurFill(c, src, W, H)
+        let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        if let mask = softMask(0.18) {
+            c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
+        } else { c.draw(src, in: box) }
         guard let out = c.makeImage() else { return .plate(nil) }
         return .extend(UIImage(cgImage: out, scale: scale, orientation: .up))
     }
@@ -217,18 +210,13 @@ extension Logos {
             // Drawing the art to fill would clip its corners and edges on a circle (SonyLIV's "SONY",
             // Disney+'s arc) and need stretched side bands on a wider tile: instead it's drawn whole
             // as a rounded square, on a soft blur of itself (squeezed to a few pixels, then stretched).
-            if let tiny = CGContext(data: nil, width: 6, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-                tiny.interpolationQuality = .high
-                tiny.draw(src, in: CGRect(x: 0, y: 0, width: 6, height: 6))
-                if let soft = tiny.makeImage() { c.interpolationQuality = .high; c.draw(soft, in: CGRect(x: 0, y: 0, width: W, height: H)) }
-            }
-            // The art as large as the tile allows, its edges fading out into that blur (a soft mask,
-            // no rounded box), so it reads as one surface like Netflix or YouTube, not a tile in a tile.
+            blurFill(c, src, W, H)
+            // Round tiles: the whole art a little inside the circle. Wider tiles: the art as wide as
+            // the tile (its top and bottom run off), so it reads as the tile itself.
             let round = abs(W - H) < 2
-            let side = (min(W, H) * (round ? 0.9 : 1.0)).rounded()
+            let side = (round ? min(W, H) * 0.9 : W).rounded()
             let box = CGRect(x: ((W - side) / 2).rounded(), y: ((H - side) / 2).rounded(), width: side, height: side)
-            if let mask = softMask() {
+            if let mask = softMask(round ? 0.2 : 0.12) {
                 c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
             } else { c.draw(src, in: box) }
         }
@@ -236,14 +224,46 @@ extension Logos {
         return .extend(UIImage(cgImage: img, scale: scale, orientation: .up))
     }
 
-    /** A square alpha mask: solid in the middle, fading to clear over the outer fifth of each side. */
-    private static func softMask() -> CGImage? {
+    /**
+     * The whole tile filled with a soft gradient of [src]'s own background: the art squeezed to
+     * 5×5, its middle 3×3 rebuilt from the border pixels only (so the logo mark itself, Netflix's
+     * red N or YouTube's play button, doesn't tint it), then stretched smoothly to the tile.
+     */
+    private static func blurFill(_ c: CGContext, _ src: CGImage, _ W: CGFloat, _ H: CGFloat) {
+        let n = 5
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        let drew: Bool = px.withUnsafeMutableBytes { buf in
+            guard let t = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            t.interpolationQuality = .high
+            t.draw(src, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard drew else { return }
+        for y in 1..<(n - 1) { for x in 1..<(n - 1) { for ch in 0..<4 {
+            func at(_ xx: Int, _ yy: Int) -> Double { Double(px[(yy * n + xx) * 4 + ch]) }
+            let fx = Double(x) / Double(n - 1), fy = Double(y) / Double(n - 1)
+            let h = at(0, y) * (1 - fx) + at(n - 1, y) * fx
+            let v = at(x, 0) * (1 - fy) + at(x, n - 1) * fy
+            px[(y * n + x) * 4 + ch] = UInt8(min(255, max(0, (h + v) / 2)))
+        } } }
+        guard let prov = CGDataProvider(data: Data(px) as CFData),
+              let soft = CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: n * 4,
+                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                 provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
+        c.interpolationQuality = .high
+        // Drawn a little past the tile so the outermost pixels (half-blended at a 5 px source) sit off-edge.
+        c.draw(soft, in: CGRect(x: -W * 0.1, y: -H * 0.1, width: W * 1.2, height: H * 1.2))
+    }
+
+    /** A square alpha mask: solid in the middle, fading to clear over the outer [edge] of each side. */
+    private static func softMask(_ edge: Double = 0.2) -> CGImage? {
         let n = 64
         var px = [UInt8](repeating: 0, count: n * n)
         for y in 0..<n { for x in 0..<n {
             let fx = (Double(x) + 0.5) / Double(n), fy = (Double(y) + 0.5) / Double(n)
             let d = min(fx, 1 - fx, fy, 1 - fy)            // 0 at the edge, 0.5 in the middle
-            let t = min(1, max(0, d / 0.2))
+            let t = min(1, max(0, d / edge))
             px[y * n + x] = UInt8((t * t * (3 - 2 * t)) * 255) // smoothstep
         } }
         guard let prov = CGDataProvider(data: Data(px) as CFData) else { return nil }
