@@ -259,9 +259,9 @@ fun HomeScreen(
         // The Trackpad style's square pad with a row of five small circles right under it (Mute,
         // Input, All apps, Search, More), the two centred together in the middle.
         if (touch) BoxWithConstraints(m.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            val row = KeySize.key * 0.72f + 14.dp
+            val row = KeySize.key * 0.72f + 26.dp
             val w = minOf(maxWidth - 8.dp, maxHeight - row, KEYROW_W)
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 Box(Modifier.then(a11y).coach("dial")) { trackpadAt(w, w) }
                 TouchQuickKeys(vm, accent, openKeys, openApps, openMore)
             }
