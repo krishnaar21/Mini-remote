@@ -592,6 +592,13 @@ private fun edgeColour(b: ImageBitmap): Color? = runCatching {
     Color(px.sumOf { android.graphics.Color.red(it) } / 4, px.sumOf { android.graphics.Color.green(it) } / 4, px.sumOf { android.graphics.Color.blue(it) } / 4)
 }.getOrNull()
 
+/** Logo artwork shipped with the app (Sony LIV, JioHotstar), by catalogue slug or Android package. */
+private fun bundledLogo(slug: String?, pkg: String?): Int? = when {
+    slug == "sonyliv" || pkg == "com.sonyliv" -> com.krishna.miniremote.R.drawable.logo_sonyliv
+    slug == "hotstar" || pkg == "in.startv.hotstar" || pkg == "in.startv.hotstar.dplus.tv" -> com.krishna.miniremote.R.drawable.logo_hotstar
+    else -> null
+}
+
 @Composable
 private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp, enabled: Boolean, site: String? = null, pkg: String? = null, bleed: Boolean = false, fallback: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -600,8 +607,16 @@ private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp
     var bmp by remember(slug, hex, site, pkg) { mutableStateOf<ImageBitmap?>(null) }
     var full by remember(slug, hex, site, pkg) { mutableStateOf(false) }
     var real by remember(slug, hex, site, pkg) { mutableStateOf(false) }
+    var shipped by remember(slug, hex, site, pkg) { mutableStateOf(false) }
     LaunchedEffect(slug, hex, enabled, site, pkg) {
         if (!enabled) { bmp = null; return@LaunchedEffect }
+        // Logos Krishna picked, shipped with the app: used before any downloaded store icon.
+        bundledLogo(slug, pkg)?.let { id ->
+            val img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { android.graphics.BitmapFactory.decodeResource(ctx.resources, id) }.getOrNull()
+            }
+            if (img != null) { bmp = img.asImageBitmap(); full = true; real = true; shipped = true; return@LaunchedEffect }
+        }
         // The real app icon first (Google Play), then the Simple Icons mark, then the website icon.
         val play = pkg?.let { Logos.playIcon(ctx, it) }
         if (play != null) { bmp = play.asImageBitmap(); full = true; real = true; return@LaunchedEffect }
@@ -614,6 +629,8 @@ private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp
     if (b == null) fallback()
     // On a quick access circle or square the real icon fills the tile: its background carries
     // to the edge, or (busy artwork) it sits whole on a soft blur of itself.
+    // A shipped logo already fits its tile: it fills the circle as it is.
+    else if (shipped && bleed) Image(b, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
     else if (real && bleed) {
         // Fitted at the tile's exact pixel size (see LogoFit): never stretched or cropped.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
