@@ -94,25 +94,6 @@ extension Logos {
         return nil
     }
 
-    /**
-     * Hand-picked full-bleed artwork drawn to fill a round tile, as it is. On a dark remote a thin
-     * key-grey ring goes round it, so near-black parts (SonyLIV's corners) don't melt into the
-     * background.
-     */
-    static func fill(_ img: UIImage, width: CGFloat, height: CGFloat, scale: CGFloat) -> Fit {
-        let pw = Int((width * scale).rounded()), ph = Int((height * scale).rounded())
-        guard let cg = img.cgImage, pw > 0, ph > 0, let c = canvas(pw, ph, lift: false) else { return .extend(img) }
-        c.draw(cg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
-        if !Look.p.light {
-            let g = Look.p.high, w = 2.5 * scale
-            c.setStrokeColor(red: CGFloat((g >> 16) & 0xFF) / 255, green: CGFloat((g >> 8) & 0xFF) / 255, blue: CGFloat(g & 0xFF) / 255, alpha: 1)
-            c.setLineWidth(w)
-            c.strokeEllipse(in: CGRect(x: 0, y: 0, width: pw, height: ph).insetBy(dx: w / 2, dy: w / 2))
-        }
-        guard let out = c.makeImage() else { return .extend(img) }
-        return .extend(UIImage(cgImage: out, scale: scale, orientation: .up))
-    }
-
     /** Artwork shipped with the app (Assets: logo-<key>), full-bleed squares chosen by hand. */
     static func bundled(_ key: String) -> UIImage? { UIImage(named: "logo-\(key)") }
 
@@ -353,7 +334,9 @@ struct AppTile: View {
         let bg = !Look.p.light && (known ?? 0x3A3A3F) < 0x181818 ? T.high : base
         let shape = square ? AnyShape(RoundedRectangle(cornerRadius: 18, style: .continuous)) : AnyShape(Circle())
         ZStack {
-            shape.fill(bg)
+            // Under a logo drawn to fill the tile, no base: its antialiased edge would show the grey
+            // as a light ring round the circle.
+            if case .extend = fit {} else { shape.fill(bg) }
             switch fit {
             // Made for this exact tile size, so it's shown as it is (never stretched or cropped).
             case .extend(let img): Image(uiImage: img).resizable()
@@ -377,8 +360,7 @@ struct AppTile: View {
         .task(id: "\(s.id)-\(Int(width))") {
             guard width > 0, let key = cat?.key, let img = await Logos.best(key) else { return }
             image = img
-            // Hand-picked artwork fills a round tile as it is; anything else is fitted.
-            fit = Logos.bundled(key) != nil && abs(width - size) < 1 ? Logos.fill(img, width: width, height: size, scale: scale) : Logos.fit(img, width: width, height: size, scale: scale)
+            fit = Logos.fit(img, width: width, height: size, scale: scale)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(s.name)
