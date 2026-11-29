@@ -503,8 +503,9 @@ internal fun AppCircle(
     val icon = s.icon ?: vm.tvApps.firstOrNull { it.name.equals(s.name, true) }?.icon
     // Near-black tiles (Netflix…) would vanish on the black remote: lift them to a dark grey.
     val bg = liftDark(bg0)
+    var filled by remember(s.id) { mutableStateOf(false) }
     Box(
-        (modifier ?: Modifier.size(size)).clip(shape).background(bg)
+        (modifier ?: Modifier.size(size)).clip(shape).background(if (filled) Color.Transparent else bg)
             .clickable(onClickLabel = "open ${s.name}", role = Role.Button, onClick = onClick)
             .semantics { contentDescription = s.name },
         contentAlignment = Alignment.Center,
@@ -516,7 +517,7 @@ internal fun AppCircle(
         val slug = if (s.kind == ShortcutKind.CHANNEL) null else cat?.logo ?: Logos.slugFor(s.name)
         val pkg = if (s.kind == ShortcutKind.CHANNEL) null else ((cat ?: Catalog.byName(s.name))?.let { Catalog.iconPkg(it) }
             ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null)
-        val logo: @Composable () -> Unit = { AppLogo(slug, ink, size * 0.46f, vm.settings.logos, cat?.site, pkg, bleed = true, fallback = short) }
+        val logo: @Composable () -> Unit = { AppLogo(slug, ink, size * 0.46f, vm.settings.logos, cat?.site, pkg, bleed = true, onFill = { filled = it }, fallback = short) }
         if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(10.dp), logo) else logo()
     }
 }
@@ -600,14 +601,13 @@ private fun bundledLogo(slug: String?, pkg: String?): Int? = when {
 }
 
 @Composable
-private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp, enabled: Boolean, site: String? = null, pkg: String? = null, bleed: Boolean = false, fallback: @Composable () -> Unit) {
+private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp, enabled: Boolean, site: String? = null, pkg: String? = null, bleed: Boolean = false, onFill: (Boolean) -> Unit = {}, fallback: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val hex = String.format("%06X", ink.toArgb() and 0xFFFFFF)
     var bmp by remember(slug, hex, site, pkg) { mutableStateOf<ImageBitmap?>(null) }
     var full by remember(slug, hex, site, pkg) { mutableStateOf(false) }
     var real by remember(slug, hex, site, pkg) { mutableStateOf(false) }
-    var shipped by remember(slug, hex, site, pkg) { mutableStateOf(false) }
     LaunchedEffect(slug, hex, enabled, site, pkg) {
         if (!enabled) { bmp = null; return@LaunchedEffect }
         // Logos Krishna picked, shipped with the app: used before any downloaded store icon.
@@ -615,7 +615,7 @@ private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp
             val img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { android.graphics.BitmapFactory.decodeResource(ctx.resources, id) }.getOrNull()
             }
-            if (img != null) { bmp = img.asImageBitmap(); full = true; real = true; shipped = true; return@LaunchedEffect }
+            if (img != null) { bmp = img.asImageBitmap(); full = true; real = true; return@LaunchedEffect }
         }
         // The real app icon first (Google Play), then the Simple Icons mark, then the website icon.
         val play = pkg?.let { Logos.playIcon(ctx, it) }
@@ -626,17 +626,20 @@ private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp
         bmp = icon?.asImageBitmap(); full = icon != null
     }
     val b = bmp
+    // No logo (yet, or logos are off): the tile shows its own colour again.
+    LaunchedEffect(b == null) { if (b == null) onFill(false) }
     if (b == null) fallback()
     // On a quick access circle or square the real icon fills the tile: its background carries
     // to the edge, or (busy artwork) it sits whole on a soft blur of itself.
-    // A shipped logo already fits its tile: it fills the circle as it is.
-    else if (shipped && bleed) Image(b, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
     else if (real && bleed) {
         // Fitted at the tile's exact pixel size (see LogoFit): never stretched or cropped.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val pw = constraints.maxWidth; val ph = constraints.maxHeight
             val dark = !Look.p.light
             val fitted = remember(b, pw, ph, dark) { LogoFit.render(b.asAndroidBitmap(), pw, ph)?.asImageBitmap() }
+            // A logo drawn to fill the tile has no base under it: the base's colour would show as a
+            // light ring at the circle's antialiased edge.
+            LaunchedEffect(fitted != null) { onFill(fitted != null) }
             if (fitted != null) Image(fitted, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 // See-through corners (an icon on its own plate): the plate as it is, on the tile's colour.
