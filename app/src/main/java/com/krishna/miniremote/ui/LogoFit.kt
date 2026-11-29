@@ -97,7 +97,9 @@ object LogoFit {
         val spread = blurFill(c, core, pw, ph, paint)
         // One flat colour: a crisp edge, just enough fade to hide a seam. A gradient or a frame
         // (JioHotstar, ZEE5): a wide fade so no box shows.
-        masked(c, core, x0, y0, iw, ih, if (spread > 0.08) 0.24 else 0.06, paint)
+        // Clipped to a rounded square (24% radius) first, so the art's own corners (ZEE5's corner
+        // squares, specks on Netflix and Spotify) are cut away before the fade.
+        masked(c, core, x0, y0, iw, ih, if (spread > 0.08) 0.24 else 0.06, paint, round = 0.24f)
         out
     }.getOrNull()
 
@@ -155,11 +157,17 @@ object LogoFit {
     }
 
     /** Draws [src] into the box at ([x0], [y0]), [w] × [h] px, faded to clear over the outer [edge] of each side. */
-    private fun masked(c: Canvas, src: Bitmap, x0: Int, y0: Int, w: Int, h: Int, edge: Double, paint: Paint) {
+    private fun masked(c: Canvas, src: Bitmap, x0: Int, y0: Int, w: Int, h: Int, edge: Double, paint: Paint, round: Float = 0f) {
         if (w <= 0 || h <= 0) return
         val layer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val lc = Canvas(layer)
-        lc.drawBitmap(src, null, Rect(0, 0, w, h), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val art = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (round > 0f) {
+            val r = min(w, h) * round
+            lc.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, Paint(Paint.ANTI_ALIAS_FLAG))
+            art.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        }
+        lc.drawBitmap(src, null, Rect(0, 0, w, h), art)
         lc.drawBitmap(softMask(edge, w, h), 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
         c.drawBitmap(layer, x0.toFloat(), y0.toFloat(), paint)
         layer.recycle()
