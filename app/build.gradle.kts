@@ -12,12 +12,12 @@ val ciRun: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.krishna.miniremote"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.krishna.miniremote"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = ciRun
         versionName = "0.2.$ciRun"
     }
@@ -34,9 +34,16 @@ android {
     buildTypes {
         debug {
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
+            // Sideloaded builds update themselves from the GitHub release.
+            buildConfigField("boolean", "SELF_UPDATE", "true")
         }
         release {
-            isMinifyEnabled = true
+            // The Play Store build: signed with the same key (Play's upload key), no self-updater
+            // (Play policy: apps from Play update only through Play). Not minified, so it behaves
+            // exactly like the builds that have been tested on phones.
+            if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -45,7 +52,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 

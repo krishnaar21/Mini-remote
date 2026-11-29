@@ -154,7 +154,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun installFromNotification() { if (update is Update.Ready) installUpdate() else { installWhenReady = true; checkForUpdate() } }
 
     fun checkForUpdate(manual: Boolean = false) {
-        if (shot || updateJob?.isActive == true) return
+        // The Play Store build never updates itself: Play does that.
+        if (!BuildConfig.SELF_UPDATE || shot || updateJob?.isActive == true) return
         val ctx = getApplication<Application>()
         lastCheck = System.currentTimeMillis()
         updateJob = viewModelScope.launch {

@@ -254,8 +254,8 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     SetCard {
         if (manage != null) { SetRow(Ico.TV, SetTint.blue, "TVs", "${vm.devices.size}", onClick = manage); SetLine() }
         SetRow(Ico.BACKUP, SetTint.green, "Backup & restore") { open = "backup" }
-        SetLine()
-        SetRow(Ico.REFRESH, SetTint.orange, "Updates", when (vm.update) { is RemoteVM.Update.Ready, is RemoteVM.Update.Manual -> "Ready"; else -> if (s.autoUpdate) "Auto" else "Off" }) { open = "updates" }
+        if (com.krishna.miniremote.BuildConfig.SELF_UPDATE) { SetLine()
+        SetRow(Ico.REFRESH, SetTint.orange, "Updates", when (vm.update) { is RemoteVM.Update.Ready, is RemoteVM.Update.Manual -> "Ready"; else -> if (s.autoUpdate) "Auto" else "Off" }) { open = "updates" } }
         if (openPrivacy != null) { SetLine(); SetRow(Ico.SHIELD, SetTint.grey, "Privacy & data", onClick = openPrivacy) }
         SetLine()
         SetRow(Ico.ALERT, SetTint.grey, "Help & feedback") { open = "support" }

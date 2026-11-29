@@ -19,7 +19,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: 8.10.2
+          gradle-version: 8.11.1
       - name: Set up the stable signing key
         # Same key every build, so a new APK installs over the old one without uninstalling.
         env:
@@ -57,6 +57,15 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email=41898282+github-actions[bot]@users.noreply.github.com add -A
           git -c user.name="github-actions[bot]" -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "APK for PR #${{ github.event.pull_request.number }} at ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pr-apk
+      - name: Build the Play Store bundle and release APK
+        # The signed .aab to upload to Google Play, plus a release APK of the same build
+        # (built on pull requests too, so a broken release build shows before merging).
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          gradle :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab MiniRemote-play.aab
+          cp app/build/outputs/apk/release/app-release.apk MiniRemote-release.apk
       - name: Publish as the latest release (stable download link)
         # Only builds of main replace the public download; PR builds stay as run artifacts.
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -64,6 +73,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest-build --cleanup-tag --yes || true
-          gh release create latest-build MiniRemote.apk version.json \
+          gh release create latest-build MiniRemote.apk version.json MiniRemote-play.aab MiniRemote-release.apk \
             --title "Latest build" \
-            --notes "Debug APK built from commit ${GITHUB_SHA::7}. Install on Android (allow unknown apps)."
+            --notes "Built from commit ${GITHUB_SHA::7} (versionCode ${GITHUB_RUN_NUMBER}). MiniRemote.apk: install on Android (allow unknown apps); it updates itself. MiniRemote-play.aab: signed bundle to upload to Google Play. MiniRemote-release.apk: the same release build as an APK."
