@@ -91,8 +91,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 
-/** Tile colours for something with no brand colours of its own (installed apps, added apps). */
-private fun tint(name: String): Color {
+/** Tile colours for an installed or added app: its brand's when we know them (YouTube red), else a muted tint. */
+private fun tint(name: String): Color = Catalog.tileFor(name)?.let { Color(it.first) } ?: muted(name)
+private fun inkFor(name: String): Color = Catalog.tileFor(name)?.let { Color(it.second) } ?: Color.White
+
+private fun muted(name: String): Color {
     val palette = listOf(0xFF2B3A55, 0xFF3B2B55, 0xFF2B4A3F, 0xFF4A3A2B, 0xFF4A2B3A, 0xFF2B4450, 0xFF3A3A3F)
     return Color(palette[(name.lowercase().hashCode() and 0x7FFFFFFF) % palette.size])
 }
@@ -171,7 +174,7 @@ fun ChannelsScreen(vm: RemoteVM, accent: Color, openDevices: () -> Unit, picking
         vm.tvApps.map { app ->
             val pin = vm.pinnedTvApp(app)
             AppEntry(
-                key = "tv:${app.id}", name = app.name, bg = tint(app.name), ink = Color.White, icon = app.icon,
+                key = "tv:${app.id}", name = app.name, bg = tint(app.name), ink = inkFor(app.name), icon = app.icon,
                 logo = Catalog.byName(app.name)?.logo ?: Logos.slugFor(app.name),
                 pkg = Catalog.byName(app.name)?.let { Catalog.iconPkg(it) } ?: if (brand == Brand.ANDROID_TV) app.id else null,
                 version = app.version, installed = true, pinned = pin != null, pinnedAs = pin,
@@ -192,7 +195,7 @@ fun ChannelsScreen(vm: RemoteVM, accent: Color, openDevices: () -> Unit, picking
     }
     val added = vm.shortcuts.filter { it.kind == ShortcutKind.APP && it.added }.map { s ->
         AppEntry(
-            key = "add:${s.id}", name = s.name, bg = tint(s.name), ink = Color.White, badge = s.brand?.label, pinned = s.pinned, pinnedAs = s.takeIf { it.pinned },
+            key = "add:${s.id}", name = s.name, bg = tint(s.name), ink = inkFor(s.name), badge = s.brand?.label, pinned = s.pinned, pinnedAs = s.takeIf { it.pinned },
             logo = Logos.slugFor(s.name),
             pkg = Catalog.byName(s.name)?.let { Catalog.iconPkg(it) } ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null,
             storeId = if (s.brand == Brand.ROKU || s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null,
@@ -451,7 +454,7 @@ private fun InfoRow(label: String, value: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun QuickTile(s: Shortcut, accent: Color, icon: String?, logoOn: Boolean, onClick: () -> Unit, onLongPress: () -> Unit) {
-    val cat = if (s.kind == ShortcutKind.APP && s.brand == null) Catalog.byKey(s.value) else null
+    val cat = if (s.kind != ShortcutKind.APP) null else if (s.brand == null) Catalog.byKey(s.value) else Catalog.forTvApp(s.brand, s.value, s.name)
     val bg = when {
         s.kind == ShortcutKind.CHANNEL -> ChannelBg
         cat != null -> Color(cat.bg)
@@ -490,7 +493,7 @@ internal fun AppCircle(
     vm: RemoteVM, s: Shortcut, size: androidx.compose.ui.unit.Dp,
     shape: androidx.compose.ui.graphics.Shape = CircleShape, modifier: Modifier? = null, onClick: () -> Unit,
 ) {
-    val cat = if (s.kind == ShortcutKind.APP && s.brand == null) Catalog.byKey(s.value) else null
+    val cat = if (s.kind != ShortcutKind.APP) null else if (s.brand == null) Catalog.byKey(s.value) else Catalog.forTvApp(s.brand, s.value, s.name)
     val bg0 = when {
         s.kind == ShortcutKind.CHANNEL -> ChannelBg
         cat != null -> Color(cat.bg)
@@ -526,7 +529,7 @@ private fun QuickActionsSheet(
     onOpen: () -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cat = if (s.kind == ShortcutKind.APP && s.brand == null) Catalog.byKey(s.value) else null
+    val cat = if (s.kind != ShortcutKind.APP) null else if (s.brand == null) Catalog.byKey(s.value) else Catalog.forTvApp(s.brand, s.value, s.name)
     AppSheet(
         onDismissRequest = onClose, sheetState = state, containerColor = SheetBg, contentColor = T.Ink,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },

@@ -50,7 +50,7 @@ object Catalog {
             mapOf(R to "22297", S to "3201606009684", L to "spotify-beehive", A to "com.spotify.tv.android"), vendor = "Spotify AB", logo = "spotify", site = "spotify.com"),
         CatalogApp("appletv", "Apple TV", 0xFF3A3A3D, 0xFFFFFFFF,
             mapOf(R to "551012", S to "3201807016597", L to "com.apple.appletv", A to "com.apple.atve.androidtv.appletv"), vendor = "Apple Inc.", logo = "appletv", site = "tv.apple.com"),
-        CatalogApp("ytmusic", "YouTube Music", 0xFF3A3A3D, 0xFFFF4E45,
+        CatalogApp("ytmusic", "YouTube Music", 0xFFFF0000, 0xFFFFFFFF,
             mapOf(A to "com.google.android.youtube.tvmusic"), vendor = "Google LLC", logo = "youtubemusic", site = "music.youtube.com"),
         CatalogApp("plex", "Plex", 0xFF1F1F1F, 0xFFE5A00D,
             mapOf(R to "13535", S to "3201512006963", L to "cdp-30", A to "com.plexapp.android"), vendor = "Plex, Inc.", logo = "plex", site = "plex.tv"),
@@ -89,6 +89,19 @@ object Catalog {
 
     /** Catalog entry for a TV app title, if it's one of ours. */
     fun byName(title: String): CatalogApp? = apps.firstOrNull { named(it, title) }
+
+    /** The catalog app a saved TV-specific app is: by its id on that TV, then by name. */
+    fun forTvApp(brand: Brand?, id: String, title: String): CatalogApp? =
+        brand?.let { b -> apps.firstOrNull { id in idsFor(it, b) } } ?: byName(title)
+
+    /** Brand tile colours (background, ink) for well-known TV apps that aren't in [apps]. */
+    private val tiles = mapOf(
+        "applemusic" to (0xFFFA2D48 to 0xFFFFFFFF), "youtubekids" to (0xFFFF0000 to 0xFFFFFFFF),
+        "twitch" to (0xFF9146FF to 0xFFFFFFFF), "crunchyroll" to (0xFFF47521 to 0xFFFFFFFF),
+    )
+
+    /** Tile colours for an app by name: its catalog colours, or a known brand's. */
+    fun tileFor(title: String): Pair<Long, Long>? = byName(title)?.let { it.bg to it.ink } ?: tiles[norm(title)]
 
     /**
      * Each app's phone package on Google Play: its listing always exists and carries the
