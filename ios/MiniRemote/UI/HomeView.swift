@@ -173,7 +173,7 @@ struct HomeView: View {
                     if touchStyle {
                         // Touch: the pad (as wide as the key rows) with Mute / Input / Apps / Search / More
                         // right under it.
-                        let rowH = (KEY * 0.72).rounded(), gap: CGFloat = 16
+                        let rowH = (KEY * 0.72).rounded(), gap: CGFloat = 30
                         let t = max(120, min(g.size.width - 8, g.size.height - rowH - gap - 20, KEYROW_W))
                         // Centred in the space between the top bar and the keys.
                         VStack(spacing: gap) {
