@@ -152,10 +152,6 @@ struct HomeView: View {
                 .coach("tv")
                 .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
                 Spacer(minLength: 0)
-                // Touch has no pages of circles: More (keys, inputs, apps) sits up here, by power.
-                if touchStyle {
-                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: 52, icon: 18, action: openMore)
-                }
                 // Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off.
                 GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
                     if vm.active == nil { openDevices() } else { vm.powerTap { off in powerOn = off; askPower = true } }
@@ -175,15 +171,18 @@ struct HomeView: View {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
                 case .trackpad:
                     if touchStyle {
-                        // Touch: the pad (as wide as the key rows) near the top, Mute / Input / Apps /
-                        // Search right under it; the room left over goes above the keys.
+                        // Touch: the pad (as wide as the key rows) with Mute / Input / Apps / Search / More
+                        // right under it.
                         let rowH = (KEY * 0.72).rounded(), gap: CGFloat = 16
-                        let t = max(120, min(g.size.width - 8, g.size.height - rowH - gap, KEYROW_W))
+                        let t = max(120, min(g.size.width - 8, g.size.height - rowH - gap - 20, KEYROW_W))
+                        // Centred in the space between the top bar and the keys.
                         VStack(spacing: gap) {
                             trackpad(width: t, height: t).coach("dial")
                             touchRow(width: t, size: rowH)
-                            Spacer(minLength: 0)
                         }
+                        // The keys below sit low in their block: nudge down so the space above the pad
+                        // and below the row look even.
+                        .offset(y: 14)
                     } else {
                         let t = min(g.size.width - 8, g.size.height, KEYROW_W)
                         trackpad(width: t, height: t)
@@ -196,7 +195,7 @@ struct HomeView: View {
         .padding(.vertical, 8)
     }
 
-    /** Touch style: Mute, Input, Apps and Search in a row under the pad. */
+    /** Touch style: Mute, Input, Apps, Search and More in a row under the pad. */
     private func touchRow(width: CGFloat, size: CGFloat) -> some View {
         HStack(spacing: 0) {
             GlassKey(symbol: vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: vm.muted ? "Unmute" : "Mute", size: size, icon: 17,
@@ -209,6 +208,8 @@ struct HomeView: View {
             Spacer(minLength: 0)
             GlassKey(symbol: "magnifyingglass", label: "Search", size: size, icon: 19,
                      enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys)
+            Spacer(minLength: 0)
+            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore)
         }
         .frame(width: width)
     }
