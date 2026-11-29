@@ -94,6 +94,25 @@ extension Logos {
         return nil
     }
 
+    /**
+     * Hand-picked full-bleed artwork drawn to fill a round tile, as it is. On a dark remote a thin
+     * key-grey ring goes round it, so near-black parts (SonyLIV's corners) don't melt into the
+     * background.
+     */
+    static func fill(_ img: UIImage, width: CGFloat, height: CGFloat, scale: CGFloat) -> Fit {
+        let pw = Int((width * scale).rounded()), ph = Int((height * scale).rounded())
+        guard let cg = img.cgImage, pw > 0, ph > 0, let c = canvas(pw, ph, lift: false) else { return .extend(img) }
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+        if !Look.p.light {
+            let g = Look.p.high, w = 2.5 * scale
+            c.setStrokeColor(red: CGFloat((g >> 16) & 0xFF) / 255, green: CGFloat((g >> 8) & 0xFF) / 255, blue: CGFloat(g & 0xFF) / 255, alpha: 1)
+            c.setLineWidth(w)
+            c.strokeEllipse(in: CGRect(x: 0, y: 0, width: pw, height: ph).insetBy(dx: w / 2, dy: w / 2))
+        }
+        guard let out = c.makeImage() else { return .extend(img) }
+        return .extend(UIImage(cgImage: out, scale: scale, orientation: .up))
+    }
+
     /** Artwork shipped with the app (Assets: logo-<key>), full-bleed squares chosen by hand. */
     static func bundled(_ key: String) -> UIImage? { UIImage(named: "logo-\(key)") }
 
@@ -147,30 +166,21 @@ extension Logos {
         let W = CGFloat(pw), H = CGFloat(ph)
         let x0 = ((W - iw) / 2).rounded(), y0 = ((H - ih) / 2).rounded()
         let x1 = x0 + iw, y1 = y0 + ih
-        func piece(_ x: Int, _ y: Int, _ w: Int, _ h: Int, into r: CGRect) {
-            guard r.width > 0, r.height > 0, let part = src.cropping(to: CGRect(x: x, y: y, width: w, height: h)) else { return }
-            c.draw(part, in: r)
-        }
-        // Edge colours come from a few pixels inside (the outermost can carry a tint), and each band
-        // tucks 2 px under the icon, which is drawn last on top.
-        let e = 3, o: CGFloat = 2
+        // The tile is filled flat with the icon's own background colour (a pixel a little inside its
+        // top edge), then the icon is drawn on top clipped to a rounded square, so any rounding or
+        // soft edge baked into the artwork is cut away: no strips, seams or corner patches.
+        let e = 3
         c.interpolationQuality = .none
-        // Image rows run top-down; Core Graphics' y runs bottom-up.
-        piece(0, e, sw, 1, into: CGRect(x: x0, y: y1 - o, width: iw, height: H - y1 + o))
-        piece(0, sh - 1 - e, sw, 1, into: CGRect(x: x0, y: 0, width: iw, height: y0 + o))
-        piece(e, 0, 1, sh, into: CGRect(x: 0, y: y0, width: x0 + o, height: ih))
-        piece(sw - 1 - e, 0, 1, sh, into: CGRect(x: x1 - o, y: y0, width: W - x1 + o, height: ih))
-        // Corners take the colour from the middle of the top and bottom rows: the icon's own corner
-        // pixel can sit in its rounding and come out lighter (the patches Netflix showed).
-        piece(sw / 2, e, 1, 1, into: CGRect(x: 0, y: y1 - o, width: x0 + o, height: H - y1 + o))
-        piece(sw / 2, e, 1, 1, into: CGRect(x: x1 - o, y: y1 - o, width: W - x1 + o, height: H - y1 + o))
-        piece(sw / 2, sh - 1 - e, 1, 1, into: CGRect(x: 0, y: 0, width: x0 + o, height: y0 + o))
-        piece(sw / 2, sh - 1 - e, 1, 1, into: CGRect(x: x1 - o, y: 0, width: W - x1 + o, height: y0 + o))
-        c.interpolationQuality = .high
-        // The icon itself, its outer pixel trimmed again so no soft edge line is left.
-        if let core = src.cropping(to: CGRect(x: 1, y: 1, width: sw - 2, height: sh - 2)) {
-            c.draw(core, in: CGRect(x: x0 + k, y: y0 + k, width: iw - 2 * k, height: ih - 2 * k))
+        if let dot = src.cropping(to: CGRect(x: sw / 2, y: e, width: 1, height: 1)) {
+            c.draw(dot, in: CGRect(x: 0, y: 0, width: W, height: H))
         }
+        c.interpolationQuality = .high
+        let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).insetBy(dx: k * 2, dy: k * 2)
+        c.saveGState()
+        c.addPath(CGPath(roundedRect: box, cornerWidth: box.width * 0.24, cornerHeight: box.height * 0.24, transform: nil))
+        c.clip()
+        c.draw(src, in: CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0))
+        c.restoreGState()
         guard let out = c.makeImage() else { return .plate(nil) }
         return .extend(UIImage(cgImage: out, scale: scale, orientation: .up))
     }
@@ -202,40 +212,11 @@ extension Logos {
         guard let src = cg.cropping(to: CGRect(x: t, y: t, width: cg.width - 2 * t, height: cg.height - 2 * t)),
               let c = canvas(pw, ph, lift: lift) else { return .plate(nil) }
         let sw = CGFloat(src.width), sh = CGFloat(src.height)
-        // As tall as the tile: a circle (or a wider art) clips the sides; a wider tile carries them on.
-        let k = H / sh
-        let iw = (sw * k).rounded(), ih = (sh * k).rounded()
-        let x0 = ((W - iw) / 2).rounded(), y0 = ((H - ih) / 2).rounded()
-        let art = CGRect(x: x0, y: y0, width: iw, height: ih)
-        if x0 > 0 {
-            // Each side: its edge column squeezed to a few pixels (so it's a smooth fade, not
-            // streaks), then stretched across the margin; 4 px tucked under the art.
-            func side(_ x: Int, into r: CGRect) {
-                guard let col = src.cropping(to: CGRect(x: x, y: 0, width: 1, height: src.height)),
-                      let small = CGContext(data: nil, width: 1, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
-                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-                small.interpolationQuality = .high
-                small.draw(col, in: CGRect(x: 0, y: 0, width: 1, height: 10))
-                guard let soft = small.makeImage() else { return }
-                c.interpolationQuality = .high
-                c.draw(soft, in: r)
-            }
-            side(2, into: CGRect(x: 0, y: y0, width: x0 + 4, height: ih))
-            side(src.width - 3, into: CGRect(x: x0 + iw - 4, y: y0, width: W - x0 - iw + 4, height: ih))
-            // The art, its left and right edges faded over the first and last 10% so they melt in.
-            let mw = max(2, Int(iw)), feather = max(1, Int(iw * 0.1))
-            var m = [UInt8](repeating: 255, count: mw)
-            for i in 0..<feather { let v = UInt8(255 * Double(i) / Double(feather)); m[i] = v; m[mw - 1 - i] = v }
-            if let prov = CGDataProvider(data: Data(m) as CFData),
-               let mask = CGImage(width: mw, height: 1, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: mw,
-                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
-                                  provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
-                c.saveGState(); c.clip(to: art, mask: mask); c.draw(src, in: art); c.restoreGState()
-            } else { c.draw(src, in: art) }
-        } else {
-            // A round (or narrow) tile would clip the art's corners and edges (SonyLIV's "SONY",
-            // Disney+'s arc): draw it whole as a rounded square that fits inside the circle, on a
-            // soft blur of itself (the art squeezed to a few pixels, then stretched to fill).
+        _ = (sw, sh)
+        do {
+            // Drawing the art to fill would clip its corners and edges on a circle (SonyLIV's "SONY",
+            // Disney+'s arc) and need stretched side bands on a wider tile: instead it's drawn whole
+            // as a rounded square, on a soft blur of itself (squeezed to a few pixels, then stretched).
             if let tiny = CGContext(data: nil, width: 6, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
                 tiny.interpolationQuality = .high
@@ -338,7 +319,7 @@ struct AppTile: View {
             guard width > 0, let key = cat?.key, let img = await Logos.best(key) else { return }
             image = img
             // Hand-picked artwork fills a round tile as it is; anything else is fitted.
-            fit = Logos.bundled(key) != nil && abs(width - size) < 1 ? .extend(img) : Logos.fit(img, width: width, height: size, scale: scale)
+            fit = Logos.bundled(key) != nil && abs(width - size) < 1 ? Logos.fill(img, width: width, height: size, scale: scale) : Logos.fit(img, width: width, height: size, scale: scale)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(s.name)
