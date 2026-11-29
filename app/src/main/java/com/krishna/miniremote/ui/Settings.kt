@@ -225,7 +225,6 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     var open by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { Shot.openSetting?.let { Shot.openSetting = null; delay(700); open = it } }
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "dev" }
-    val iconName = com.krishna.miniremote.AppIcon.all.firstOrNull { it.first == com.krishna.miniremote.AppIcon.current(ctx) }?.second ?: "Pebble"
     val accentName = ACCENTS.firstOrNull { it.second.equals(s.accentHex, true) }?.first ?: "Custom"
 
     // In groups under grey headings, as on iOS. (The profile lives on in backups, not here.)
@@ -354,26 +353,6 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                     }
                 }
             }
-            SetHead("App icon")
-            SetCard {
-                var icon by remember { mutableStateOf(com.krishna.miniremote.AppIcon.current(ctx)) }
-                Row(Modifier.fillMaxWidth().selectableGroup().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    com.krishna.miniremote.AppIcon.all.forEach { (key, label) ->
-                        val sel = icon == key
-                        Column(Modifier.selectable(sel, role = Role.RadioButton) {
-                            if (!sel) { com.krishna.miniremote.AppIcon.set(ctx, key); icon = key; vm.say("App icon: $label") }
-                        }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(52.dp).then(if (sel) Modifier.border(2.dp, Color.White, CircleShape).padding(4.dp) else Modifier.padding(4.dp)).clip(CircleShape)) {
-                                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.krishna.miniremote.AppIcon.bg(key)), null,
-                                    Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.krishna.miniremote.AppIcon.fg(key)), null,
-                                    Modifier.matchParentSize().graphicsLayer { scaleX = 1.5f; scaleY = 1.5f }, contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                            }
-                            Text(label, color = if (sel) T.Ink else Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                        }
-                    }
-                }
-            }
             SetHead("Accent colour")
             SetCard {
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp, vertical = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -460,7 +439,7 @@ private fun BackupSheet(vm: RemoteVM, onClose: () -> Unit) {
         if (uri != null) {
             val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().take(400_000).toByteArray().decodeToString() } }.getOrNull()
             if (text == null) vm.say("Couldn't read that file")
-            else vm.importProfile(text)?.let { icon -> if (icon != com.krishna.miniremote.AppIcon.current(ctx)) com.krishna.miniremote.AppIcon.set(ctx, icon) }
+            else vm.importProfile(text) // an icon saved in older backups is ignored: the app always uses Pebble
         }
     }
     SetSheet("Backup & restore", "Everything in one file.", onClose) {
