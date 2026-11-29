@@ -465,7 +465,13 @@ final class LgAdapter: RemoteAdapter {
         defer { lock.withLock { pending[id] = nil } }
         try await s.send(jsonString(["type": "request", "id": id, "uri": uri, "payload": payload]))
         let j = try await d.wait(6, "The TV didn't answer")
-        if j["type"] as? String == "error" { throw UserFacing("The TV refused: \((j["error"] as? String) ?? "unknown error")") }
+        if j["type"] as? String == "error" {
+            // e.g. {"error":"500 Application error","payload":{"errorCode":-101,"errorText":"\"x\" was not found OR Unsupported Application Type"}}
+            let p = j["payload"] as? [String: Any]
+            let text = (p?["errorText"] as? String) ?? ""
+            let e = TvError(code: (p?["errorCode"] as? NSNumber)?.intValue, detail: text.isEmpty ? ((j["error"] as? String) ?? "") : text)
+            throw UserFacing(e.errorDescription ?? "The TV couldn't do that", tv: e)
+        }
         return j
     }
 
@@ -535,7 +541,15 @@ final class LgAdapter: RemoteAdapter {
             return TvApp(id: id, name: title.isEmpty ? id : title, icon: icon.hasPrefix("http") ? icon : nil)
         }
     }
-    func launchApp(_ id: String) async throws { try await request("ssap://system.launcher/launch", ["id": id]) }
+    func launchApp(_ id: String) async throws {
+        do { try await request("ssap://system.launcher/launch", ["id": id]) } catch let e as UserFacing {
+            guard let t = e.tv else { throw e }
+            let d = t.detail.lowercased()
+            if t.code == -101 || d.contains("not found") || d.contains("unsupported application") { throw NotInstalled() }
+            if t.code == -103 || d.contains("lock") { throw UserFacing("That app is locked on the TV") }
+            throw UserFacing("The TV couldn't open that app")
+        }
+    }
     func search(_ query: String) async throws { throw UserFacing("Open a search box on the LG, then use the keyboard to type", unsupported: true) }
 
     func nowOn() async throws -> NowOn {

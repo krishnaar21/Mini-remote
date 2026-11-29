@@ -8,8 +8,19 @@ struct UserFacing: LocalizedError {
     var unsupported = false
     /** The TV turned this phone away: pairing again fixes it (the toast offers Re-pair). */
     var repair = false
-    init(_ m: String, unsupported: Bool = false, repair: Bool = false) { message = m; self.unsupported = unsupported; self.repair = repair }
+    /** The TV's own error behind this message, when there is one. */
+    var tv: TvError? = nil
+    init(_ m: String, unsupported: Bool = false, repair: Bool = false, tv: TvError? = nil) { message = m; self.unsupported = unsupported; self.repair = repair; self.tv = tv }
     var errorDescription: String? { message }
+}
+
+/** The TV says the app it was asked to open isn't installed (LG error -101). */
+struct NotInstalled: Error {}
+
+/** The TV answered a request with an error; `code` and `detail` are the TV's own. */
+struct TvError: LocalizedError {
+    let code: Int?; let detail: String
+    var errorDescription: String? { "The TV couldn't do that" + (!detail.isEmpty && !detail.hasPrefix("500") ? " (\(detail))" : "") }
 }
 
 func missing(_ k: RemoteKey, _ brand: String) -> UserFacing { UserFacing("\(k.word) isn't available on \(brand)", unsupported: true) }

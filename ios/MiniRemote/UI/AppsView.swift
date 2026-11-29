@@ -1,12 +1,16 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/** Tile colour for an installed or added app: its brand's when known (YouTube red), else a muted tint. */
 private func tileColor(_ name: String) -> Color {
+    if let t = Catalog.tile(name) { return Color(hex: t.bg) }
     let palette: [UInt32] = [0x2B3A55, 0x3B2B55, 0x2B4A3F, 0x4A3A2B, 0x4A2B3A, 0x2B4450, 0x3A3A3F]
     var h: UInt64 = 5381
     for u in name.lowercased().unicodeScalars { h = (h &* 33) &+ UInt64(u.value) }
     return Color(hex: palette[Int(h % UInt64(palette.count))])
 }
+
+private func tileInk(_ name: String) -> Color { Catalog.tile(name).map { Color(hex: $0.ink) } ?? .white }
 
 private let channelBg = Color(hex: 0x263042)
 
@@ -55,7 +59,7 @@ struct AppsView: View {
         let brand = vm.active?.brand
         return vm.tvApps.map { a in
             let pin = vm.pinnedTvApp(a)
-            let e = AppEntry(id: "tv:\(a.id)", name: a.name, bg: tileColor(a.name), ink: .white)
+            let e = AppEntry(id: "tv:\(a.id)", name: a.name, bg: tileColor(a.name), ink: tileInk(a.name))
             e.icon = a.icon; e.version = a.version; e.installed = true; e.pinned = pin != nil; e.pinnedAs = pin
             e.storeId = brand == .ROKU ? a.id : nil
             e.open = { vm.launchApp(a.name, a.id) }; e.pin = { vm.pinTvApp(a) }; e.unpin = { if let p = pin { vm.setPinned(p, false) } }
@@ -65,7 +69,8 @@ struct AppsView: View {
 
     private var popular: [AppEntry] {
         let brand = vm.active?.brand
-        return Catalog.apps.filter { brand == nil || $0.ids[brand!] != nil }.map { c in
+        // Popular apps this kind of TV has an id for, plus any the TV itself lists by name (e.g. JioHotstar on LG).
+        return Catalog.apps.filter { brand == nil || $0.ids[brand!] != nil || Catalog.onTv($0, brand!, vm.tvApps) != nil }.map { c in
             let pin = vm.pinnedCatalog(c)
             let e = AppEntry(id: "cat:\(c.key)", name: c.name, bg: Color(hex: c.bg), ink: Color(hex: c.ink))
             e.vendor = c.vendor.isEmpty ? nil : c.vendor; e.installed = vm.installed(c); e.pinned = pin != nil; e.pinnedAs = pin
@@ -77,7 +82,7 @@ struct AppsView: View {
 
     private func shortcutEntries(_ kind: ShortcutKind) -> [AppEntry] {
         vm.shortcuts.filter { $0.kind == kind && (kind == .channel || $0.added) }.map { s in
-            let e = AppEntry(id: "s:\(s.id)", name: s.name, bg: kind == .channel ? channelBg : tileColor(s.name), ink: .white)
+            let e = AppEntry(id: "s:\(s.id)", name: s.name, bg: kind == .channel ? channelBg : tileColor(s.name), ink: kind == .channel ? .white : tileInk(s.name))
             e.badge = kind == .channel ? s.value : s.brand?.label; e.pinned = s.pinned; e.pinnedAs = s.pinned ? s : nil
             if kind == .app, let b = s.brand, (b == .ROKU || b == .ANDROID_TV), !s.value.contains("://") { e.storeId = s.value }
             e.open = { vm.launch(s) }; e.pin = { vm.setPinned(s, true) }; e.unpin = { vm.setPinned(s, false) }
@@ -232,9 +237,9 @@ private struct QuickTile: View {
     let s: Shortcut
     let icon: String?
     var body: some View {
-        let cat = s.kind == .app && s.brand == nil ? Catalog.byKey(s.value) : nil
+        let cat = Catalog.forShortcut(s)
         let bg = s.kind == .channel ? channelBg : (cat.map { Color(hex: $0.bg) } ?? tileColor(s.name))
-        let ink = cat.map { Color(hex: $0.ink) } ?? .white
+        let ink = cat.map { Color(hex: $0.ink) } ?? (s.kind == .channel ? .white : tileInk(s.name))
         VStack(spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: 20).fill(bg)
