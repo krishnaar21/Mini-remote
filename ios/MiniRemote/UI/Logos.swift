@@ -223,16 +223,33 @@ extension Logos {
                 tiny.draw(src, in: CGRect(x: 0, y: 0, width: 6, height: 6))
                 if let soft = tiny.makeImage() { c.interpolationQuality = .high; c.draw(soft, in: CGRect(x: 0, y: 0, width: W, height: H)) }
             }
-            let side = (min(W, H) * 0.74).rounded()
+            // The art as large as the tile allows, its edges fading out into that blur (a soft mask,
+            // no rounded box), so it reads as one surface like Netflix or YouTube, not a tile in a tile.
+            let round = abs(W - H) < 2
+            let side = (min(W, H) * (round ? 0.9 : 1.0)).rounded()
             let box = CGRect(x: ((W - side) / 2).rounded(), y: ((H - side) / 2).rounded(), width: side, height: side)
-            c.saveGState()
-            c.addPath(CGPath(roundedRect: box, cornerWidth: side * 0.22, cornerHeight: side * 0.22, transform: nil))
-            c.clip()
-            c.draw(src, in: box)
-            c.restoreGState()
+            if let mask = softMask() {
+                c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
+            } else { c.draw(src, in: box) }
         }
         guard let img = c.makeImage() else { return .plate(nil) }
         return .extend(UIImage(cgImage: img, scale: scale, orientation: .up))
+    }
+
+    /** A square alpha mask: solid in the middle, fading to clear over the outer fifth of each side. */
+    private static func softMask() -> CGImage? {
+        let n = 64
+        var px = [UInt8](repeating: 0, count: n * n)
+        for y in 0..<n { for x in 0..<n {
+            let fx = (Double(x) + 0.5) / Double(n), fy = (Double(y) + 0.5) / Double(n)
+            let d = min(fx, 1 - fx, fy, 1 - fy)            // 0 at the edge, 0.5 in the middle
+            let t = min(1, max(0, d / 0.2))
+            px[y * n + x] = UInt8((t * t * (3 - 2 * t)) * 255) // smoothstep
+        } }
+        guard let prov = CGDataProvider(data: Data(px) as CFData) else { return nil }
+        return CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: n,
+                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+                       provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     /** Corners opaque? Border one plain colour (low spread of brightness)? */
