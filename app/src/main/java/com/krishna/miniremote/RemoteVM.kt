@@ -12,6 +12,7 @@ import com.krishna.miniremote.net.HostValidator
 import com.krishna.miniremote.net.RemoteAdapter
 import com.krishna.miniremote.net.TvApp
 import com.krishna.miniremote.net.NowOn
+import com.krishna.miniremote.net.NotInstalled
 import com.krishna.miniremote.net.Unsupported
 import com.krishna.miniremote.net.UserFacing
 import com.krishna.miniremote.net.adapterFor
@@ -783,18 +784,40 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun launchApp(name: String, id: String) {
+    fun launchApp(name: String, id: String) = launchFirst(name, listOf(id))
+
+    /**
+     * Opens the first of [ids] the TV has. A TV that reports a missing app (LG) moves on to the
+     * next id; the toast names the app instead of showing the TV's raw error.
+     */
+    private fun launchFirst(name: String, ids: List<String>) {
         feel.fire(Feel.PRESS); say(name)
-        act("Couldn't open $name") { it.launchApp(id) }
+        val listed = appsFor == activeId && ids.any { id -> tvApps.any { it.id == id } }
+        act("Couldn't open $name") { a ->
+            for (id in ids) {
+                try { a.launchApp(id); return@act } catch (e: NotInstalled) { /* try the next id */ }
+            }
+            throw UserFacing(
+                if (listed) "$name is on the TV but isn't installed yet. Open it once on the TV to finish installing it."
+                else "$name isn't installed on this TV. Install it from the TV's app store."
+            )
+        }
     }
 
-    /** A popular app: this TV's id from the catalog, or the TV's own app with the same name. */
+    /** A popular app: the id this TV lists it under, else the catalog's ids for this kind of TV. */
     fun launchCatalog(c: CatalogApp) {
         val brand = active?.brand ?: run { feel.fire(Feel.ERROR); say("Choose a TV first"); return }
-        val id = (if (brand == Brand.ANDROID_TV) c.link else null) ?: c.ids[brand]
-            ?: tvApps.firstOrNull { it.name.equals(c.name, true) || it.name.contains(c.name, true) }?.id
-        if (id == null) { feel.fire(Feel.ERROR); say("${c.name} isn't set up for this TV. Add it with its app ID."); return }
-        launchApp(c.name, id)
+        val known = if (appsFor == activeId) tvApps else emptyList()
+        val onTv = Catalog.onTv(c, brand, known)?.id
+        val ids = when {
+            brand == Brand.ANDROID_TV -> listOfNotNull(c.link ?: c.ids[brand])
+            onTv != null -> listOf(onTv)
+            // The TV listed its apps and this isn't one of them.
+            known.isNotEmpty() -> { feel.fire(Feel.ERROR); say("${c.name} isn't installed on this TV. Install it from the TV's app store."); return }
+            else -> Catalog.idsFor(c, brand)
+        }
+        if (ids.isEmpty()) { feel.fire(Feel.ERROR); say("${c.name} isn't set up for this TV. Add it with its app ID."); return }
+        launchFirst(c.name, ids)
     }
 
     /** The app's page in the TV's store (Roku, Android / Google TV): install or remove it there. */
@@ -807,8 +830,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun installed(c: CatalogApp): Boolean? {
         val brand = active?.brand ?: return null
         if (tvApps.isEmpty()) return null
-        val id = c.ids[brand]
-        return tvApps.any { it.id == id || it.name.equals(c.name, true) }
+        return Catalog.onTv(c, brand, tvApps) != null
     }
 
     fun tune(name: String, number: String) {

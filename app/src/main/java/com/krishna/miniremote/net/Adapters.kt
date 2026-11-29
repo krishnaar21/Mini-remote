@@ -27,6 +27,12 @@ open class UserFacing(msg: String) : Exception(msg)
 
 class Unsupported(msg: String) : UserFacing(msg)
 
+/** The TV says the app it was asked to open isn't installed (LG error -101). */
+class NotInstalled : UserFacing("That app isn't installed on this TV")
+
+/** The TV answered a request with an error. [code] and [detail] are the TV's own, for picking a message. */
+class TvError(msg: String, val code: Int?, val detail: String) : UserFacing(msg)
+
 /** The TV turned this phone away: pairing again fixes it (the toast offers Re-pair). */
 class NeedsRepair(msg: String) : UserFacing(msg)
 
@@ -630,7 +636,13 @@ class LgAdapter(
         // withTimeoutOrNull, not withTimeout: a timeout must fail this request, not cancel the caller.
         val j = try { withTimeoutOrNull(6_000) { d.await() } } finally { pending.remove(id) }
             ?: throw IllegalStateException("The TV didn't answer")
-        if (j.optString("type") == "error") throw UserFacing("The TV refused: ${j.optString("error").ifEmpty { "unknown error" }}")
+        if (j.optString("type") == "error") {
+            // e.g. {"error":"500 Application error","payload":{"errorCode":-101,"errorText":"\"x\" was not found OR Unsupported Application Type"}}
+            val p = j.optJSONObject("payload")
+            val code = p?.takeIf { it.has("errorCode") }?.optInt("errorCode")
+            val detail = p?.optString("errorText").orEmpty().ifEmpty { j.optString("error") }
+            throw TvError("The TV couldn't do that${if (detail.isNotBlank() && !detail.startsWith("500")) " ($detail)" else ""}", code, detail)
+        }
         return j
     }
 
@@ -706,7 +718,18 @@ class LgAdapter(
         }
     }
 
-    override suspend fun launchApp(id: String) { request("ssap://system.launcher/launch", JSONObject().put("id", id)) }
+    override suspend fun launchApp(id: String) {
+        try {
+            request("ssap://system.launcher/launch", JSONObject().put("id", id))
+        } catch (e: TvError) {
+            val d = e.detail.lowercase()
+            throw when {
+                e.code == -101 || "not found" in d || "unsupported application" in d -> NotInstalled()
+                e.code == -103 || "lock" in d -> UserFacing("That app is locked on the TV")
+                else -> UserFacing("The TV couldn't open that app")
+            }
+        }
+    }
 
     private val liveIds = Regex("livetv|hdmi|externalinput|tvinput|av[0-9]|component", RegexOption.IGNORE_CASE)
 
