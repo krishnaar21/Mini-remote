@@ -211,12 +211,12 @@ extension Logos {
             // Disney+'s arc) and need stretched side bands on a wider tile: instead it's drawn whole
             // as a rounded square, on a soft blur of itself (squeezed to a few pixels, then stretched).
             blurFill(c, src, W, H)
-            // Round tiles: the whole art a little inside the circle. Wider tiles: the art as wide as
-            // the tile (its top and bottom run off), so it reads as the tile itself.
+            // The whole art, a little inside the tile so its words stay clear of the edges, fading into
+            // the gradient of its own background around it.
             let round = abs(W - H) < 2
-            let side = (round ? min(W, H) * 0.9 : W).rounded()
+            let side = (min(W, H) * (round ? 0.9 : 1.0)).rounded()
             let box = CGRect(x: ((W - side) / 2).rounded(), y: ((H - side) / 2).rounded(), width: side, height: side)
-            if let mask = softMask(round ? 0.2 : 0.12) {
+            if let mask = softMask(0.16) {
                 c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
             } else { c.draw(src, in: box) }
         }
