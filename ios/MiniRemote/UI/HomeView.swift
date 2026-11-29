@@ -89,9 +89,11 @@ struct HomeView: View {
                     topBar.frame(width: KEYROW_W).padding(.top, 30)
                     middle.padding(.top, 14)
                     if touchStyle {
-                        // Sits lower than the rows of circles: the foot here holds only what's playing.
+                        // Where the Trackpad style's rows of circles sit, in the same block, so the pad above
+                        // lands in the same place; the keys fill the block, no gap under them.
                         TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
-                            .padding(.top, 18).padding(.bottom, 34)
+                            .frame(width: KEYROW_W + 40, height: KEY * 2 + 14, alignment: .bottom)
+                            .padding(.top, 10).padding(.bottom, 56)
                     } else {
                         KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                             .padding(.top, 10).padding(.bottom, 56)
@@ -172,15 +174,10 @@ struct HomeView: View {
                 switch deck {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
                 case .trackpad:
-                    if touchStyle {
-                        // A little taller than wide, at the top; the room left over goes above the keys.
-                        let w = min(g.size.width, KEYROW_W)
-                        VStack(spacing: 0) {
-                            trackpad(width: w, height: min(g.size.height, w * 1.08)).coach("dial")
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    else { let t = min(g.size.width - 8, g.size.height, KEYROW_W); trackpad(width: t, height: t) }
+                    // Touch and Trackpad share the pad: square, as wide as the key rows, centred in the middle.
+                    let t = min(g.size.width - 8, g.size.height, KEYROW_W)
+                    if touchStyle { trackpad(width: t, height: t).coach("dial") }
+                    else { trackpad(width: t, height: t) }
                 case .dial: dial(size: s)
                 }
             }
