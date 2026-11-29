@@ -17,9 +17,9 @@ import kotlin.math.sqrt
  * How an app's real icon sits on a quick access tile, drawn at the tile's exact pixel size so
  * it's never stretched or cropped (the same rules as the iOS app):
  * - plain edges (Netflix, YouTube, Prime): the icon at about three quarters of the tile's short
- *   side, its own edge pixels carried out to the tile's edges, in whole pixels so no seam shows;
- * - busy or very rounded artwork (SonyLIV, Disney+): the whole icon at 74% of the tile, on a
- *   soft blur of itself, so a round tile never cuts its wordmark off;
+ *   side on a gradient of its own corner colours, its edges faded into it (no stretched strips);
+ * - busy or very rounded artwork (SonyLIV, Disney+): the whole art at 90% of a round tile,
+ *   faded into a gradient of its own corner colours, so nothing is cut off;
  * - a glyph on nothing (see-through): null, and the caller shows it as a plate on the tile colour.
  * On a dark theme a black icon background is lifted to the key grey so it doesn't melt away.
  */
@@ -90,66 +90,104 @@ object LogoFit {
         val c = Canvas(out)
         // A trimmed icon has lost its outer margin: draw it a little smaller so the mark keeps its size.
         val k = min(pw, ph) * (if (trimmed) 0.58f else 0.74f) / max(sw, sh)
-        // Whole pixels everywhere, so the carried-out edges meet the icon without a hairline seam.
         val iw = (sw * k).roundToInt(); val ih = (sh * k).roundToInt()
         val x0 = (pw - iw) / 2; val y0 = (ph - ih) / 2
-        val x1 = x0 + iw; val y1 = y0 + ih
-        // Edge colours come from a few pixels inside (the outermost can carry a tint); each band
-        // tucks 2 px under the icon, which is drawn last on top.
-        val e = 3; val o = 2
-        val band = Paint(paint).apply { isFilterBitmap = false; isAntiAlias = false }
-        fun piece(sx: Int, sy: Int, w: Int, h: Int, l: Int, tp: Int, r: Int, b: Int) {
-            if (r <= l || b <= tp) return
-            c.drawBitmap(core, Rect(sx, sy, sx + w, sy + h), Rect(l, tp, r, b), band)
-        }
-        piece(0, e, sw, 1, x0, 0, x1, y0 + o)                      // top
-        piece(0, sh - 1 - e, sw, 1, x0, y1 - o, x1, ph)            // bottom
-        piece(e, 0, 1, sh, 0, y0, x0 + o, y1)                      // left
-        piece(sw - 1 - e, 0, 1, sh, x1 - o, y0, pw, y1)            // right
-        // Corners take the colour from the middle of the top and bottom rows: the icon's own corner
-        // pixel can sit in its rounding and come out lighter (the patches Netflix showed).
-        piece(sw / 2, e, 1, 1, 0, 0, x0 + o, y0 + o)
-        piece(sw / 2, e, 1, 1, x1 - o, 0, pw, y0 + o)
-        piece(sw / 2, sh - 1 - e, 1, 1, 0, y1 - o, x0 + o, ph)
-        piece(sw / 2, sh - 1 - e, 1, 1, x1 - o, y1 - o, pw, ph)
-        // The icon itself, its outer pixel trimmed again so no soft edge line is left.
-        c.drawBitmap(core, Rect(1, 1, sw - 1, sh - 1), RectF(x0 + k, y0 + k, x1 - k, y1 - k), paint)
+        // The tile is a gradient of the icon's own background (one flat colour for Netflix,
+        // Spotify), and the icon fades into it at its edges: no strips, seams or corner patches.
+        val spread = blurFill(c, core, pw, ph, paint)
+        // One flat colour: a crisp edge, just enough fade to hide a seam. A gradient or a frame
+        // (JioHotstar, ZEE5): a wide fade so no box shows.
+        // Clipped to a rounded square (24% radius) first, so the art's own corners (ZEE5's corner
+        // squares, specks on Netflix and Spotify) are cut away before the fade.
+        masked(c, core, x0, y0, iw, ih, if (spread > 0.08) 0.24 else 0.06, paint, round = 0.24f)
         out
     }.getOrNull()
 
     /**
-     * Busy or very rounded artwork (SonyLIV, Disney+): the whole icon, nothing cut off. Filling
-     * the tile edge to edge let a round tile clip the art (SONY lost its top, Disney+ its sides),
-     * so the icon is drawn whole at 74% of the tile's short side, which keeps a rounded-square
-     * icon inside a circle, on a soft, enlarged blur of itself so there's no hard plate around it.
+     * Busy or very rounded artwork (SonyLIV, Disney+): the art drawn whole as a square a little
+     * inside the tile (so its words stay clear of a circle's edge), fading into a gradient of its
+     * own background that fills the tile. Nothing is clipped or stretched.
      */
     private fun ambient(icon: Bitmap, pw: Int, ph: Int, lift: Boolean): Bitmap? {
         // Just inside the rounding of an iOS-style icon (radius about 22%): corners come out opaque.
         val t = (min(icon.width, icon.height) * 0.08f).roundToInt()
-        val inner = crop(icon, t, t, icon.width - 2 * t, icon.height - 2 * t) ?: return null
+        val src = crop(icon, t, t, icon.width - 2 * t, icon.height - 2 * t) ?: return null
         val (out, paint) = canvas(pw, ph, lift)
         val c = Canvas(out)
-        // Behind: the art covering the tile, blurred by shrinking it to a few pixels and scaling back up.
-        val tiny = Bitmap.createScaledBitmap(inner, 6, 6, true)
-        val cover = max(pw, ph).toFloat()
-        val bx = (pw - cover) / 2f; val by = (ph - cover) / 2f
-        c.drawBitmap(tiny, null, RectF(bx, by, bx + cover, by + cover), paint)
-        tiny.recycle()
-        // A light veil so the sharp icon on top stands out from its own blur.
-        c.drawColor(android.graphics.Color.argb(if (Look.p.light) 40 else 70, 0, 0, 0))
-        // On top: the whole icon, rounded like an app icon (its own corners if it has them).
-        val side = min(pw, ph) * 0.74f
-        val x0 = (pw - side) / 2f; val y0 = (ph - side) / 2f
-        val box = RectF(x0, y0, x0 + side, y0 + side)
-        val layer = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)
-        val lc = Canvas(layer)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val r = side * 0.22f
-        lc.drawRoundRect(box, r, r, fill)
-        fill.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-        lc.drawBitmap(icon, null, box, fill)
-        c.drawBitmap(layer, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-        layer.recycle()
+        blurFill(c, src, pw, ph, paint)
+        val round = kotlin.math.abs(pw - ph) < 2
+        val side = (min(pw, ph) * (if (round) 0.9f else 1f)).roundToInt()
+        masked(c, src, (pw - side) / 2, (ph - side) / 2, side, side, 0.22, paint)
         return out
+    }
+
+    /**
+     * Fills the whole [pw] × [ph] tile with a gradient between [src]'s four corner colours (a little
+     * inside, past any rounding), blended pixel by pixel so it never shows blocks. Only corners are
+     * read, so a mark near the edge (Spotify's green circle) never tints it. Returns how far apart
+     * the corner colours are: 0 for one flat colour, about 1 for black against white.
+     */
+    private fun blurFill(c: Canvas, src: Bitmap, pw: Int, ph: Int, paint: Paint): Double {
+        val w = src.width; val h = src.height; val i = max(1, min(w, h) / 25)
+        val tl = src.getPixel(i, i); val tr = src.getPixel(w - 1 - i, i)
+        val bl = src.getPixel(i, h - 1 - i); val br = src.getPixel(w - 1 - i, h - 1 - i)
+        val cs = intArrayOf(tl, tr, bl, br)
+        val px = IntArray(pw * ph)
+        fun ch(v: Int, sh: Int) = ((v shr sh) and 0xFF).toDouble()
+        for (y in 0 until ph) {
+            val fy = if (ph > 1) y.toDouble() / (ph - 1) else 0.0
+            for (x in 0 until pw) {
+                val fx = if (pw > 1) x.toDouble() / (pw - 1) else 0.0
+                var v = 0
+                for (sh in intArrayOf(24, 16, 8, 0)) {
+                    val top = ch(tl, sh) + (ch(tr, sh) - ch(tl, sh)) * fx
+                    val bot = ch(bl, sh) + (ch(br, sh) - ch(bl, sh)) * fx
+                    v = v or ((top + (bot - top) * fy).roundToInt().coerceIn(0, 255) shl sh)
+                }
+                px[y * pw + x] = v
+            }
+        }
+        val soft = Bitmap.createBitmap(px, pw, ph, Bitmap.Config.ARGB_8888)
+        c.drawBitmap(soft, 0f, 0f, paint)
+        soft.recycle()
+        var spread = 0.0
+        for (a in 0 until 4) for (b in a + 1 until 4) for (sh in intArrayOf(16, 8, 0))
+            spread = max(spread, kotlin.math.abs(ch(cs[a], sh) - ch(cs[b], sh)) / 255.0)
+        return spread
+    }
+
+    /** Draws [src] into the box at ([x0], [y0]), [w] × [h] px, faded to clear over the outer [edge] of each side. */
+    private fun masked(c: Canvas, src: Bitmap, x0: Int, y0: Int, w: Int, h: Int, edge: Double, paint: Paint, round: Float = 0f) {
+        if (w <= 0 || h <= 0) return
+        val layer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val lc = Canvas(layer)
+        val art = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (round > 0f) {
+            val r = min(w, h) * round
+            lc.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, Paint(Paint.ANTI_ALIAS_FLAG))
+            art.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        }
+        lc.drawBitmap(src, null, Rect(0, 0, w, h), art)
+        lc.drawBitmap(softMask(edge, w, h), 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+        c.drawBitmap(layer, x0.toFloat(), y0.toFloat(), paint)
+        layer.recycle()
+    }
+
+    /**
+     * An alpha mask at the exact pixel size it's drawn at (a scaled mask shows steps): solid in
+     * the middle, fading to clear (smoothstep) over the outer [edge] of each side.
+     */
+    private fun softMask(edge: Double, w: Int, h: Int): Bitmap {
+        val px = IntArray(w * h)
+        for (y in 0 until h) {
+            val fy = (y + 0.5) / h
+            for (x in 0 until w) {
+                val fx = (x + 0.5) / w
+                val d = minOf(fx, 1 - fx, fy, 1 - fy)
+                val t = (d / edge).coerceIn(0.0, 1.0)
+                px[y * w + x] = ((t * t * (3 - 2 * t)) * 255).roundToInt() shl 24
+            }
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 }
