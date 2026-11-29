@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -41,6 +42,9 @@ import javax.security.auth.x500.X500Principal
  * the phone's secure hardware and isn't readable by the app. Protobuf is hand-encoded
  * (only a handful of fields) to avoid a dependency.
  */
+
+/** Waits before retrying a handshake the TV dropped halfway, as it does while booting. */
+private val HANDSHAKE_RETRY_MS = longArrayOf(1_500L, 4_000L)
 
 /* ------------------------------------------------------------ tiny protobuf */
 
@@ -286,17 +290,28 @@ class AndroidTvAdapter(
 
     /* ---- control (port 6466) */
 
-    private suspend fun openRemote() {
-        val tls = TlsPin(pin)
-        val s = withContext(Dispatchers.IO) {
-            try { ClientCert.socket(host, 6466, tls) } catch (e: Exception) {
+    /** Opens the control socket, telling a TV that forgot this phone apart from one that's still waking up. */
+    private suspend fun handshake(tls: TlsPin): SSLSocket {
+        var attempt = 0
+        while (true) {
+            try { return ClientCert.socket(host, 6466, tls) } catch (e: Exception) {
                 // Only a refused handshake means the TV forgot this phone. A TV that's asleep, off or
                 // on another network fails before that, and is reported as unreachable (and retried).
-                val refused = generateSequence(e as Throwable) { it.cause }.take(8).any { it is javax.net.ssl.SSLException }
-                if (e.isCertChanged() || pin == null || !refused) throw e
-                throw NeedsRepair("The TV doesn't recognise this phone any more.")
+                val causes = generateSequence(e as Throwable) { it.cause }.take(8).toList()
+                if (e.isCertChanged() || pin == null || causes.none { it is javax.net.ssl.SSLException }) throw e
+                // A TV that's booting or resetting can drop the handshake halfway (EOF, reset). That
+                // looks like a refusal but isn't, so give it a moment before asking to re-pair.
+                // A TLS alert (e.g. bad_certificate) is a real refusal and isn't retried.
+                val alert = causes.any { it.message?.contains("alert", ignoreCase = true) == true }
+                if (alert || attempt >= HANDSHAKE_RETRY_MS.size) throw NeedsRepair("The TV doesn't recognise this phone any more.")
+                delay(HANDSHAKE_RETRY_MS[attempt++])
             }
         }
+    }
+
+    private suspend fun openRemote() {
+        val tls = TlsPin(pin)
+        val s = withContext(Dispatchers.IO) { handshake(tls) }
         val f = Framed(s.inputStream, s.outputStream)
         s.soTimeout = 0 // the TV pings every few seconds; the reader below answers
         sock = s; io = f
