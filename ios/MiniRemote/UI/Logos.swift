@@ -154,9 +154,16 @@ extension Logos {
         let box = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
         // One flat colour (Netflix, Spotify): a crisp edge, just enough fade to hide seams. A gradient
         // or a frame (JioHotstar, Zee5): a wide fade so no box shows.
+        // Also clipped to a rounded square: icons often carry their own rounded corners, slightly
+        // lighter or darker, which would show as four small marks (Zee5 in the More sheet).
+        c.saveGState()
+        c.addPath(CGPath(roundedRect: box, cornerWidth: box.width * 0.24, cornerHeight: box.height * 0.24, transform: nil))
+        c.clip()
         if let mask = softMask(spread > 0.08 ? 0.24 : 0.06, Int(box.width), Int(box.height)) {
-            c.saveGState(); c.clip(to: box, mask: mask); c.draw(src, in: box); c.restoreGState()
-        } else { c.draw(src, in: box) }
+            c.clip(to: box, mask: mask)
+        }
+        c.draw(src, in: box)
+        c.restoreGState()
         guard let out = c.makeImage() else { return .plate(nil) }
         return .extend(UIImage(cgImage: out, scale: scale, orientation: .up))
     }
