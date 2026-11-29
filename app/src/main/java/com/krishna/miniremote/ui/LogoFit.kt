@@ -18,7 +18,7 @@ import kotlin.math.sqrt
  * it's never stretched or cropped (the same rules as the iOS app):
  * - plain edges (Netflix, YouTube, Prime): the icon at about three quarters of the tile's short
  *   side, its own edge pixels carried out to the tile's edges, in whole pixels so no seam shows;
- * - busy or very rounded artwork (SonyLIV, Disney+): the whole icon at 80% of the tile, on a
+ * - busy or very rounded artwork (SonyLIV, Disney+): the whole icon at 74% of the tile, on a
  *   soft blur of itself, so a round tile never cuts its wordmark off;
  * - a glyph on nothing (see-through): null, and the caller shows it as a plate on the tile colour.
  * On a dark theme a black icon background is lifted to the key grey so it doesn't melt away.
@@ -120,7 +120,7 @@ object LogoFit {
     /**
      * Busy or very rounded artwork (SonyLIV, Disney+): the whole icon, nothing cut off. Filling
      * the tile edge to edge let a round tile clip the art (SONY lost its top, Disney+ its sides),
-     * so the icon is drawn whole at 80% of the tile's short side, which keeps a rounded-square
+     * so the icon is drawn whole at 74% of the tile's short side, which keeps a rounded-square
      * icon inside a circle, on a soft, enlarged blur of itself so there's no hard plate around it.
      */
     private fun ambient(icon: Bitmap, pw: Int, ph: Int, lift: Boolean): Bitmap? {
@@ -138,7 +138,7 @@ object LogoFit {
         // A light veil so the sharp icon on top stands out from its own blur.
         c.drawColor(android.graphics.Color.argb(if (Look.p.light) 40 else 70, 0, 0, 0))
         // On top: the whole icon, rounded like an app icon (its own corners if it has them).
-        val side = min(pw, ph) * 0.80f
+        val side = min(pw, ph) * 0.74f
         val x0 = (pw - side) / 2f; val y0 = (ph - side) / 2f
         val box = RectF(x0, y0, x0 + side, y0 + side)
         val layer = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888)

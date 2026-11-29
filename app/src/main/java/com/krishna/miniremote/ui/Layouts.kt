@@ -445,12 +445,13 @@ fun FourKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, size: Dp = 62.dp
 /** Touch style: Mute, Input, Apps and Search as circles in a row just under the pad. */
 @Composable
 fun TouchQuickKeys(vm: RemoteVM, accent: Color, openKeys: () -> Unit, openApps: (Boolean) -> Unit) {
-    val k = KeySize.key
-    Row(horizontalArrangement = Arrangement.spacedBy(KeySize.gap)) {
-        StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
-        StripKey(accent, "Input", k, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
-        StripKey(accent, "Apps", k, ico = Ico.GRID) { openApps(false) }
-        StripKey(accent, "Search", k, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
+    // Smaller than the keys below (0.72×), spread across the pad's width.
+    val k = KeySize.key * 0.72f
+    Row(Modifier.width(KEYROW_W), horizontalArrangement = Arrangement.SpaceEvenly) {
+        StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, icoSize = k * 0.4f, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
+        StripKey(accent, "Input", k, icoSize = k * 0.4f, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
+        StripKey(accent, "All apps", k, icoSize = k * 0.4f, ico = Ico.GRID) { openApps(false) }
+        StripKey(accent, "Search", k, icoSize = k * 0.4f, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
     }
 }
 
