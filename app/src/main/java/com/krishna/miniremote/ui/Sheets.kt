@@ -868,7 +868,7 @@ internal fun Group(content: @Composable ColumnScope.() -> Unit) {
 
 
 @Composable
-internal fun Divider() { if (LocalRowLines.current) Box(Modifier.fillMaxWidth().height(1.dp).background(M.High)) }
+internal fun Divider() { if (LocalRowLines.current) Box(Modifier.fillMaxWidth().height(1.dp).background(DIVIDER)) }
 
 @Composable
 internal fun ToggleRow(title: String, sub: String?, checked: Boolean, last: Boolean = false, onChange: (Boolean) -> Unit) {
