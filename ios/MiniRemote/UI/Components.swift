@@ -138,13 +138,15 @@ struct WideButton: View {
     var enabled = true
     let action: () -> Void
     var body: some View {
+        // Disabled: a flat, faded fill and label only, with no shadow or stroke, so no grey rim shows
+        // around it (a tester saw one on Android's raised Save button).
+        let a: Double = enabled ? 1 : 0.45
         Button(action: action) {
             Text(title).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 52)
-                .foregroundStyle(kind == .primary ? Color(hex: 0x111111) : (kind == .danger ? Color(hex: 0xFF8A8A) : T.ink))
-                .background(RoundedRectangle(cornerRadius: 16).fill(kind == .primary ? Color(hex: 0xE3E3E3) : (kind == .danger ? Color(hex: 0x601410) : T.high)))
+                .foregroundStyle((kind == .primary ? Color(hex: 0x111111) : (kind == .danger ? Color(hex: 0xFF8A8A) : T.ink)).opacity(a))
+                .background(RoundedRectangle(cornerRadius: 16).fill((kind == .primary ? Color(hex: 0xE3E3E3) : (kind == .danger ? Color(hex: 0x601410) : T.high)).opacity(a)))
         }
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
         .padding(.top, 12)
     }
 }
