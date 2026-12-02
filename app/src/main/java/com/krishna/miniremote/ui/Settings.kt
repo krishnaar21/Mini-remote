@@ -162,7 +162,7 @@ internal fun SetCard(modifier: Modifier = Modifier, content: @Composable ColumnS
 
 /** The thin line between rows, starting after the icon. */
 @Composable
-internal fun SetLine(inset: androidx.compose.ui.unit.Dp = 64.dp) = Box(Modifier.fillMaxWidth().padding(start = inset).height(1.dp).background(T.Ink.copy(alpha = 0.07f)))
+internal fun SetLine(inset: androidx.compose.ui.unit.Dp = 64.dp) = Box(Modifier.fillMaxWidth().padding(start = inset).height(1.dp).background(DIVIDER))
 
 /** One row: icon, title (and a smaller line), what's set, and a chevron when it opens something. */
 @Composable

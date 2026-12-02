@@ -145,6 +145,9 @@ fun DrawScope.depthShape(fill: Color, radius: Float, pressed: Boolean = false) {
         }
         when {
             pressed -> layer(3.dp.toPx(), 1.dp.toPx(), if (dark) 0.65f else 0.10f)
+            // Navy: a softer shadow, wider and lighter, so it doesn't read as a black smudge on
+            // the blue page.
+            Look.p.key == "navy" -> { layer(16.dp.toPx(), 8.dp.toPx(), 0.38f); layer(2.dp.toPx(), 1.dp.toPx(), 0.25f) }
             dark -> layer(12.dp.toPx(), 6.dp.toPx(), 0.65f)
             // Light: a wide, very faint ambient shadow plus a thin contact one, so the shape lifts
             // off the page without a grey smudge around it.
@@ -188,6 +191,10 @@ val DANGER_DOWN = Face(listOf(Color(0xFF341B1B), Color(0xFF452424)), CARD_DOWN.s
 
 /** Clip helper for ripples and pressed tints so they stay inside the pill. */
 fun DrawScope.insideStadium(block: DrawScope.() -> Unit) = clipPath(stadiumPath(size.width, size.height), block = block)
+
+/** Row and settings dividers: the text colour at a whisper, so they almost blend into the card. */
+/** Dark's grey cards need a touch more to show it. */
+val DIVIDER get() = T.Ink.copy(alpha = if (!Look.p.light && Look.p.key != "navy") 0.12f else 0.06f)
 
 /** Room kept around a clipped row of raised keys so their shadows aren't cut off. */
 val SHADOW_ROOM = 24.dp
