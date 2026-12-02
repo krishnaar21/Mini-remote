@@ -740,7 +740,13 @@ class LgAdapter(
         )
         var last: TvError? = null
         for ((uri, payload) in tries) {
-            try { request(uri, payload); return } catch (e: TvError) {
+            try {
+                val p = request(uri, payload).optJSONObject("payload")
+                // Some sets answer a failed launch as a "response" with returnValue false.
+                if (p?.optBoolean("returnValue", true) == false)
+                    throw TvError("", p.takeIf { it.has("errorCode") }?.optInt("errorCode"), p.optString("errorText"))
+                return
+            } catch (e: TvError) {
                 val d = e.detail.lowercase()
                 if (e.code == -101 || "not found" in d || "unsupported application" in d) throw NotInstalled()
                 if (e.code == -103 || "locked" in d) throw UserFacing("That app is locked on the TV")
