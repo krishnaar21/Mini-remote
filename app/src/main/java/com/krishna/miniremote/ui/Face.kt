@@ -193,7 +193,8 @@ val DANGER_DOWN = Face(listOf(Color(0xFF341B1B), Color(0xFF452424)), CARD_DOWN.s
 fun DrawScope.insideStadium(block: DrawScope.() -> Unit) = clipPath(stadiumPath(size.width, size.height), block = block)
 
 /** Row and settings dividers: the text colour at a whisper, so they almost blend into the card. */
-val DIVIDER get() = T.Ink.copy(alpha = 0.06f)
+/** Dark's grey cards need a touch more to show it. */
+val DIVIDER get() = T.Ink.copy(alpha = if (!Look.p.light && Look.p.key != "navy") 0.12f else 0.06f)
 
 /** Room kept around a clipped row of raised keys so their shadows aren't cut off. */
 val SHADOW_ROOM = 24.dp
