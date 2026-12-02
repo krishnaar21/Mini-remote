@@ -97,7 +97,7 @@ struct SectionTitle: View {
     }
 }
 
-struct RowDivider: View { var body: some View { Rectangle().fill(T.line).frame(height: 1) } }
+struct RowDivider: View { var body: some View { Rectangle().fill(T.divider).frame(height: 1) } }
 
 struct ToggleRow: View {
     let title: String

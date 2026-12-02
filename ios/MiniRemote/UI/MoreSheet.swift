@@ -40,7 +40,7 @@ struct SCard<Content: View>: View {
 }
 
 /** The thin line between rows in an SCard, starting after the icon. */
-struct SLine: View { var inset: CGFloat = 64; var body: some View { Rectangle().fill(T.line).frame(height: 1).padding(.leading, inset) } }
+struct SLine: View { var inset: CGFloat = 64; var body: some View { Rectangle().fill(T.divider).frame(height: 1).padding(.leading, inset) } }
 
 /** A row: icon tile, title and a smaller line, what's set, and a chevron or tick. */
 struct SRow: View {

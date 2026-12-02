@@ -48,6 +48,11 @@ private struct DepthShadow: ViewModifier {
             content
                 .shadow(color: .black.opacity(soft ? 0.04 : 0.05), radius: soft ? 1 : 1.5, x: 0, y: 1)
                 .shadow(color: .black.opacity(soft ? 0.04 : 0.07), radius: soft ? 6 : 14, x: 0, y: soft ? 3 : 8)
+        } else if Look.p.key == "navy" {
+            // Navy: softer, wider and lighter, so it doesn't read as a black smudge on the blue page.
+            content
+                .shadow(color: .black.opacity(soft ? 0.14 : 0.25), radius: soft ? 1 : 1.5, x: 0, y: 1)
+                .shadow(color: .black.opacity(soft ? 0.16 : 0.36), radius: soft ? 6 : 14, x: 0, y: soft ? 3 : 8)
         } else {
             content.shadow(color: .black.opacity(soft ? 0.22 : 0.6), radius: soft ? 4 : 10, x: 0, y: soft ? 2 : 6)
         }
@@ -125,6 +130,8 @@ enum T {
     static var muted: Color { Color(hex: Look.p.muted) }
     static var sub: Color { Color(hex: Look.p.sub) }
     static var line: Color { Color(hex: Look.p.line) }
+    /** Row and settings dividers: the text colour at a whisper, so they almost blend into the card. */
+    static var divider: Color { ink.opacity(0.06) }
     static var dotOff: Color { Color(hex: Look.p.dotOff) }
     static let ok = Color(hex: 0x6DD58C)
     static let warn = Color(hex: 0xFDD663)
