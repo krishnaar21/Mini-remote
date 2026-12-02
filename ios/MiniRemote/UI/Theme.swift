@@ -131,7 +131,8 @@ enum T {
     static var sub: Color { Color(hex: Look.p.sub) }
     static var line: Color { Color(hex: Look.p.line) }
     /** Row and settings dividers: the text colour at a whisper, so they almost blend into the card. */
-    static var divider: Color { ink.opacity(0.06) }
+    /// Dark's grey cards need a touch more to show it.
+    static var divider: Color { ink.opacity(!Look.p.light && Look.p.key != "navy" ? 0.12 : 0.06) }
     static var dotOff: Color { Color(hex: Look.p.dotOff) }
     static let ok = Color(hex: 0x6DD58C)
     static let warn = Color(hex: 0xFDD663)
