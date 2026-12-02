@@ -743,7 +743,7 @@ class LgAdapter(
             try {
                 val p = request(uri, payload).optJSONObject("payload")
                 // Some sets answer a failed launch as a "response" with returnValue false.
-                if (p?.optBoolean("returnValue", true) == false)
+                if (p != null && !p.optBoolean("returnValue", true))
                     throw TvError("", p.takeIf { it.has("errorCode") }?.optInt("errorCode"), p.optString("errorText"))
                 return
             } catch (e: TvError) {
