@@ -17,6 +17,12 @@ struct UserFacing: LocalizedError {
 /** The TV says the app it was asked to open isn't installed (LG error -101). */
 struct NotInstalled: Error {}
 
+/** The TV refused to open an app for another reason; `detail` is the TV's own wording. */
+struct LaunchFailed: LocalizedError {
+    let detail: String
+    var errorDescription: String? { "The TV couldn't open that app" }
+}
+
 /** The TV answered a request with an error; `code` and `detail` are the TV's own. */
 struct TvError: LocalizedError {
     let code: Int?; let detail: String

@@ -538,17 +538,46 @@ final class LgAdapter: RemoteAdapter {
             let large = o["largeIcon"] as? String ?? ""
             let icon = large.isEmpty ? (o["icon"] as? String ?? "") : large
             let title = o["title"] as? String ?? id
+            // Some launch points (preinstalled partner apps, bookmarks) only open with their own params.
+            if let p = o["params"] as? [String: Any], !p.isEmpty { lock.withLock { launchParams[id] = p } }
             return TvApp(id: id, name: title.isEmpty ? id : title, icon: icon.hasPrefix("http") ? icon : nil)
         }
     }
+
+    /** Launch-point params by app id, from the last listApps. */
+    private var launchParams: [String: [String: Any]] = [:]
+
+    /**
+     * Opens an app: the usual launcher call (with the launch point's params when it has any), then
+     * the application manager, which some sets need for partner apps. A missing app is NotInstalled;
+     * any other refusal is LaunchFailed with the TV's own words.
+     */
     func launchApp(_ id: String) async throws {
-        do { try await request("ssap://system.launcher/launch", ["id": id]) } catch let e as UserFacing {
-            guard let t = e.tv else { throw e }
-            let d = t.detail.lowercased()
-            if t.code == -101 || d.contains("not found") || d.contains("unsupported application") { throw NotInstalled() }
-            if t.code == -103 || d.contains("lock") { throw UserFacing("That app is locked on the TV") }
-            throw UserFacing("The TV couldn't open that app")
+        let params = lock.withLock { launchParams[id] }
+        var withParams: [String: Any] = ["id": id]
+        if let p = params { withParams["params"] = p }
+        var tries: [(String, [String: Any])] = [("ssap://system.launcher/launch", withParams)]
+        if params != nil { tries.append(("ssap://system.launcher/launch", ["id": id])) }
+        tries.append(("ssap://com.webos.applicationManager/launch", withParams))
+        var last: TvError?
+        for (uri, payload) in tries {
+            do {
+                let r = try await request(uri, payload)
+                // Some sets answer a failed launch as a "response" with returnValue false.
+                if let p = r["payload"] as? [String: Any], (p["returnValue"] as? Bool) == false {
+                    let t = TvError(code: (p["errorCode"] as? NSNumber)?.intValue, detail: (p["errorText"] as? String) ?? "")
+                    throw UserFacing(t.errorDescription ?? "", tv: t)
+                }
+                return
+            } catch let e as UserFacing {
+                guard let t = e.tv else { throw e }
+                let d = t.detail.lowercased()
+                if t.code == -101 || d.contains("not found") || d.contains("unsupported application") { throw NotInstalled() }
+                if t.code == -103 || d.contains("locked") { throw UserFacing("That app is locked on the TV") }
+                if last == nil { last = t }
+            }
         }
+        throw LaunchFailed(detail: [last?.code.map { "error \($0)" }, last?.detail.isEmpty == false ? last?.detail : nil].compactMap { $0 }.joined(separator: ": "))
     }
     func search(_ query: String) async throws { throw UserFacing("Open a search box on the LG, then use the keyboard to type", unsupported: true) }
 

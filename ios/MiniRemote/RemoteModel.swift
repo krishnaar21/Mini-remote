@@ -540,35 +540,50 @@ final class RemoteModel: ObservableObject {
         }
     }
 
-    func launchApp(_ name: String, _ id: String) { launchFirst(name, [id]) }
+    func launchApp(_ name: String, _ id: String) { launchFirst(name) { _ in [id] } }
 
     /**
-     * Opens the first of `ids` the TV has. A TV that reports a missing app (LG) moves on to the
-     * next id; the toast names the app instead of showing the TV's raw error.
+     * Opens the first id `resolve` gives that the TV has. A TV that reports a missing app (LG)
+     * moves on to the next id; the toast names the app instead of showing the TV's raw error.
+     * `resolve` runs once connected, so it can load the TV's app list first.
      */
-    private func launchFirst(_ name: String, _ ids: [String]) {
+    private func launchFirst(_ name: String, _ resolve: @escaping (RemoteAdapter) async throws -> [String]) {
         feel.fire(.press); say(name)
-        let listed = appsFor == activeId && ids.contains { id in tvApps.contains { $0.id == id } }
-        act("Couldn't open \(name)") { a in
+        act("Couldn't open \(name)") { [weak self] a in
+            guard let self else { return }
+            let ids = try await resolve(a)
+            let listed = self.appsFor == self.activeId && ids.contains { id in self.tvApps.contains { $0.id == id } }
+            var failed: LaunchFailed?
             for id in ids {
-                do { try await a.launchApp(id); return } catch is NotInstalled { continue }
+                do { try await a.launchApp(id); return } catch is NotInstalled { continue } catch let e as LaunchFailed { if failed == nil { failed = e } }
             }
+            if let f = failed { throw UserFacing("The TV couldn't open \(name)" + (f.detail.isEmpty ? "" : " (\(f.detail))")) }
             throw UserFacing(listed ? "\(name) is on the TV but isn't installed yet. Open it once on the TV to finish installing it."
                                     : "\(name) isn't installed on this TV. Install it from the TV's app store.")
         }
     }
 
-    /** A popular app: the id this TV lists it under, else the catalog's ids for this kind of TV. */
+    /** A popular app: the id this TV lists it under (loading the TV's list first if needed), else the catalog's ids. */
     func launchCatalog(_ c: CatalogApp) {
         guard let brand = active?.brand else { feel.fire(.error); say("Choose a TV first"); return }
-        let known = appsFor == activeId ? tvApps : []
-        var ids: [String]
-        if brand == .ANDROID_TV { ids = [c.link ?? c.ids[brand]].compactMap { $0 } }
-        else if let on = Catalog.onTv(c, brand, known) { ids = [on.id] }
-        else if !known.isEmpty { feel.fire(.error); say("\(c.name) isn't installed on this TV. Install it from the TV's app store."); return }
-        else { ids = Catalog.ids(c, brand) }
-        guard !ids.isEmpty else { feel.fire(.error); say("\(c.name) isn't set up for this TV. Add it with its app ID."); return }
-        launchFirst(c.name, ids)
+        if brand == .ANDROID_TV {
+            guard let id = c.link ?? c.ids[brand] else { feel.fire(.error); say("\(c.name) isn't set up for this TV. Add it with its app ID."); return }
+            launchFirst(c.name) { _ in [id] }
+            return
+        }
+        launchFirst(c.name) { [weak self] a in
+            guard let self else { return [] }
+            let tvId = self.activeId
+            if self.appsFor != tvId, let list = try? await a.listApps(), self.activeId == tvId {
+                self.tvApps = list.sorted { $0.name.lowercased() < $1.name.lowercased() }; self.appsFor = tvId
+            }
+            let known = self.appsFor == self.activeId ? self.tvApps : []
+            if let on = Catalog.onTv(c, brand, known) { return [on.id] }
+            if !known.isEmpty { throw UserFacing("\(c.name) isn't installed on this TV. Install it from the TV's app store.") }
+            let ids = Catalog.ids(c, brand)
+            if ids.isEmpty { throw UserFacing("\(c.name) isn't set up for this TV. Add it with its app ID.") }
+            return ids
+        }
     }
 
     func openStore(_ name: String, _ id: String) {
