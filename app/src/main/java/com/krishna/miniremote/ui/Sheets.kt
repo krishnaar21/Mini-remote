@@ -331,11 +331,12 @@ internal fun Btn(text: String, kind: Int = 0, enabled: Boolean = true, onClick: 
     val (faces, fg) = when (kind) { 1 -> (CARD to CARD_DOWN) to T.Ink; 2 -> (DANGER to DANGER_DOWN) to DangerInk; else -> (LIGHT to LIGHT_DOWN) to Color(0xFF111111) }
     Box(
         Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 54.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            // Disabled fades the label only: fading the whole button let its drop shadow show
+            // through the see-through face as a dark rim down the sides.
             .pressable(faces.first, faces.second, 16.dp, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = if (enabled) fg else fg.copy(alpha = 0.38f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

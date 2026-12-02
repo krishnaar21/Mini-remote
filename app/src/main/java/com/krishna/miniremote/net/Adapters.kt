@@ -714,20 +714,48 @@ class LgAdapter(
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").ifEmpty { return@mapNotNull null }
             val icon = o.optString("largeIcon").ifEmpty { o.optString("icon") }.takeIf { it.startsWith("http") }
+            // Some launch points only open with the params they carry (store-linked and web apps).
+            o.optJSONObject("params")?.takeIf { it.length() > 0 }?.let { launchParams[id] = it }
             TvApp(id, o.optString("title").ifEmpty { id }, icon)
         }
     }
 
+    /** Params each launch point listed with, by app id (see [listApps]). */
+    private val launchParams = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
     override suspend fun launchApp(id: String) {
+        val payload = JSONObject().put("id", id)
+        launchParams[id]?.let { payload.put("params", it) }
+        val first = try {
+            launchOk(request("ssap://system.launcher/launch", payload)); return
+        } catch (e: TvError) { e }
+        val d = first.detail.lowercase()
+        when {
+            first.code == -101 || "not found" in d || "unsupported application" in d -> throw NotInstalled()
+            first.code == -103 || "lock" in d -> throw UserFacing("That app is locked on the TV")
+            "install" in d || "updat" in d || "not ready" in d || "download" in d ->
+                throw UserFacing("That app is still installing or updating on the TV. Try again in a minute.")
+        }
+        // Some webOS builds refuse system.launcher for an app the app manager opens fine.
         try {
-            request("ssap://system.launcher/launch", JSONObject().put("id", id))
-        } catch (e: TvError) {
-            val d = e.detail.lowercase()
-            throw when {
-                e.code == -101 || "not found" in d || "unsupported application" in d -> NotInstalled()
-                e.code == -103 || "lock" in d -> UserFacing("That app is locked on the TV")
-                else -> UserFacing("The TV couldn't open that app")
-            }
+            launchOk(request("ssap://com.webos.applicationManager/launch", payload)); return
+        } catch (e: TvError) { /* report the first, more specific, reason */ }
+        // Name the TV's own reason so an unfamiliar failure can be told apart from the others.
+        val why = first.detail.removePrefix("500 Application error").trim(' ', ':', '"').take(80)
+        throw UserFacing("The TV couldn't open that app" + when {
+            why.isNotEmpty() -> " ($why)"
+            first.code != null -> " (error ${first.code})"
+            else -> ""
+        })
+    }
+
+    /** A launch the TV answered with returnValue false is a failure, not a success. */
+    private fun launchOk(j: JSONObject) {
+        val p = j.optJSONObject("payload") ?: return
+        if (p.has("returnValue") && !p.optBoolean("returnValue", true)) {
+            val code = p.takeIf { it.has("errorCode") }?.optInt("errorCode")
+            val detail = p.optString("errorText")
+            throw TvError("The TV couldn't do that", code, detail)
         }
     }
 
