@@ -30,6 +30,9 @@ class Unsupported(msg: String) : UserFacing(msg)
 /** The TV says the app it was asked to open isn't installed (LG error -101). */
 class NotInstalled : UserFacing("That app isn't installed on this TV")
 
+/** The TV refused to open an app for a reason other than it missing. [detail] is the TV's own wording. */
+class LaunchFailed(val detail: String) : UserFacing("The TV couldn't open that app")
+
 /** The TV answered a request with an error. [code] and [detail] are the TV's own, for picking a message. */
 class TvError(msg: String, val code: Int?, val detail: String) : UserFacing(msg)
 
@@ -714,21 +717,44 @@ class LgAdapter(
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").ifEmpty { return@mapNotNull null }
             val icon = o.optString("largeIcon").ifEmpty { o.optString("icon") }.takeIf { it.startsWith("http") }
+            // Some launch points (preinstalled partner apps, bookmarks) only open with their own params.
+            o.optJSONObject("params")?.takeIf { it.length() > 0 }?.let { launchParams[id] = it }
             TvApp(id, o.optString("title").ifEmpty { id }, icon)
         }
     }
 
+    /** Launch-point params by app id, from the last [listApps]. */
+    private val launchParams = ConcurrentHashMap<String, JSONObject>()
+
+    /**
+     * Opens an app: the usual launcher call (with the launch point's params when it has any),
+     * then the application manager, which some sets need for partner apps. A missing app is
+     * [NotInstalled]; any other refusal is [LaunchFailed] with the TV's own words.
+     */
     override suspend fun launchApp(id: String) {
-        try {
-            request("ssap://system.launcher/launch", JSONObject().put("id", id))
-        } catch (e: TvError) {
-            val d = e.detail.lowercase()
-            throw when {
-                e.code == -101 || "not found" in d || "unsupported application" in d -> NotInstalled()
-                e.code == -103 || "lock" in d -> UserFacing("That app is locked on the TV")
-                else -> UserFacing("The TV couldn't open that app")
+        val params = launchParams[id]
+        val tries = listOfNotNull(
+            "ssap://system.launcher/launch" to JSONObject().put("id", id).apply { params?.let { put("params", it) } },
+            params?.let { "ssap://system.launcher/launch" to JSONObject().put("id", id) },
+            "ssap://com.webos.applicationManager/launch" to JSONObject().put("id", id).apply { params?.let { put("params", it) } },
+        )
+        var last: TvError? = null
+        for ((uri, payload) in tries) {
+            try {
+                val p = request(uri, payload).optJSONObject("payload")
+                // Some sets answer a failed launch as a "response" with returnValue false.
+                if (p != null && !p.optBoolean("returnValue", true))
+                    throw TvError("", p.takeIf { it.has("errorCode") }?.optInt("errorCode"), p.optString("errorText"))
+                return
+            } catch (e: TvError) {
+                val d = e.detail.lowercase()
+                if (e.code == -101 || "not found" in d || "unsupported application" in d) throw NotInstalled()
+                if (e.code == -103 || "locked" in d) throw UserFacing("That app is locked on the TV")
+                if (last == null) last = e
             }
         }
+        val e = last
+        throw LaunchFailed(listOfNotNull(e?.code?.let { "error $it" }, e?.detail?.takeIf { it.isNotBlank() }).joinToString(": "))
     }
 
     private val liveIds = Regex("livetv|hdmi|externalinput|tvinput|av[0-9]|component", RegexOption.IGNORE_CASE)
