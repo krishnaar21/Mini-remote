@@ -198,10 +198,13 @@ fun KeyRows(vm: RemoteVM, accent: Color, numpad: Boolean, onNumpad: () -> Unit, 
     val pager = pager0 ?: own
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.width(k * 4 + 14.dp * 3), beyondViewportPageCount = 1, pageSpacing = 24.dp) { page ->
+    // The pager clips to its bounds, which cut the keys' shadows off square (a grey band behind
+    // the rows in light mode). Each page keeps SHADOW_ROOM clear around its keys, and bleed()
+    // hands that room back to the layout, so the row sits exactly where it did.
+    androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.bleed(SHADOW_ROOM).width(k * 4 + 14.dp * 3 + SHADOW_ROOM * 2), beyondViewportPageCount = 1, pageSpacing = 24.dp) { page ->
     // No hard cut at the edges: the page leaving fades and shrinks a little, the one coming in
     // fades up, so they blend as you swipe.
-    Box(Modifier.graphicsLayer {
+    Box(Modifier.padding(SHADOW_ROOM).graphicsLayer {
         val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
         alpha = (1f - off * 1.4f).coerceIn(0f, 1f)
         val sc = 1f - 0.08f * off

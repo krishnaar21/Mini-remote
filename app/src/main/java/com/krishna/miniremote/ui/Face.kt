@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -134,13 +135,21 @@ fun Modifier.softFace(face: Face, sheen: Boolean = true, corner: Dp? = null, dpU
 fun DrawScope.depthShape(fill: Color, radius: Float, pressed: Boolean = false) {
     val dark = !Look.p.light
     drawIntoCanvas { c ->
-        val p = android.graphics.Paint().apply {
-            isAntiAlias = true
-            color = fill.toArgb()
-            setShadowLayer(if (pressed) 3.dp.toPx() else 12.dp.toPx(), 0f, if (pressed) 1.dp.toPx() else 6.dp.toPx(),
-                Color.Black.copy(alpha = if (dark) 0.65f else 0.22f).toArgb())
+        fun layer(blur: Float, dy: Float, alpha: Float) {
+            val p = android.graphics.Paint().apply {
+                isAntiAlias = true
+                color = fill.toArgb()
+                setShadowLayer(blur, 0f, dy, Color.Black.copy(alpha = alpha).toArgb())
+            }
+            c.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, radius, radius, p)
         }
-        c.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, radius, radius, p)
+        when {
+            pressed -> layer(3.dp.toPx(), 1.dp.toPx(), if (dark) 0.65f else 0.10f)
+            dark -> layer(12.dp.toPx(), 6.dp.toPx(), 0.65f)
+            // Light: a wide, very faint ambient shadow plus a thin contact one, so the shape lifts
+            // off the page without a grey smudge around it.
+            else -> { layer(16.dp.toPx(), 8.dp.toPx(), 0.08f); layer(2.dp.toPx(), 1.dp.toPx(), 0.06f) }
+        }
     }
     val top = androidx.compose.ui.graphics.lerp(fill, Color.White, if (pressed) 0.02f else if (dark) 0.10f else 0.35f)
     val bottom = androidx.compose.ui.graphics.lerp(fill, Color.Black, if (pressed) 0.02f else if (dark) 0.18f else 0.06f)
@@ -179,3 +188,20 @@ val DANGER_DOWN = Face(listOf(Color(0xFF341B1B), Color(0xFF452424)), CARD_DOWN.s
 
 /** Clip helper for ripples and pressed tints so they stay inside the pill. */
 fun DrawScope.insideStadium(block: DrawScope.() -> Unit) = clipPath(stadiumPath(size.width, size.height), block = block)
+
+/** Room kept around a clipped row of raised keys so their shadows aren't cut off. */
+val SHADOW_ROOM = 24.dp
+
+/**
+ * Lets [d] of the content spill past the element on every side: the child is measured that
+ * much larger and placed centred, but the element reports the smaller size, so layout is
+ * unchanged. Used with matching padding inside a clipping container (a pager) to make room
+ * for shadows.
+ */
+fun Modifier.bleed(d: Dp): Modifier = layout { m, c ->
+    val px = d.roundToPx()
+    fun grow(v: Int) = if (v == androidx.compose.ui.unit.Constraints.Infinity) v else v + 2 * px
+    val p = m.measure(c.copy(maxWidth = grow(c.maxWidth), maxHeight = grow(c.maxHeight)))
+    val w = (p.width - 2 * px).coerceAtLeast(0); val h = (p.height - 2 * px).coerceAtLeast(0)
+    layout(w, h) { p.place(-px, -px) }
+}
