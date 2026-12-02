@@ -296,12 +296,12 @@ internal fun CircleIcon(ico: Ico, label: String, onClick: () -> Unit) {
 @Composable
 internal fun Modifier.pressable(
     up: Face, down: Face, corner: androidx.compose.ui.unit.Dp?, enabled: Boolean = true,
-    role: Role = Role.Button, label: String? = null, onClick: () -> Unit,
+    role: Role = Role.Button, label: String? = null, raised: Boolean = true, onClick: () -> Unit,
 ): Modifier {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val shape = corner?.let { RoundedCornerShape(it) } ?: CircleShape
-    return this.softFace(if (pressed) down else up, sheen = !pressed, corner = corner, dpUnits = true)
+    return this.softFace(if (pressed) down else up, sheen = !pressed && raised, corner = corner, dpUnits = true)
         .clip(shape)
         .clickable(src, indication = null, enabled = enabled, role = role, onClickLabel = label, onClick = onClick)
 }
@@ -329,10 +329,12 @@ internal fun SectionTitle(t: String) =
 internal fun Btn(text: String, kind: Int = 0, enabled: Boolean = true, onClick: () -> Unit) {
     // 0 = primary (white), 1 = secondary, 2 = danger
     val (faces, fg) = when (kind) { 1 -> (CARD to CARD_DOWN) to T.Ink; 2 -> (DANGER to DANGER_DOWN) to DangerInk; else -> (LIGHT to LIGHT_DOWN) to Color(0xFF111111) }
+    // Disabled: flat (no drop shadow or rim) before fading. Fading the raised face left its
+    // shadow and rim showing as a grey border around the button.
     Box(
         Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 54.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .pressable(faces.first, faces.second, 16.dp, enabled = enabled, onClick = onClick),
+            .pressable(faces.first, faces.second, 16.dp, enabled = enabled, raised = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
