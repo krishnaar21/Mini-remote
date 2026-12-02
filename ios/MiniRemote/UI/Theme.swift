@@ -37,6 +37,23 @@ enum Look {
     static var depth = false
 }
 
+/**
+ * The shadow under a raised shape. Dark: one firm drop shadow. Light: a faint contact shadow
+ * plus a wide, very soft ambient one, so keys lift off the page without a grey smudge.
+ */
+private struct DepthShadow: ViewModifier {
+    let soft: Bool
+    func body(content: Content) -> some View {
+        if Look.p.light {
+            content
+                .shadow(color: .black.opacity(soft ? 0.04 : 0.05), radius: soft ? 1 : 1.5, x: 0, y: 1)
+                .shadow(color: .black.opacity(soft ? 0.04 : 0.07), radius: soft ? 6 : 14, x: 0, y: soft ? 3 : 8)
+        } else {
+            content.shadow(color: .black.opacity(soft ? 0.22 : 0.6), radius: soft ? 4 : 10, x: 0, y: soft ? 2 : 6)
+        }
+    }
+}
+
 extension View {
     /** Raised look when Depth is on: a soft shadow under the shape and light from above on it. */
     /// `soft`: for things that sit on a sheet (the arrow bar in More and Search), where a full
@@ -46,7 +63,7 @@ extension View {
             self
                 .overlay(shape.fill(LinearGradient(colors: [.white.opacity(Look.p.light ? 0.35 : (soft ? 0.06 : 0.10)), .clear, .black.opacity(Look.p.light ? 0.04 : (soft ? 0.08 : 0.18))], startPoint: .top, endPoint: .bottom)).allowsHitTesting(false))
                 .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(Look.p.light ? 0.7 : (soft ? 0.12 : 0.18)), .clear], startPoint: .top, endPoint: .center), lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: .black.opacity(Look.p.light ? (soft ? 0.08 : 0.18) : (soft ? 0.22 : 0.6)), radius: soft ? 4 : 10, x: 0, y: soft ? 2 : 6)
+                .modifier(DepthShadow(soft: soft))
         } else { self }
     }
 

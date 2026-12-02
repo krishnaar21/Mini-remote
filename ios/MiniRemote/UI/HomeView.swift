@@ -7,6 +7,8 @@ let RING_BAND: CGFloat = 26
 /** The rows of circles: four keys of [Layout.key] with 14 pt between (sized to the screen). */
 var KEY: CGFloat { Layout.key }
 var KEYROW_W: CGFloat { 4 * Layout.key + 3 * Layout.gap }
+/** Space kept around a scrolling row of keys so their soft shadows aren't clipped. */
+let SHADOW_ROOM: CGFloat = 28
 
 /**
  * The remote, in Liquid Glass: the TV (and what's on it) and power on top; the dial with its
@@ -405,7 +407,9 @@ struct KeyPages: View {
                         default: AppsPage(vm: vm, accent: accent, part: i - 2, openApps: openApps)
                         }
                     }
-                    .frame(width: KEYROW_W + 40)
+                    // Room above and below the keys for their shadows: a scroll view clips to its
+                    // frame, which cut the shadows off square and left a grey band behind the rows.
+                    .frame(width: KEYROW_W + 40, height: KEY * 2 + 14 + 2 * SHADOW_ROOM)
                     .scrollTransition(.interactive, axis: .horizontal) { c, phase in
                         c.opacity(1 - min(1, abs(phase.value) * 1.4)).scaleEffect(1 - 0.08 * abs(phase.value))
                     }
@@ -417,7 +421,8 @@ struct KeyPages: View {
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
-        .frame(width: KEYROW_W + 40, height: KEY * 2 + 14)
+        .frame(width: KEYROW_W + 40, height: KEY * 2 + 14 + 2 * SHADOW_ROOM)
+        .padding(.vertical, -SHADOW_ROOM)   // the extra room overlaps the space around; layout is unchanged
         .coach("keys")
     }
 
