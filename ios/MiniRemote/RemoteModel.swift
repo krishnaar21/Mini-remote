@@ -344,7 +344,7 @@ final class RemoteModel: ObservableObject {
         let started = Date()
         connectTask = Task { [weak self] in
             guard let self else { return }
-            func finish(_ a: RemoteAdapter, _ d: Device) {
+            @MainActor func finish(_ a: RemoteAdapter, _ d: Device) {
                 self.adapter = a
                 self.link = .ready
                 self.redials = 0
