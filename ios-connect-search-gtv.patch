@@ -1,0 +1,586 @@
+From 966367789fcab07eb65751b1a5c6344738514a29 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 05:59:43 +0000
+Subject: [PATCH] iOS: find a TV again when its address changes, steady connect
+ screen, Google TV-style TV list and search
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- A saved TV that doesn't answer at its address is looked for on the Wi-Fi and
+  reconnected at its new address with its pairing kept (no code, no duplicate).
+  Paired TVs prove it's them with their certificate; others must match by name.
+- Scans and Add a TV recognise a saved TV that moved instead of adding it again.
+- Connecting stays up at least 0.9 s, so Try again no longer flashes the remote
+  and the sheet; every Connect state has the same height.
+- Connecting copy only promises a code when one is coming; 'Looking for…' while searching.
+- The remote says 'Can't reach <TV> · Tap to try again' and a tap retries.
+- Reconnects by itself when the app comes back to the front.
+- Choose a TV: tap a TV to connect (chevron opens details); TVs found on the
+  Wi-Fi appear in the list by themselves, one tap to add and connect.
+- Search sheet: one box with the mic, like the Google TV app (no Clear/Search
+  buttons, YouTube/Play chips or arrows). The keyboard's Search key runs it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6dgpdkz3qtRsNWhLiYQ
+---
+ ios/MiniRemote/Models.swift           |   2 +
+ ios/MiniRemote/RemoteModel.swift      | 183 ++++++++++++++++++++------
+ ios/MiniRemote/UI/DevicesSheet.swift  |  64 ++++++++-
+ ios/MiniRemote/UI/HomeView.swift      |  20 ++-
+ ios/MiniRemote/UI/KeyboardSheet.swift |  33 ++---
+ 5 files changed, 227 insertions(+), 75 deletions(-)
+
+diff --git a/ios/MiniRemote/Models.swift b/ios/MiniRemote/Models.swift
+index 1846ed2..b409677 100644
+--- a/ios/MiniRemote/Models.swift
++++ b/ios/MiniRemote/Models.swift
+@@ -56,6 +56,8 @@ struct Device: Codable, Identifiable, Equatable {
+     var pin: String? = nil
+     /** The TV's network (MAC) address, saved after connecting, for waking it (Wake-on-LAN). */
+     var mac: String? = nil
++    /** The name the TV gives itself, so it can be found again when its address changes. */
++    var tvName: String? = nil
+ }
+ 
+ struct Settings: Codable, Equatable {
+diff --git a/ios/MiniRemote/RemoteModel.swift b/ios/MiniRemote/RemoteModel.swift
+index ccaf420..ed3e8df 100644
+--- a/ios/MiniRemote/RemoteModel.swift
++++ b/ios/MiniRemote/RemoteModel.swift
+@@ -116,6 +116,9 @@ final class RemoteModel: ObservableObject {
+             }
+         }
+         if let d = active { connect(d) }
++        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
++            Task { @MainActor in self?.resumed() }
++        }
+         UIApplication.shared.isIdleTimerDisabled = settings.keepAwake
+     }
+ 
+@@ -268,6 +271,66 @@ final class RemoteModel: ObservableObject {
+ 
+     func connect(_ d: Device) { connect(d, quiet: false) }
+ 
++    /** What the connecting screen says while it works (e.g. looking for a TV that moved). */
++    @Published private(set) var connectNote: String?
++
++    /** A failure that may mean the TV is now at another address (not a refusal or a changed TV). */
++    private static func mayHaveMoved(_ e: Error) -> Bool { !(e is CertChanged) && !(e is UserFacing) }
++
++    /** Opens a link to [d] at its saved address, wired to the model. */
++    private func open(_ d: Device) async throws -> RemoteAdapter {
++        let a = try adapterFor(d,
++            onToken: { tok in Task { @MainActor in self.updateDevice(d.id) { $0.token = tok } } },
++            onPin: { pin in Task { @MainActor in self.updateDevice(d.id) { $0.pin = pin } } },
++            askCode: { err in await self.askCode(d.name, err) })
++        self.tvVolume = nil
++        self.tvOn = nil
++        a.onVolume = { v in Task { @MainActor in self.tvVolume = v; self.muted = v.muted } }
++        a.onPower = { on in Task { @MainActor in if self.activeId == d.id { self.tvOn = on } } }
++        a.onDropped = { [weak a] in Task { @MainActor in if let a { self.dropped(d, a) } } }
++        // A text box got focus on the TV: the phone keyboard opens if the phone is what's
++        // driving it (something sent from here in the last 20 s), not the physical remote.
++        (a as? AndroidTvAdapter)?.onKeyboard = { Task { @MainActor in
++            if self.settings.autoKeyboard && Date().timeIntervalSince(self.lastTxAt) < 20 { self.keyboardAsk += 1 }
++        } }
++        do { try await a.connect() } catch { a.close(); throw error }
++        return a
++    }
++
++    /** Whether [found] looks like the saved TV [d] (same brand and the same, non-generic name). */
++    private func sameTv(_ d: Device, _ found: Device) -> Bool {
++        found.brand == d.brand && !Discovery.generic(found.name)
++            && (found.name.caseInsensitiveCompare(d.name) == .orderedSame || found.name.caseInsensitiveCompare(d.tvName ?? "") == .orderedSame)
++    }
++
++    /**
++     * The TV didn't answer at its saved address. Home routers hand out new addresses, so look for
++     * it on the Wi-Fi (like the Google TV app does) and, if it's there, connect at its new address
++     * with the pairing kept: no code, no second entry in the list. A paired TV proves it's the same
++     * one with its certificate; an unpaired one must have the same name.
++     */
++    private func relocate(_ d: Device) async -> (Device, RemoteAdapter)? {
++        guard Discovery.localPrefix() != nil else { return nil }
++        connectNote = "Looking for \(d.name) on your Wi-Fi…"
++        defer { connectNote = nil }
++        let taken = Set(devices.filter { $0.id != d.id }.map(\.host))
++        let near = await Discovery.scan().filter { $0.brand == d.brand && $0.host != d.host && !taken.contains($0.host) }
++        if Task.isCancelled { return nil }
++        let named = near.filter { sameTv(d, $0) }
++        let others = d.pin != nil ? near.filter { !sameTv(d, $0) } : []
++        for c in (named + others).prefix(3) {
++            var m = d; m.host = c.host
++            connectNote = "Found \(d.name) at a new address. Connecting…"
++            do {
++                let a = try await open(m)
++                if Task.isCancelled { a.close(); return nil }
++                updateDevice(d.id) { $0.host = c.host; if $0.tvName == nil, !Discovery.generic(c.name) { $0.tvName = c.name } }
++                return (m, a)
++            } catch { continue }
++        }
++        return nil
++    }
++
+     private func connect(_ d0: Device, quiet: Bool) {
+         // Always the saved copy: a reconnect must carry the pin and token saved since (or the TV asks to pair again).
+         let d = devices.first { $0.id == d0.id } ?? d0
+@@ -277,25 +340,11 @@ final class RemoteModel: ObservableObject {
+         adapter?.close(); adapter = nil
+         link = .connecting
+         lastError = nil
++        connectNote = nil
++        let started = Date()
+         connectTask = Task { [weak self] in
+             guard let self else { return }
+-            do {
+-                let a = try adapterFor(d,
+-                    onToken: { tok in Task { @MainActor in self.updateDevice(d.id) { $0.token = tok } } },
+-                    onPin: { pin in Task { @MainActor in self.updateDevice(d.id) { $0.pin = pin } } },
+-                    askCode: { err in await self.askCode(d.name, err) })
+-                self.tvVolume = nil
+-                self.tvOn = nil
+-                a.onVolume = { v in Task { @MainActor in self.tvVolume = v; self.muted = v.muted } }
+-                a.onPower = { on in Task { @MainActor in if self.activeId == d.id { self.tvOn = on } } }
+-                a.onDropped = { [weak a] in Task { @MainActor in if let a { self.dropped(d, a) } } }
+-                // A text box got focus on the TV: the phone keyboard opens if the phone is what's
+-                // driving it (something sent from here in the last 20 s), not the physical remote.
+-                (a as? AndroidTvAdapter)?.onKeyboard = { Task { @MainActor in
+-                    if self.settings.autoKeyboard && Date().timeIntervalSince(self.lastTxAt) < 20 { self.keyboardAsk += 1 }
+-                } }
+-                try await a.connect()
+-                if Task.isCancelled { a.close(); return }
++            func finish(_ a: RemoteAdapter, _ d: Device) {
+                 self.adapter = a
+                 self.link = .ready
+                 self.redials = 0
+@@ -305,24 +354,38 @@ final class RemoteModel: ObservableObject {
+                 if d.mac == nil { Task { if let m = await a.macAddress() { self.updateDevice(d.id) { $0.mac = m } } } }
+                 self.fetchName(d)
+                 if !quiet { self.feel.fire(.success) }
++            }
++            do {
++                let a = try await self.open(d)
++                if Task.isCancelled { a.close(); return }
++                finish(a, d)
+             } catch {
+                 if Task.isCancelled { return }
+-                if quiet && self.redials < 4 && !(error is CertChanged) && !(error is UserFacing) {
++                let movable = Self.mayHaveMoved(error)
++                if quiet && self.redials < 4 && movable {
+                     let wait = [0.3, 1.5, 4, 8][self.redials]
+                     self.redials += 1
+                     try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
+-                    if self.activeId == d.id { self.connect(d, quiet: true) }
++                    if self.activeId == d.id && !Task.isCancelled { self.connect(d, quiet: true) }
+                     return
+                 }
++                if movable, let moved = await self.relocate(d) {
++                    if Task.isCancelled { moved.1.close(); return }
++                    finish(moved.1, moved.0)
++                    return
++                }
++                if Task.isCancelled { return }
++                // A quick refusal shouldn't flash: the connecting state stays up for a moment.
++                let shown = Date().timeIntervalSince(started)
++                if shown < 0.9 { try? await Task.sleep(nanoseconds: UInt64((0.9 - shown) * 1e9)) }
++                if Task.isCancelled { return }
+                 self.link = .error
+                 let msg: String
+                 if let u = error as? UserFacing { msg = u.message }
+                 else if error is CertChanged { msg = "\(d.name)'s certificate changed. Remove and add it again if you reset it." }
+-                else if let u = error as? URLError, [.cannotConnectToHost, .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost].contains(u.code) {
+-                    msg = "Couldn't reach \(d.name) at \(d.host). Check it's on and on the same Wi-Fi as this iPhone."
+-                } else if let u = error as? URLError, u.code.rawValue <= -1200 && u.code.rawValue >= -1206 {
++                else if let u = error as? URLError, u.code.rawValue <= -1200 && u.code.rawValue >= -1206 {
+                     msg = "\(d.name) answered, but the secure connection failed."
+-                } else { msg = "Couldn't connect to \(d.name)" }
++                } else { msg = "Couldn't find \(d.name) on this Wi-Fi. Check the TV is on and on the same Wi-Fi as this iPhone." }
+                 self.lastError = msg
+                 if (error as? UserFacing)?.repair == true {
+                     self.say(msg, action: ToastAction(label: "Re-pair") { [weak self] in self?.repair(d) })
+@@ -332,6 +395,13 @@ final class RemoteModel: ObservableObject {
+         }
+     }
+ 
++    /** Back in the app: pick up the TV again by itself, as a remote should. */
++    func resumed() {
++        guard !demo, let d = active, link != .ready, link != .connecting, pairPrompt == nil else { return }
++        redials = 0
++        connect(d, quiet: true)
++    }
++
+     func disconnect() {
+         connectTask?.cancel()
+         adapter?.close(); adapter = nil
+@@ -363,12 +433,29 @@ final class RemoteModel: ObservableObject {
+         store.saveDevices(devices)
+     }
+ 
+-    func addAndSelect(_ d: Device) {
++    /**
++     * Saves a found TV and connects to it. A TV that's already saved (same address and brand, or
++     * the same named TV now at another address) keeps its entry and pairing instead of doubling.
++     * Returns the id of the entry used.
++     */
++    @discardableResult
++    func addAndSelect(_ d: Device) -> String {
++        let sameHost = devices.first { $0.host == d.host && $0.brand == d.brand }
++        let named = devices.filter { sameTv($0, d) }
++        if let keep = sameHost ?? (named.count == 1 ? named.first : nil) {
++            updateDevice(keep.id) { $0.host = d.host; if $0.tvName == nil, !Discovery.generic(d.name) { $0.tvName = d.name } }
++            found = found.filter { $0.host != d.host }
++            select(devices.first { $0.id == keep.id } ?? keep)
++            return keep.id
++        }
+         // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
+-        devices = devices.filter { $0.id != d.id && $0.host != d.host } + [d]
++        var n = d
++        if !Discovery.generic(d.name) { n.tvName = d.name }
++        devices = devices.filter { $0.id != n.id && $0.host != n.host } + [n]
+         store.saveDevices(devices)
+-        found = found.filter { $0.host != d.host }
+-        select(d)
++        found = found.filter { $0.host != n.host }
++        select(n)
++        return n.id
+     }
+ 
+     /// True while a typed-in address is being checked.
+@@ -387,8 +474,8 @@ final class RemoteModel: ObservableObject {
+         defer { checkingManual = false }
+         switch await Discovery.check(h, brand) {
+         case .tv(let found):
+-            let d = devices.first(where: { $0.id == found.id }) ?? found
+-            addAndSelect(d)
++            let id = addAndSelect(devices.first(where: { $0.id == found.id }) ?? found)
++            let d = devices.first { $0.id == id } ?? found
+             fetchName(d)
+             return (nil, d)
+         case .silent:
+@@ -399,13 +486,20 @@ final class RemoteModel: ObservableObject {
+         }
+     }
+ 
+-    /** Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says. */
++    /**
++     * Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says,
++     * and remembers that name so the TV can be found again if its address changes.
++     */
+     func fetchName(_ d: Device) {
+-        guard Discovery.generic(d.name) else { return }
++        let saved = devices.first { $0.id == d.id } ?? d
++        guard Discovery.generic(saved.name) || saved.tvName == nil else { return }
+         Task { [weak self] in
+-            guard let n = await Discovery.nameOf(d.host, d.brand), let self,
+-                  let cur = self.devices.first(where: { $0.id == d.id }), Discovery.generic(cur.name) else { return }
+-            self.updateDevice(d.id) { $0.name = n }
++            guard let n = await Discovery.nameOf(saved.host, saved.brand), let self,
++                  self.devices.contains(where: { $0.id == d.id }) else { return }
++            self.updateDevice(d.id) {
++                if Discovery.generic($0.name) { $0.name = n }
++                if !Discovery.generic(n) { $0.tvName = n }
++            }
+         }
+     }
+ 
+@@ -433,21 +527,36 @@ final class RemoteModel: ObservableObject {
+     func scan() {
+         guard !scanning else { return }
+         scanning = true; found = []
+-        let hosts = Set(devices.map(\.host))
+         Task { [weak self] in
+             // Each TV shows up as soon as it's found.
+             let list = await Discovery.scan { [weak self] d in
+                 Task { @MainActor [weak self] in
+-                    guard let self, !hosts.contains(d.host), !self.found.contains(where: { $0.host == d.host }) else { return }
++                    guard let self, self.isNew(d), !self.found.contains(where: { $0.host == d.host }) else { return }
+                     self.found.append(d)
+                 }
+             }
+             guard let self else { return }
+-            self.found = list.filter { !hosts.contains($0.host) }
++            self.healMoved(list)
++            self.found = list.filter { self.isNew($0) }
+             self.scanning = false
+         }
+     }
+ 
++    /** Not one of the saved TVs (at its address, or the same named TV at a new one). */
++    private func isNew(_ d: Device) -> Bool {
++        !devices.contains { $0.host == d.host } && devices.filter { sameTv($0, d) }.count != 1
++    }
++
++    /** A saved TV found at a new address (and not connected right now) moves there quietly. */
++    private func healMoved(_ list: [Device]) {
++        for f in list where !devices.contains(where: { $0.host == f.host }) {
++            let named = devices.filter { sameTv($0, f) }
++            guard named.count == 1, let d = named.first, !(d.id == activeId && link == .ready) else { continue }
++            updateDevice(d.id) { $0.host = f.host }
++            if d.id == activeId && link == .error { connect(devices.first { $0.id == d.id } ?? d, quiet: true) }
++        }
++    }
++
+     /* ------------------------------------------------------- run on TV */
+ 
+     private func act(_ fail: String, _ block: @escaping (RemoteAdapter) async throws -> Void) {
+diff --git a/ios/MiniRemote/UI/DevicesSheet.swift b/ios/MiniRemote/UI/DevicesSheet.swift
+index 008078a..03de65c 100644
+--- a/ios/MiniRemote/UI/DevicesSheet.swift
++++ b/ios/MiniRemote/UI/DevicesSheet.swift
+@@ -136,19 +136,66 @@ private struct DevicesList: View {
+     @Binding var path: [Route]
+     var body: some View {
+         Page {
+-            if vm.devices.isEmpty {
++            if vm.devices.isEmpty && vm.found.isEmpty && !vm.scanning {
+                 Illustration(accent: accent)
+                 Text("No TVs yet").font(.system(size: 18, weight: .semibold)).foregroundStyle(T.ink).frame(maxWidth: .infinity)
+                 Text("Add your TV to start. Your phone and TV need to be on the same Wi-Fi.").font(.system(size: 13))
+                     .foregroundStyle(T.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 10)
+             }
++            // Like the Google TV app: tap a TV to connect to it. The chevron opens its details.
+             ForEach(vm.devices) { d in
+-                Button { path.append(.device(d.id)) } label: { DeviceRow(vm: vm, d: d) }.buttonStyle(Pressable()).padding(.bottom, 12)
++                let on = vm.activeId == d.id && vm.link == .ready
++                Button {
++                    if on { path.append(.device(d.id)) } else { vm.select(d); path.append(.pair(d.id)) }
++                } label: { DeviceRow(vm: vm, d: d) }
++                .buttonStyle(Pressable())
++                .overlay(alignment: .trailing) {
++                    Button { path.append(.device(d.id)) } label: { Color.clear.frame(width: 64).frame(maxHeight: .infinity).contentShape(Rectangle()) }
++                        .buttonStyle(.plain).accessibilityLabel("\(d.name) details")
++                }
++                .padding(.bottom, 12)
++            }
++            // TVs on this Wi-Fi that aren't saved yet show up by themselves: one tap adds and connects.
++            if vm.scanning && vm.found.isEmpty && vm.localSeen {
++                HStack(spacing: 10) {
++                    ProgressView().controlSize(.small).tint(T.sub)
++                    Text("Looking for TVs on your Wi-Fi…").font(.system(size: 13)).foregroundStyle(T.sub)
++                }
++                .padding(.horizontal, 4).padding(.bottom, 14)
++            }
++            ForEach(vm.found) { d in
++                Button { let id = vm.addAndSelect(d); path.append(.pair(id)) } label: { FoundRow(d: d) }
++                    .buttonStyle(Pressable()).padding(.bottom, 12)
+             }
+             // With no TVs yet, adding one is the main thing to do: keep the strong button there.
+-            if vm.devices.isEmpty { WideButton(title: "Add a TV") { path.append(vm.localSeen ? .scan : .local) } }
++            if vm.devices.isEmpty && vm.found.isEmpty { WideButton(title: "Add a TV") { path.append(vm.localSeen ? .scan : .local) } }
+             else { AddTvButton { path.append(vm.localSeen ? .scan : .local) } }
+         }
++        .onAppear { if vm.localSeen { vm.scan() } }
++    }
++}
++
++/** A TV found on the Wi-Fi that isn't saved yet: same card as a saved TV, with a plus. */
++private struct FoundRow: View {
++    let d: Device
++    var body: some View {
++        HStack(spacing: 14) {
++            Image(systemName: "tv").font(.system(size: 19, weight: .medium)).foregroundStyle(T.ink)
++                .frame(width: 46, height: 46)
++                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(T.high))
++            VStack(alignment: .leading, spacing: 3) {
++                Text(d.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
++                Text("On your Wi-Fi · \(d.brand.label)").font(.system(size: 13)).foregroundStyle(T.sub).lineLimit(1)
++                Text(d.host).font(.system(size: 12, design: .monospaced)).foregroundStyle(T.sub.opacity(0.75))
++            }
++            Spacer(minLength: 8)
++            Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.sub)
++        }
++        .padding(.horizontal, 16).padding(.vertical, 14).frame(minHeight: 76)
++        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
++        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
++        .accessibilityElement(children: .combine)
++        .accessibilityHint("Adds this TV and connects")
+     }
+ }
+ 
+@@ -268,7 +315,7 @@ private struct ScanPage: View {
+                 Text(vm.found.isEmpty ? "No new TVs found. Check that your phone and TV are on the same Wi-Fi, or enter the TV's address." : "Found \(vm.found.count) on your network.")
+                     .font(.system(size: 15)).foregroundStyle(Color(hex: 0xE0E0E4)).padding(.bottom, 16)
+                 ForEach(vm.found) { d in
+-                    Button { vm.addAndSelect(d); path.append(.pair(d.id)) } label: {
++                    Button { let id = vm.addAndSelect(d); path.append(.pair(id)) } label: {
+                         HStack {
+                             VStack(alignment: .leading, spacing: 4) {
+                                 Text(d.name).font(.system(size: 15)).foregroundStyle(T.ink)
+@@ -340,6 +387,7 @@ private struct PairPage: View {
+         if let d = vm.devices.first(where: { $0.id == id }) {
+             let active = vm.activeId == d.id
+             Page {
++                VStack(alignment: .leading, spacing: 0) {
+                 if let p = vm.pairPrompt {
+                     Text("\(p.tvName) is showing a 6-character code. Type it here.").foregroundStyle(Color(hex: 0xE0E0E4)).padding(.bottom, 16)
+                     TextField("A1B2C3", text: $code).font(.system(size: 26, design: .monospaced)).multilineTextAlignment(.center)
+@@ -357,14 +405,18 @@ private struct PairPage: View {
+                     WideButton(title: "Try again") { vm.connect(d) }
+                 } else if active && vm.link == .connecting {
+                     ProgressView().controlSize(.large).tint(accent).frame(maxWidth: .infinity).padding(.vertical, 30)
+-                    Text(d.brand == .SAMSUNG || d.brand == .LG ? "Choose Allow on the TV when it asks. Waiting… \(left)s"
+-                         : (d.brand == .ANDROID_TV ? "Connecting to \(d.name). It will show a 6-character code." : "Connecting to \(d.name)…"))
++                    Text(vm.connectNote ?? (d.brand == .SAMSUNG || d.brand == .LG ? (d.token == nil ? "Choose Allow on the TV when it asks. Waiting… \(left)s" : "Connecting to \(d.name)…")
++                         : (d.brand == .ANDROID_TV && d.pin == nil ? "Connecting to \(d.name). It will show a 6-character code." : "Connecting to \(d.name)…")))
+                         .foregroundStyle(Color(hex: 0xE0E0E4)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
++                        .animation(nil, value: vm.connectNote)
+                         .task { while left > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000); left -= 1 } }
+                 } else {
+                     Illustration(accent: Color(hex: 0xB69CFF))
+                     WideButton(title: "Connect") { vm.select(d) }
+                 }
++                }
++                // Every state (connecting, code, error) gets the same height, so the sheet doesn't jump between them.
++                .frame(maxWidth: .infinity, minHeight: 290, alignment: .top)
+             }
+             .navigationTitle(vm.pairPrompt != nil ? "Enter the code" : (active && vm.link == .ready ? "Connected" : "Connect \(shortName(d.name, d.brand.label))"))
+             .navigationBarTitleDisplayMode(.inline)
+diff --git a/ios/MiniRemote/UI/HomeView.swift b/ios/MiniRemote/UI/HomeView.swift
+index 125cca7..59b4038 100644
+--- a/ios/MiniRemote/UI/HomeView.swift
++++ b/ios/MiniRemote/UI/HomeView.swift
+@@ -39,6 +39,7 @@ struct HomeView: View {
+     private var deck: Deck { numpad ? .numpad : style }
+     private var offline: Bool { vm.active == nil || vm.link == .error }
+     private var connected: Bool { vm.link == .ready }
++    private var offlineTitle: String { vm.active.map { "Can't reach \($0.name)" } ?? "No TV connected" }
+     private var volText: String? { vm.tvVolume.map { $0.muted ? "Muted" : "\($0.level)" } }
+ 
+     private func okTap() {
+@@ -221,7 +222,7 @@ struct HomeView: View {
+                  onKey: key, onTick: { vm.scrubTick($0) },
+                  onVoice: { vm.feel.fire(.heavy); vm.voiceStart() },
+                  onTwo: { vm.scrubTick($0) }, onTwoTap: twoTap,
+-                 onOffline: { vm.feel.fire(.press); openDevices() },
++                 onOffline: { vm.feel.fire(.press); if let d = vm.active, vm.link == .error { vm.connect(d) } else { openDevices() } },
+                  ring: ring ? RING_BAND : 0, onRing: { up in vm.scrubTick(up ? .volUp : .volDown) },
+                  onVoiceEnd: { vm.voiceStop() }, state: $pad)
+     }
+@@ -237,7 +238,7 @@ struct HomeView: View {
+                 .animation(.easeOut(duration: 0.3), value: connected)
+             DialFace(size: s, pad: pad, toast: center,
+                      toastSymbol: center != nil ? (vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill") : nil,
+-                     offline: offline)
++                     offline: offline, offlineTitle: offlineTitle)
+             touch(.dial, ring: connected).frame(width: outer, height: outer)
+         }
+         .frame(width: outer, height: outer)
+@@ -254,7 +255,7 @@ struct HomeView: View {
+     /** The trackpad lines up with the rows of circles under it. */
+     private func trackpad(width w: CGFloat, height h: CGFloat) -> some View {
+         ZStack {
+-            TrackpadFace(width: w, height: h, pad: pad, offline: offline)
++            TrackpadFace(width: w, height: h, pad: pad, offline: offline, offlineTitle: offlineTitle)
+             touch(.trackpad, ring: false).frame(width: w, height: h)
+         }
+         .accessibilityElement(children: .ignore)
+@@ -680,6 +681,8 @@ struct DialFace: View {
+     let toast: String?
+     let toastSymbol: String?
+     let offline: Bool
++    /** "No TV connected", or which TV can't be reached (a tap tries it again). */
++    var offlineTitle = "No TV connected"
+ 
+     var body: some View {
+         let well = size * 0.385
+@@ -689,8 +692,9 @@ struct DialFace: View {
+             if offline {
+                 VStack(spacing: 8) {
+                     Image(systemName: "tv").font(.system(size: size * 0.13)).foregroundStyle(T.dim)
+-                    Text("No TV connected").font(.system(size: 15, weight: .semibold)).foregroundStyle(T.dim)
+-                    Text("Tap to choose a TV").font(.system(size: 13)).foregroundStyle(T.muted)
++                    Text(offlineTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(T.dim)
++                        .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, size * 0.16)
++                    Text(offlineTitle == "No TV connected" ? "Tap to choose a TV" : "Tap to try again").font(.system(size: 13)).foregroundStyle(T.muted)
+                 }
+             } else {
+                 if !pad.two {
+@@ -731,6 +735,7 @@ struct TrackpadFace: View {
+     let height: CGFloat
+     let pad: PadState
+     let offline: Bool
++    var offlineTitle = "No TV connected"
+ 
+     /** Arrows appear only as the finger nears their edge, and light up when a step goes that way. */
+     private func near(_ k: RemoteKey) -> Double {
+@@ -747,8 +752,9 @@ struct TrackpadFace: View {
+             if offline {
+                 VStack(spacing: 6) {
+                     Image(systemName: "tv").font(.system(size: 34)).foregroundStyle(T.dim)
+-                    Text("No TV connected").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.dim)
+-                    Text("Tap to choose a TV").font(.system(size: 12)).foregroundStyle(T.muted)
++                    Text(offlineTitle).font(.system(size: 14, weight: .semibold)).foregroundStyle(T.dim)
++                        .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 24)
++                    Text(offlineTitle == "No TV connected" ? "Tap to choose a TV" : "Tap to try again").font(.system(size: 12)).foregroundStyle(T.muted)
+                 }
+             } else if pad.two {
+                 TwoHint(key: pad.twoKey)
+diff --git a/ios/MiniRemote/UI/KeyboardSheet.swift b/ios/MiniRemote/UI/KeyboardSheet.swift
+index 0186405..5ad6c99 100644
+--- a/ios/MiniRemote/UI/KeyboardSheet.swift
++++ b/ios/MiniRemote/UI/KeyboardSheet.swift
+@@ -3,10 +3,9 @@ import Speech
+ import AVFoundation
+ 
+ /**
+- * Search on the TV. What you type goes into the box selected on the TV as you type it (pick
+- * one with the arrows below); Search presses Enter there (Roku searches for it). The mic turns
+- * on Voice mode: what you say is put in the box and searched straight away. On Android TV you
+- * can also search YouTube or the Play Store directly.
++ * Search on the TV, kept as simple as the Google TV app's keyboard: one box. What you type goes
++ * into the box on the TV as you type it, and the keyboard's Search key presses Enter there (Roku
++ * searches for it). The mic turns on Voice mode: what you say is typed and searched straight away.
+  */
+ struct KeyboardSheet: View {
+     @ObservedObject var vm: RemoteModel
+@@ -41,6 +40,10 @@ struct KeyboardSheet: View {
+                                 TextField("Search or type", text: Binding(get: { text }, set: { change($0) }))
+                                     .focused($focused).submitLabel(.search).onSubmit { submit() }
+                                     .foregroundStyle(T.ink).autocorrectionDisabled()
++                                if !text.isEmpty {
++                                    Button(action: clearAll) { Image(systemName: "xmark.circle.fill").foregroundStyle(T.muted) }
++                                        .buttonStyle(.plain).accessibilityLabel("Clear")
++                                }
+                             }
+                         }
+                     }
+@@ -55,26 +58,6 @@ struct KeyboardSheet: View {
+                     .accessibilityLabel(voice.on ? "Stop voice" : "Voice mode")
+                 }
+                 .padding(.top, 16)
+-                HStack(spacing: 12) {
+-                    WideButton(title: "Clear", kind: .secondary) { clearAll() }
+-                    WideButton(title: "Search", enabled: !text.trimmingCharacters(in: .whitespaces).isEmpty || voice.on) { if voice.on { voice.cancel() }; submit() }
+-                }
+-                .padding(.top, 4)
+-                if vm.searchesApps {
+-                    HStack(spacing: 8) {
+-                        Text("Search in").font(.system(size: 13)).foregroundStyle(T.muted).padding(.trailing, 4)
+-                        ForEach([("youtube", "YouTube"), ("play", "Play Store")], id: \.0) { w, label in
+-                            let ok = !text.trimmingCharacters(in: .whitespaces).isEmpty
+-                            Button { vm.searchIn(w, text); dismiss() } label: {
+-                                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(ok ? T.ink : T.muted)
+-                                    .frame(maxWidth: .infinity).frame(height: 38)
+-                            }
+-                            .buttonStyle(Pressable()).background(Capsule().fill(T.high)).disabled(!ok)
+-                        }
+-                    }
+-                    .padding(.top, 22)
+-                    NavPad(vm: vm).padding(.top, 18)
+-                }
+             }
+             .padding(.horizontal, 24).padding(.bottom, 24)
+         .fitSheet()
+@@ -90,7 +73,7 @@ struct KeyboardSheet: View {
+     private var caption: String {
+         if voice.on { return "Speak: it's searched when you stop." }
+         if let e = voice.error { return e }
+-        return vm.searchesApps ? "Typed into the box selected on the TV." : "Typed on the TV as you go."
++        return "Typed on the TV as you go. Search on the keyboard to run it."
+     }
+ }
+ 
+-- 
+2.43.0
+
