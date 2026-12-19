@@ -3,10 +3,9 @@ import Speech
 import AVFoundation
 
 /**
- * Search on the TV. What you type goes into the box selected on the TV as you type it (pick
- * one with the arrows below); Search presses Enter there (Roku searches for it). The mic turns
- * on Voice mode: what you say is put in the box and searched straight away. On Android TV you
- * can also search YouTube or the Play Store directly.
+ * Search on the TV, kept as simple as the Google TV app's keyboard: one box. What you type goes
+ * into the box on the TV as you type it, and the keyboard's Search key presses Enter there (Roku
+ * searches for it). The mic turns on Voice mode: what you say is typed and searched straight away.
  */
 struct KeyboardSheet: View {
     @ObservedObject var vm: RemoteModel
@@ -41,6 +40,10 @@ struct KeyboardSheet: View {
                                 TextField("Search or type", text: Binding(get: { text }, set: { change($0) }))
                                     .focused($focused).submitLabel(.search).onSubmit { submit() }
                                     .foregroundStyle(T.ink).autocorrectionDisabled()
+                                if !text.isEmpty {
+                                    Button(action: clearAll) { Image(systemName: "xmark.circle.fill").foregroundStyle(T.muted) }
+                                        .buttonStyle(.plain).accessibilityLabel("Clear")
+                                }
                             }
                         }
                     }
@@ -55,26 +58,6 @@ struct KeyboardSheet: View {
                     .accessibilityLabel(voice.on ? "Stop voice" : "Voice mode")
                 }
                 .padding(.top, 16)
-                HStack(spacing: 12) {
-                    WideButton(title: "Clear", kind: .secondary) { clearAll() }
-                    WideButton(title: "Search", enabled: !text.trimmingCharacters(in: .whitespaces).isEmpty || voice.on) { if voice.on { voice.cancel() }; submit() }
-                }
-                .padding(.top, 4)
-                if vm.searchesApps {
-                    HStack(spacing: 8) {
-                        Text("Search in").font(.system(size: 13)).foregroundStyle(T.muted).padding(.trailing, 4)
-                        ForEach([("youtube", "YouTube"), ("play", "Play Store")], id: \.0) { w, label in
-                            let ok = !text.trimmingCharacters(in: .whitespaces).isEmpty
-                            Button { vm.searchIn(w, text); dismiss() } label: {
-                                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(ok ? T.ink : T.muted)
-                                    .frame(maxWidth: .infinity).frame(height: 38)
-                            }
-                            .buttonStyle(Pressable()).background(Capsule().fill(T.high)).disabled(!ok)
-                        }
-                    }
-                    .padding(.top, 22)
-                    NavPad(vm: vm).padding(.top, 18)
-                }
             }
             .padding(.horizontal, 24).padding(.bottom, 24)
         .fitSheet()
@@ -90,7 +73,7 @@ struct KeyboardSheet: View {
     private var caption: String {
         if voice.on { return "Speak: it's searched when you stop." }
         if let e = voice.error { return e }
-        return vm.searchesApps ? "Typed into the box selected on the TV." : "Typed on the TV as you go."
+        return "Typed on the TV as you go. Search on the keyboard to run it."
     }
 }
 

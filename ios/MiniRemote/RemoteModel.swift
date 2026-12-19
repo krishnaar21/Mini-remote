@@ -116,6 +116,9 @@ final class RemoteModel: ObservableObject {
             }
         }
         if let d = active { connect(d) }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resumed() }
+        }
         UIApplication.shared.isIdleTimerDisabled = settings.keepAwake
     }
 
@@ -268,6 +271,66 @@ final class RemoteModel: ObservableObject {
 
     func connect(_ d: Device) { connect(d, quiet: false) }
 
+    /** What the connecting screen says while it works (e.g. looking for a TV that moved). */
+    @Published private(set) var connectNote: String?
+
+    /** A failure that may mean the TV is now at another address (not a refusal or a changed TV). */
+    private static func mayHaveMoved(_ e: Error) -> Bool { !(e is CertChanged) && !(e is UserFacing) }
+
+    /** Opens a link to [d] at its saved address, wired to the model. */
+    private func open(_ d: Device) async throws -> RemoteAdapter {
+        let a = try adapterFor(d,
+            onToken: { tok in Task { @MainActor in self.updateDevice(d.id) { $0.token = tok } } },
+            onPin: { pin in Task { @MainActor in self.updateDevice(d.id) { $0.pin = pin } } },
+            askCode: { err in await self.askCode(d.name, err) })
+        self.tvVolume = nil
+        self.tvOn = nil
+        a.onVolume = { v in Task { @MainActor in self.tvVolume = v; self.muted = v.muted } }
+        a.onPower = { on in Task { @MainActor in if self.activeId == d.id { self.tvOn = on } } }
+        a.onDropped = { [weak a] in Task { @MainActor in if let a { self.dropped(d, a) } } }
+        // A text box got focus on the TV: the phone keyboard opens if the phone is what's
+        // driving it (something sent from here in the last 20 s), not the physical remote.
+        (a as? AndroidTvAdapter)?.onKeyboard = { Task { @MainActor in
+            if self.settings.autoKeyboard && Date().timeIntervalSince(self.lastTxAt) < 20 { self.keyboardAsk += 1 }
+        } }
+        do { try await a.connect() } catch { a.close(); throw error }
+        return a
+    }
+
+    /** Whether [found] looks like the saved TV [d] (same brand and the same, non-generic name). */
+    private func sameTv(_ d: Device, _ found: Device) -> Bool {
+        found.brand == d.brand && !Discovery.generic(found.name)
+            && (found.name.caseInsensitiveCompare(d.name) == .orderedSame || found.name.caseInsensitiveCompare(d.tvName ?? "") == .orderedSame)
+    }
+
+    /**
+     * The TV didn't answer at its saved address. Home routers hand out new addresses, so look for
+     * it on the Wi-Fi (like the Google TV app does) and, if it's there, connect at its new address
+     * with the pairing kept: no code, no second entry in the list. A paired TV proves it's the same
+     * one with its certificate; an unpaired one must have the same name.
+     */
+    private func relocate(_ d: Device) async -> (Device, RemoteAdapter)? {
+        guard Discovery.localPrefix() != nil else { return nil }
+        connectNote = "Looking for \(d.name) on your Wi-Fi…"
+        defer { connectNote = nil }
+        let taken = Set(devices.filter { $0.id != d.id }.map(\.host))
+        let near = await Discovery.scan().filter { $0.brand == d.brand && $0.host != d.host && !taken.contains($0.host) }
+        if Task.isCancelled { return nil }
+        let named = near.filter { sameTv(d, $0) }
+        let others = d.pin != nil ? near.filter { !sameTv(d, $0) } : []
+        for c in (named + others).prefix(3) {
+            var m = d; m.host = c.host
+            connectNote = "Found \(d.name) at a new address. Connecting…"
+            do {
+                let a = try await open(m)
+                if Task.isCancelled { a.close(); return nil }
+                updateDevice(d.id) { $0.host = c.host; if $0.tvName == nil, !Discovery.generic(c.name) { $0.tvName = c.name } }
+                return (m, a)
+            } catch { continue }
+        }
+        return nil
+    }
+
     private func connect(_ d0: Device, quiet: Bool) {
         // Always the saved copy: a reconnect must carry the pin and token saved since (or the TV asks to pair again).
         let d = devices.first { $0.id == d0.id } ?? d0
@@ -277,25 +340,11 @@ final class RemoteModel: ObservableObject {
         adapter?.close(); adapter = nil
         link = .connecting
         lastError = nil
+        connectNote = nil
+        let started = Date()
         connectTask = Task { [weak self] in
             guard let self else { return }
-            do {
-                let a = try adapterFor(d,
-                    onToken: { tok in Task { @MainActor in self.updateDevice(d.id) { $0.token = tok } } },
-                    onPin: { pin in Task { @MainActor in self.updateDevice(d.id) { $0.pin = pin } } },
-                    askCode: { err in await self.askCode(d.name, err) })
-                self.tvVolume = nil
-                self.tvOn = nil
-                a.onVolume = { v in Task { @MainActor in self.tvVolume = v; self.muted = v.muted } }
-                a.onPower = { on in Task { @MainActor in if self.activeId == d.id { self.tvOn = on } } }
-                a.onDropped = { [weak a] in Task { @MainActor in if let a { self.dropped(d, a) } } }
-                // A text box got focus on the TV: the phone keyboard opens if the phone is what's
-                // driving it (something sent from here in the last 20 s), not the physical remote.
-                (a as? AndroidTvAdapter)?.onKeyboard = { Task { @MainActor in
-                    if self.settings.autoKeyboard && Date().timeIntervalSince(self.lastTxAt) < 20 { self.keyboardAsk += 1 }
-                } }
-                try await a.connect()
-                if Task.isCancelled { a.close(); return }
+            func finish(_ a: RemoteAdapter, _ d: Device) {
                 self.adapter = a
                 self.link = .ready
                 self.redials = 0
@@ -305,24 +354,38 @@ final class RemoteModel: ObservableObject {
                 if d.mac == nil { Task { if let m = await a.macAddress() { self.updateDevice(d.id) { $0.mac = m } } } }
                 self.fetchName(d)
                 if !quiet { self.feel.fire(.success) }
+            }
+            do {
+                let a = try await self.open(d)
+                if Task.isCancelled { a.close(); return }
+                finish(a, d)
             } catch {
                 if Task.isCancelled { return }
-                if quiet && self.redials < 4 && !(error is CertChanged) && !(error is UserFacing) {
+                let movable = Self.mayHaveMoved(error)
+                if quiet && self.redials < 4 && movable {
                     let wait = [0.3, 1.5, 4, 8][self.redials]
                     self.redials += 1
                     try? await Task.sleep(nanoseconds: UInt64(wait * 1e9))
-                    if self.activeId == d.id { self.connect(d, quiet: true) }
+                    if self.activeId == d.id && !Task.isCancelled { self.connect(d, quiet: true) }
                     return
                 }
+                if movable, let moved = await self.relocate(d) {
+                    if Task.isCancelled { moved.1.close(); return }
+                    finish(moved.1, moved.0)
+                    return
+                }
+                if Task.isCancelled { return }
+                // A quick refusal shouldn't flash: the connecting state stays up for a moment.
+                let shown = Date().timeIntervalSince(started)
+                if shown < 0.9 { try? await Task.sleep(nanoseconds: UInt64((0.9 - shown) * 1e9)) }
+                if Task.isCancelled { return }
                 self.link = .error
                 let msg: String
                 if let u = error as? UserFacing { msg = u.message }
                 else if error is CertChanged { msg = "\(d.name)'s certificate changed. Remove and add it again if you reset it." }
-                else if let u = error as? URLError, [.cannotConnectToHost, .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotFindHost].contains(u.code) {
-                    msg = "Couldn't reach \(d.name) at \(d.host). Check it's on and on the same Wi-Fi as this iPhone."
-                } else if let u = error as? URLError, u.code.rawValue <= -1200 && u.code.rawValue >= -1206 {
+                else if let u = error as? URLError, u.code.rawValue <= -1200 && u.code.rawValue >= -1206 {
                     msg = "\(d.name) answered, but the secure connection failed."
-                } else { msg = "Couldn't connect to \(d.name)" }
+                } else { msg = "Couldn't find \(d.name) on this Wi-Fi. Check the TV is on and on the same Wi-Fi as this iPhone." }
                 self.lastError = msg
                 if (error as? UserFacing)?.repair == true {
                     self.say(msg, action: ToastAction(label: "Re-pair") { [weak self] in self?.repair(d) })
@@ -330,6 +393,13 @@ final class RemoteModel: ObservableObject {
                 self.feel.fire(.error)
             }
         }
+    }
+
+    /** Back in the app: pick up the TV again by itself, as a remote should. */
+    func resumed() {
+        guard !demo, let d = active, link != .ready, link != .connecting, pairPrompt == nil else { return }
+        redials = 0
+        connect(d, quiet: true)
     }
 
     func disconnect() {
@@ -363,12 +433,29 @@ final class RemoteModel: ObservableObject {
         store.saveDevices(devices)
     }
 
-    func addAndSelect(_ d: Device) {
+    /**
+     * Saves a found TV and connects to it. A TV that's already saved (same address and brand, or
+     * the same named TV now at another address) keeps its entry and pairing instead of doubling.
+     * Returns the id of the entry used.
+     */
+    @discardableResult
+    func addAndSelect(_ d: Device) -> String {
+        let sameHost = devices.first { $0.host == d.host && $0.brand == d.brand }
+        let named = devices.filter { sameTv($0, d) }
+        if let keep = sameHost ?? (named.count == 1 ? named.first : nil) {
+            updateDevice(keep.id) { $0.host = d.host; if $0.tvName == nil, !Discovery.generic(d.name) { $0.tvName = d.name } }
+            found = found.filter { $0.host != d.host }
+            select(devices.first { $0.id == keep.id } ?? keep)
+            return keep.id
+        }
         // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
-        devices = devices.filter { $0.id != d.id && $0.host != d.host } + [d]
+        var n = d
+        if !Discovery.generic(d.name) { n.tvName = d.name }
+        devices = devices.filter { $0.id != n.id && $0.host != n.host } + [n]
         store.saveDevices(devices)
-        found = found.filter { $0.host != d.host }
-        select(d)
+        found = found.filter { $0.host != n.host }
+        select(n)
+        return n.id
     }
 
     /// True while a typed-in address is being checked.
@@ -387,8 +474,8 @@ final class RemoteModel: ObservableObject {
         defer { checkingManual = false }
         switch await Discovery.check(h, brand) {
         case .tv(let found):
-            let d = devices.first(where: { $0.id == found.id }) ?? found
-            addAndSelect(d)
+            let id = addAndSelect(devices.first(where: { $0.id == found.id }) ?? found)
+            let d = devices.first { $0.id == id } ?? found
             fetchName(d)
             return (nil, d)
         case .silent:
@@ -399,13 +486,20 @@ final class RemoteModel: ObservableObject {
         }
     }
 
-    /** Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says. */
+    /**
+     * Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says,
+     * and remembers that name so the TV can be found again if its address changes.
+     */
     func fetchName(_ d: Device) {
-        guard Discovery.generic(d.name) else { return }
+        let saved = devices.first { $0.id == d.id } ?? d
+        guard Discovery.generic(saved.name) || saved.tvName == nil else { return }
         Task { [weak self] in
-            guard let n = await Discovery.nameOf(d.host, d.brand), let self,
-                  let cur = self.devices.first(where: { $0.id == d.id }), Discovery.generic(cur.name) else { return }
-            self.updateDevice(d.id) { $0.name = n }
+            guard let n = await Discovery.nameOf(saved.host, saved.brand), let self,
+                  self.devices.contains(where: { $0.id == d.id }) else { return }
+            self.updateDevice(d.id) {
+                if Discovery.generic($0.name) { $0.name = n }
+                if !Discovery.generic(n) { $0.tvName = n }
+            }
         }
     }
 
@@ -433,18 +527,33 @@ final class RemoteModel: ObservableObject {
     func scan() {
         guard !scanning else { return }
         scanning = true; found = []
-        let hosts = Set(devices.map(\.host))
         Task { [weak self] in
             // Each TV shows up as soon as it's found.
             let list = await Discovery.scan { [weak self] d in
                 Task { @MainActor [weak self] in
-                    guard let self, !hosts.contains(d.host), !self.found.contains(where: { $0.host == d.host }) else { return }
+                    guard let self, self.isNew(d), !self.found.contains(where: { $0.host == d.host }) else { return }
                     self.found.append(d)
                 }
             }
             guard let self else { return }
-            self.found = list.filter { !hosts.contains($0.host) }
+            self.healMoved(list)
+            self.found = list.filter { self.isNew($0) }
             self.scanning = false
+        }
+    }
+
+    /** Not one of the saved TVs (at its address, or the same named TV at a new one). */
+    private func isNew(_ d: Device) -> Bool {
+        !devices.contains { $0.host == d.host } && devices.filter { sameTv($0, d) }.count != 1
+    }
+
+    /** A saved TV found at a new address (and not connected right now) moves there quietly. */
+    private func healMoved(_ list: [Device]) {
+        for f in list where !devices.contains(where: { $0.host == f.host }) {
+            let named = devices.filter { sameTv($0, f) }
+            guard named.count == 1, let d = named.first, !(d.id == activeId && link == .ready) else { continue }
+            updateDevice(d.id) { $0.host = f.host }
+            if d.id == activeId && link == .error { connect(devices.first { $0.id == d.id } ?? d, quiet: true) }
         }
     }
 

@@ -136,19 +136,66 @@ private struct DevicesList: View {
     @Binding var path: [Route]
     var body: some View {
         Page {
-            if vm.devices.isEmpty {
+            if vm.devices.isEmpty && vm.found.isEmpty && !vm.scanning {
                 Illustration(accent: accent)
                 Text("No TVs yet").font(.system(size: 18, weight: .semibold)).foregroundStyle(T.ink).frame(maxWidth: .infinity)
                 Text("Add your TV to start. Your phone and TV need to be on the same Wi-Fi.").font(.system(size: 13))
                     .foregroundStyle(T.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 10)
             }
+            // Like the Google TV app: tap a TV to connect to it. The chevron opens its details.
             ForEach(vm.devices) { d in
-                Button { path.append(.device(d.id)) } label: { DeviceRow(vm: vm, d: d) }.buttonStyle(Pressable()).padding(.bottom, 12)
+                let on = vm.activeId == d.id && vm.link == .ready
+                Button {
+                    if on { path.append(.device(d.id)) } else { vm.select(d); path.append(.pair(d.id)) }
+                } label: { DeviceRow(vm: vm, d: d) }
+                .buttonStyle(Pressable())
+                .overlay(alignment: .trailing) {
+                    Button { path.append(.device(d.id)) } label: { Color.clear.frame(width: 64).frame(maxHeight: .infinity).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("\(d.name) details")
+                }
+                .padding(.bottom, 12)
+            }
+            // TVs on this Wi-Fi that aren't saved yet show up by themselves: one tap adds and connects.
+            if vm.scanning && vm.found.isEmpty && vm.localSeen {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small).tint(T.sub)
+                    Text("Looking for TVs on your Wi-Fi…").font(.system(size: 13)).foregroundStyle(T.sub)
+                }
+                .padding(.horizontal, 4).padding(.bottom, 14)
+            }
+            ForEach(vm.found) { d in
+                Button { let id = vm.addAndSelect(d); path.append(.pair(id)) } label: { FoundRow(d: d) }
+                    .buttonStyle(Pressable()).padding(.bottom, 12)
             }
             // With no TVs yet, adding one is the main thing to do: keep the strong button there.
-            if vm.devices.isEmpty { WideButton(title: "Add a TV") { path.append(vm.localSeen ? .scan : .local) } }
+            if vm.devices.isEmpty && vm.found.isEmpty { WideButton(title: "Add a TV") { path.append(vm.localSeen ? .scan : .local) } }
             else { AddTvButton { path.append(vm.localSeen ? .scan : .local) } }
         }
+        .onAppear { if vm.localSeen { vm.scan() } }
+    }
+}
+
+/** A TV found on the Wi-Fi that isn't saved yet: same card as a saved TV, with a plus. */
+private struct FoundRow: View {
+    let d: Device
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "tv").font(.system(size: 19, weight: .medium)).foregroundStyle(T.ink)
+                .frame(width: 46, height: 46)
+                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(T.high))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(d.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1)
+                Text("On your Wi-Fi · \(d.brand.label)").font(.system(size: 13)).foregroundStyle(T.sub).lineLimit(1)
+                Text(d.host).font(.system(size: 12, design: .monospaced)).foregroundStyle(T.sub.opacity(0.75))
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.sub)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14).frame(minHeight: 76)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Adds this TV and connects")
     }
 }
 
@@ -268,7 +315,7 @@ private struct ScanPage: View {
                 Text(vm.found.isEmpty ? "No new TVs found. Check that your phone and TV are on the same Wi-Fi, or enter the TV's address." : "Found \(vm.found.count) on your network.")
                     .font(.system(size: 15)).foregroundStyle(Color(hex: 0xE0E0E4)).padding(.bottom, 16)
                 ForEach(vm.found) { d in
-                    Button { vm.addAndSelect(d); path.append(.pair(d.id)) } label: {
+                    Button { let id = vm.addAndSelect(d); path.append(.pair(id)) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(d.name).font(.system(size: 15)).foregroundStyle(T.ink)
@@ -340,6 +387,7 @@ private struct PairPage: View {
         if let d = vm.devices.first(where: { $0.id == id }) {
             let active = vm.activeId == d.id
             Page {
+                VStack(alignment: .leading, spacing: 0) {
                 if let p = vm.pairPrompt {
                     Text("\(p.tvName) is showing a 6-character code. Type it here.").foregroundStyle(Color(hex: 0xE0E0E4)).padding(.bottom, 16)
                     TextField("A1B2C3", text: $code).font(.system(size: 26, design: .monospaced)).multilineTextAlignment(.center)
@@ -357,14 +405,18 @@ private struct PairPage: View {
                     WideButton(title: "Try again") { vm.connect(d) }
                 } else if active && vm.link == .connecting {
                     ProgressView().controlSize(.large).tint(accent).frame(maxWidth: .infinity).padding(.vertical, 30)
-                    Text(d.brand == .SAMSUNG || d.brand == .LG ? "Choose Allow on the TV when it asks. Waiting… \(left)s"
-                         : (d.brand == .ANDROID_TV ? "Connecting to \(d.name). It will show a 6-character code." : "Connecting to \(d.name)…"))
+                    Text(vm.connectNote ?? (d.brand == .SAMSUNG || d.brand == .LG ? (d.token == nil ? "Choose Allow on the TV when it asks. Waiting… \(left)s" : "Connecting to \(d.name)…")
+                         : (d.brand == .ANDROID_TV && d.pin == nil ? "Connecting to \(d.name). It will show a 6-character code." : "Connecting to \(d.name)…")))
                         .foregroundStyle(Color(hex: 0xE0E0E4)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        .animation(nil, value: vm.connectNote)
                         .task { while left > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000); left -= 1 } }
                 } else {
                     Illustration(accent: Color(hex: 0xB69CFF))
                     WideButton(title: "Connect") { vm.select(d) }
                 }
+                }
+                // Every state (connecting, code, error) gets the same height, so the sheet doesn't jump between them.
+                .frame(maxWidth: .infinity, minHeight: 290, alignment: .top)
             }
             .navigationTitle(vm.pairPrompt != nil ? "Enter the code" : (active && vm.link == .ready ? "Connected" : "Connect \(shortName(d.name, d.brand.label))"))
             .navigationBarTitleDisplayMode(.inline)

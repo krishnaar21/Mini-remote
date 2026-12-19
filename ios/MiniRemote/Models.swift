@@ -56,6 +56,8 @@ struct Device: Codable, Identifiable, Equatable {
     var pin: String? = nil
     /** The TV's network (MAC) address, saved after connecting, for waking it (Wake-on-LAN). */
     var mac: String? = nil
+    /** The name the TV gives itself, so it can be found again when its address changes. */
+    var tvName: String? = nil
 }
 
 struct Settings: Codable, Equatable {
