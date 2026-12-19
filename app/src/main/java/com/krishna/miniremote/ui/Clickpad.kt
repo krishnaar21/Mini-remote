@@ -68,6 +68,8 @@ fun Clickpad(
     onVoice: () -> Unit,
     /** No TV connected: the pad dims, shows a hint, and any tap calls [onOffline]. */
     offline: Boolean = false,
+    /** "No TV connected", or which TV can't be reached (a tap tries it again). */
+    offlineTitle: String = "No TV connected",
     onOffline: () -> Unit = {},
     /** Watch mode: up / down are volume, so they show + and −. */
     watch: Boolean = false,
@@ -237,15 +239,16 @@ fun Clickpad(
             Column(
                 Modifier.semantics(mergeDescendants = true) {
                     role = Role.Button
-                    contentDescription = "No TV connected"
-                    onClick(label = "choose a TV") { onOffline(); true }
+                    contentDescription = offlineTitle
+                    onClick(label = if (offlineTitle == "No TV connected") "choose a TV" else "try again") { onOffline(); true }
                 },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(bdp(22f)),
             ) {
                 LineIcon(Ico.TV, T.Dim, bdp(110f), stroke = 1.5f)
-                Text("No TV connected", color = T.Dim, fontSize = bsp(36f), fontWeight = FontWeight.SemiBold)
-                Text("Tap to choose a TV", color = T.Sub, fontSize = bsp(30f))
+                Text(offlineTitle, color = T.Dim, fontSize = bsp(36f), fontWeight = FontWeight.SemiBold, maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = bdp(110f)))
+                Text(if (offlineTitle == "No TV connected") "Tap to choose a TV" else "Tap to try again", color = T.Sub, fontSize = bsp(30f))
             }
             return@Box
         }

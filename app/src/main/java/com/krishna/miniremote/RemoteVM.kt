@@ -520,6 +520,66 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
     fun connect(d: Device) = connect(d, quiet = false)
 
+    /** What the connecting screen says while it works (e.g. looking for a TV that moved). */
+    var connectNote by mutableStateOf<String?>(null); private set
+
+    /** A failure that may mean the TV is now at another address (not a refusal or a changed TV). */
+    private fun mayHaveMoved(e: Exception) = e !is UserFacing && !e.isCertChanged()
+
+    /** Opens a link to [d] at its saved address, wired to the view model. */
+    private suspend fun open(d: Device): com.krishna.miniremote.net.RemoteAdapter {
+        val a = adapterFor(d,
+            onToken = { tok -> updateDevice(d.id) { it.copy(token = tok) } },
+            onPin = { pin -> updateDevice(d.id) { it.copy(pin = pin) } },
+            askCode = { err -> askCode(d.name, err) },
+        )
+        tvVolume = null
+        tvOn = null
+        a.onVolume = { v -> viewModelScope.launch { tvVolume = v; muted = v.muted } }
+        a.onPower = { on -> viewModelScope.launch { if (activeId == d.id) tvOn = on } }
+        a.onDropped = { dropped(d, a) }
+        // A text box got focus on the TV. If the phone is what's driving it (something sent
+        // from here in the last 20 s), type from the phone; if the physical remote is,
+        // leave the TV's own keyboard alone.
+        a.onKeyboard = { viewModelScope.launch {
+            if (settings.autoKeyboard && System.currentTimeMillis() - lastTxAt < 20_000) keyboardAsk++
+        } }
+        try { a.connect() } catch (e: Throwable) { runCatching { a.close() }; throw e }
+        return a
+    }
+
+    /** Whether [found] looks like the saved TV [d] (same brand and the same, non-generic name). */
+    private fun sameTv(d: Device, found: Device) = found.brand == d.brand && !Discovery.generic(found.name) &&
+        (found.name.equals(d.name, ignoreCase = true) || found.name.equals(d.tvName ?: "", ignoreCase = true))
+
+    /**
+     * The TV didn't answer at its saved address. Home routers hand out new addresses, so look for
+     * it on the Wi-Fi (like the Google TV app does) and, if it's there, connect at its new address
+     * with the pairing kept: no code, no second entry in the list. A paired TV proves it's the same
+     * one with its certificate; an unpaired one must have the same name.
+     */
+    private suspend fun relocate(d: Device): Pair<Device, com.krishna.miniremote.net.RemoteAdapter>? {
+        if (Discovery.localPrefix() == null) return null
+        connectNote = "Looking for ${d.name} on your Wi-Fi…"
+        try {
+            val taken = devices.filter { it.id != d.id }.map { it.host }.toSet()
+            val near = runCatching { Discovery.scan() }.getOrDefault(emptyList())
+                .filter { it.brand == d.brand && it.host != d.host && it.host !in taken }
+            val named = near.filter { sameTv(d, it) }
+            val others = if (d.pin != null) near.filter { !sameTv(d, it) } else emptyList()
+            for (c in (named + others).take(3)) {
+                val m = d.copy(host = c.host)
+                connectNote = "Found ${d.name} at a new address. Connecting…"
+                val a = try { open(m) } catch (e: CancellationException) {
+                    if (e !is TimeoutCancellationException) throw e; continue
+                } catch (e: Exception) { continue }
+                updateDevice(d.id) { it.copy(host = c.host, tvName = it.tvName ?: c.name.takeUnless(Discovery::generic)) }
+                return m to a
+            }
+            return null
+        } finally { connectNote = null }
+    }
+
     private fun connect(d0: Device, quiet: Boolean) {
         // Always the saved copy: a reconnect must carry the pin and token saved since (or the TV asks to pair again).
         val d = devices.firstOrNull { it.id == d0.id } ?: d0
@@ -529,25 +589,10 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         adapter?.close(); adapter = null
         link = Link.CONNECTING
         lastError = null
+        connectNote = null
+        val started = System.currentTimeMillis()
         connectJob = viewModelScope.launch {
-            try {
-                val a = adapterFor(d,
-                    onToken = { tok -> updateDevice(d.id) { it.copy(token = tok) } },
-                    onPin = { pin -> updateDevice(d.id) { it.copy(pin = pin) } },
-                    askCode = { err -> askCode(d.name, err) },
-                )
-                tvVolume = null
-                tvOn = null
-                a.onVolume = { v -> viewModelScope.launch { tvVolume = v; muted = v.muted } }
-                a.onPower = { on -> viewModelScope.launch { if (activeId == d.id) tvOn = on } }
-                a.onDropped = { dropped(d, a) }
-                // A text box got focus on the TV. If the phone is what's driving it (something sent
-                // from here in the last 20 s), type from the phone; if the physical remote is,
-                // leave the TV's own keyboard alone.
-                a.onKeyboard = { viewModelScope.launch {
-                    if (settings.autoKeyboard && System.currentTimeMillis() - lastTxAt < 20_000) keyboardAsk++
-                } }
-                a.connect()
+            fun finish(a: com.krishna.miniremote.net.RemoteAdapter, d: Device) {
                 adapter = a
                 refreshVolume(0)
                 link = Link.READY
@@ -557,9 +602,16 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 // Remember the TV's network address so it can be woken later.
                 if (d.mac == null) viewModelScope.launch { runCatching { a.macAddress() }.getOrNull()?.let { m -> updateDevice(d.id) { it.copy(mac = m) } } }
                 if (!quiet) feel.fire(Feel.SUCCESS)
+            }
+            /** A quick refusal shouldn't flash: the connecting state stays up for a moment. */
+            suspend fun settle() { val shown = System.currentTimeMillis() - started; if (shown < 900) delay(900 - shown) }
+            try {
+                finish(open(d), d)
             } catch (e: CancellationException) {
                 // A timeout inside connect is a failure to show, not this job being cancelled.
                 if (e !is TimeoutCancellationException) throw e
+                // A paired TV that doesn't answer in time may have moved; one being paired is waiting for Allow.
+                if (paired(d)) relocate(d)?.let { (m, a) -> finish(a, m); return@launch }
                 link = Link.ERROR
                 // LG and Samsung wait for Yes / Allow on the TV, so a timeout there is usually that.
                 val msg = if (d.brand == Brand.LG || d.brand == Brand.SAMSUNG) "${d.name} didn't answer in time. If the TV asked, choose ${if (d.brand == Brand.LG) "Yes" else "Allow"} and try again."
@@ -568,18 +620,20 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 say(msg)
                 feel.fire(Feel.ERROR)
             } catch (e: Exception) {
-                if (quiet && redials < 4 && !e.isCertChanged() && e !is UserFacing) {
+                val movable = mayHaveMoved(e)
+                if (quiet && redials < 4 && movable) {
                     delay(listOf(300L, 1500L, 4000L, 8000L)[redials]); redials++
                     if (activeId == d.id) { connect(d, quiet = true); return@launch }
                 }
+                if (movable) relocate(d)?.let { (m, a) -> finish(a, m); return@launch }
+                settle()
                 link = Link.ERROR
                 val msg = when {
                     e is UserFacing -> e.message ?: "Not supported"
                     e.isCertChanged() -> "${d.name}'s certificate changed. Remove and add it again if you reset it."
-                    e.causes().any { it is java.net.ConnectException || it is java.net.NoRouteToHostException || it is java.net.SocketTimeoutException } ->
-                        "Couldn't reach ${d.name} at ${d.host}. Check it's on and on the same Wi-Fi as this phone."
-                    e.causes().any { it is javax.net.ssl.SSLException } -> "${d.name} answered, but the secure connection failed."
-                    else -> "Couldn't connect to ${d.name}"
+                    e.causes().any { it is javax.net.ssl.SSLException } && e.causes().none { it is java.net.ConnectException || it is java.net.NoRouteToHostException || it is java.net.SocketTimeoutException } ->
+                        "${d.name} answered, but the secure connection failed."
+                    else -> "Couldn't find ${d.name} on this Wi-Fi. Check the TV is on and on the same Wi-Fi as this phone."
                 }
                 lastError = msg
                 if (e is com.krishna.miniremote.net.NeedsRepair) say(msg, action = ToastAction("Re-pair") { repair(d) }) else say(msg)
@@ -625,13 +679,27 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         store.saveDevices(devices)
     }
 
-    /** Saves a TV (replacing one with the same id) and connects to it. */
-    fun addAndSelect(d: Device) {
+    /**
+     * Saves a found TV and connects to it. A TV that's already saved (same address and brand, or
+     * the same named TV now at another address) keeps its entry and pairing instead of doubling.
+     * Returns the id of the entry used.
+     */
+    fun addAndSelect(d: Device): String {
+        val named = devices.filter { sameTv(it, d) }
+        val keep = devices.firstOrNull { it.host == d.host && it.brand == d.brand } ?: named.singleOrNull()
+        if (keep != null) {
+            updateDevice(keep.id) { it.copy(host = d.host, tvName = it.tvName ?: d.name.takeUnless(Discovery::generic)) }
+            found = found.filter { it.host != d.host }
+            select(devices.firstOrNull { it.id == keep.id } ?: keep)
+            return keep.id
+        }
         // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
-        devices = devices.filter { it.id != d.id && it.host != d.host } + d
+        val n = d.copy(tvName = d.name.takeUnless(Discovery::generic))
+        devices = devices.filter { it.id != n.id && it.host != n.host } + n
         store.saveDevices(devices)
-        found = found.filter { it.host != d.host }
-        select(d)
+        found = found.filter { it.host != n.host }
+        select(n)
+        return n.id
     }
 
     /** True while a typed-in address is being checked. */
@@ -655,9 +723,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             finally { checkingManual = false }
             when (r) {
                 is Discovery.Check.Tv -> {
-                    val saved = devices.firstOrNull { it.id == r.device.id }
-                    val d = saved ?: r.device
-                    addAndSelect(d)
+                    val id = addAndSelect(devices.firstOrNull { it.id == r.device.id } ?: r.device)
+                    val d = devices.firstOrNull { it.id == id } ?: r.device
                     fetchName(d)
                     done(null, d)
                 }
@@ -671,13 +738,19 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says. */
-    private fun fetchName(d: Device) {
-        if (!Discovery.generic(d.name)) return
+    /**
+     * Replaces a placeholder name ("LG TV", "Google TV"…) with the name set on the TV, when it says,
+     * and remembers that name so the TV can be found again if its address changes.
+     */
+    private fun fetchName(d0: Device) {
+        val d = devices.firstOrNull { it.id == d0.id } ?: d0
+        if (!Discovery.generic(d.name) && d.tvName != null) return
         viewModelScope.launch {
             val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Discovery.nameOf(d.host, d.brand) } ?: return@launch
-            val cur = devices.firstOrNull { it.id == d.id } ?: return@launch
-            if (Discovery.generic(cur.name)) updateDevice(d.id) { it.copy(name = n) }
+            if (devices.none { it.id == d.id }) return@launch
+            updateDevice(d.id) {
+                it.copy(name = if (Discovery.generic(it.name)) n else it.name, tvName = if (Discovery.generic(n)) it.tvName else n)
+            }
         }
     }
 
@@ -701,15 +774,29 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         scanning = true; found = emptyList()
         viewModelScope.launch {
             try {
-                val hosts = devices.map { it.host }.toSet()
                 // Each TV shows up as soon as it's found, not when the whole scan ends.
                 val all = Discovery.scan { d ->
-                    if (d.host !in hosts) viewModelScope.launch { if (found.none { it.host == d.host }) found = found + d }
+                    viewModelScope.launch { if (isNew(d) && found.none { it.host == d.host }) found = found + d }
                 }
-                found = all.filter { it.host !in hosts }
+                healMoved(all)
+                found = all.filter(::isNew)
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 found = emptyList()
             } finally { scanning = false }
+        }
+    }
+
+    /** Not one of the saved TVs (at its address, or the same named TV at a new one). */
+    private fun isNew(d: Device) = devices.none { it.host == d.host } && devices.count { sameTv(it, d) } != 1
+
+    /** A saved TV found at a new address (and not connected right now) moves there quietly. */
+    private fun healMoved(list: List<Device>) {
+        for (f in list) {
+            if (devices.any { it.host == f.host }) continue
+            val d = devices.filter { sameTv(it, f) }.singleOrNull() ?: continue
+            if (d.id == activeId && link == Link.READY) continue
+            updateDevice(d.id) { it.copy(host = f.host) }
+            if (d.id == activeId && link == Link.ERROR) connect(devices.first { it.id == d.id }, quiet = true)
         }
     }
 

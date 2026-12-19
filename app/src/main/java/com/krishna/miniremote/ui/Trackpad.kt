@@ -57,6 +57,7 @@ fun Trackpad(
     accent: Color,
     stepDp: Float,
     offline: Boolean,
+    offlineTitle: String = "No TV connected",
     onKey: (RemoteKey) -> Unit,
     onTick: (RemoteKey) -> Unit,
     onVoice: () -> Unit,
@@ -164,8 +165,9 @@ fun Trackpad(
         if (offline) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LineIcon(Ico.TV, T.Dim, 40.dp, stroke = 1.5f)
-                Text("No TV connected", color = T.Dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Tap to choose a TV", color = T.Sub, fontSize = 12.sp)
+                Text(offlineTitle, color = T.Dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                Text(if (offlineTitle == "No TV connected") "Tap to choose a TV" else "Tap to try again", color = T.Sub, fontSize = 12.sp)
             }
             return@Box
         }
