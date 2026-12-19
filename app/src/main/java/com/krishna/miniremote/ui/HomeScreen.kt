@@ -170,7 +170,9 @@ fun HomeScreen(
     val layout = HomeLayout.STRIP // Black is the only layout now
     val voice = { vm.feel.fire(Feel.HEAVY); vm.voiceStart(); Unit }
     val voiceEnd = { vm.voiceStop() }
-    val offlineTap = { vm.feel.fire(Feel.PRESS); openDevices() }
+    val offlineTitle = vm.active?.let { "Can't reach ${it.name}" } ?: "No TV connected"
+    // A TV that can't be reached is tried again; with none chosen, the TV list opens.
+    val offlineTap = { vm.feel.fire(Feel.PRESS); val d = vm.active; if (d != null && vm.link == Link.ERROR) vm.connect(d) else openDevices() }
     // The dial at a given size; [round] = sits inside the volume ring.
     val dialAt: @Composable (Dp, Boolean, String?) -> Unit = { s, round, center ->
         CompositionLocalProvider(LocalK provides s.value / 780f) {
@@ -179,7 +181,7 @@ fun HomeScreen(
                 toast = center,
                 toastIcon = if (center != null) (if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER) else null,
                 onKey = onKey, onTick = onTick, onVoice = voice,
-                offline = offline, onOffline = offlineTap,
+                offline = offline, offlineTitle = offlineTitle, onOffline = offlineTap,
                 onTwoFinger = onTwo, onTwoFingerTap = onTwoTap, roundOnly = round, onVoiceEnd = voiceEnd,
             )
         }
@@ -187,7 +189,7 @@ fun HomeScreen(
     val trackpadAt: @Composable (Dp, Dp) -> Unit = { s, hgt ->
         CompositionLocalProvider(LocalK provides s.value / 780f) {
             Trackpad(
-                size = s, height = hgt, accent = accent, stepDp = vm.settings.scrubStepDp, offline = offline,
+                size = s, height = hgt, accent = accent, stepDp = vm.settings.scrubStepDp, offline = offline, offlineTitle = offlineTitle,
                 onKey = onKey, onTick = onTick, onVoice = voice, onOffline = offlineTap,
                 onTwoFinger = onTwo, onTwoFingerTap = onTwoTap, onVoiceEnd = voiceEnd,
             )

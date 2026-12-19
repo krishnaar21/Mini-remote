@@ -156,7 +156,11 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
             when (page) {
                 Page.Devices -> {
                     Header("Choose a TV", onClose, gear = { go(Page.Settings) })
-                    Body { DevicesPage(vm, open = { go(Page.DeviceInfo(it)) }, add = { go(if (vm.localSeen) Page.Scan else Page.Local) }) }
+                    Body {
+                        DevicesPage(vm, open = { go(Page.DeviceInfo(it)) }, add = { go(if (vm.localSeen) Page.Scan else Page.Local) },
+                            connect = { d -> vm.select(d); go(Page.Pairing(d.id)) },
+                            pick = { d -> go(Page.Pairing(vm.addAndSelect(d))) })
+                    }
                 }
                 is Page.DeviceInfo -> {
                     val d = vm.devices.firstOrNull { it.id == page.id }
@@ -170,7 +174,7 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                 }
                 Page.Scan -> {
                     Header("Add a TV", onClose, back = if (canBack) ::back else null)
-                    Body { ScanPage(vm, accent, pick = { d -> vm.addAndSelect(d); go(Page.Pairing(d.id)) }, manual = { go(Page.Manual) }) }
+                    Body { ScanPage(vm, accent, pick = { d -> go(Page.Pairing(vm.addAndSelect(d))) }, manual = { go(Page.Manual) }) }
                 }
                 Page.Manual -> {
                     Header("Enter IP", onClose, back = ::back)
@@ -179,7 +183,8 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                 is Page.Pairing -> {
                     val d = vm.devices.firstOrNull { it.id == page.id }
                     if (d == null) { LaunchedEffect(Unit) { back() }; return@Column }
-                    PairPage(vm, d, accent, onClose, back = ::back)
+                    // Every state (connecting, code, error) gets the same height, so the sheet doesn't jump between them.
+                    Column(Modifier.heightIn(min = 400.dp)) { PairPage(vm, d, accent, onClose, back = ::back) }
                 }
                 Page.Privacy -> {
                     // From Settings: closing goes back to Settings, not out of it.
@@ -438,7 +443,7 @@ internal val LinkGreen = Color(0xFF6DD58C)
  * The connected TV's card is ringed in green.
  */
 @Composable
-internal fun DeviceRow(vm: RemoteVM, d: Device, onClick: () -> Unit) {
+internal fun DeviceRow(vm: RemoteVM, d: Device, onDetails: (() -> Unit)? = null, onClick: () -> Unit) {
     val active = vm.activeId == d.id
     val status: Pair<String, Color>? = when {
         !active -> null
@@ -481,7 +486,12 @@ internal fun DeviceRow(vm: RemoteVM, d: Device, onClick: () -> Unit) {
             )
             Text(d.host, color = SubInk.copy(alpha = 0.75f), fontSize = 12.sp, fontFamily = Mono, modifier = Modifier.padding(top = 3.dp))
         }
-        Chevron()
+        if (onDetails == null) Chevron()
+        else Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "details", role = Role.Button, onClick = onDetails)
+                .semantics { contentDescription = "${d.name} details" },
+            contentAlignment = Alignment.Center,
+        ) { Chevron() }
     }
 }
 
@@ -499,8 +509,10 @@ internal fun AddTvButton(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun DevicesPage(vm: RemoteVM, open: (String) -> Unit, add: () -> Unit) {
-    if (vm.devices.isEmpty()) {
+internal fun DevicesPage(vm: RemoteVM, open: (String) -> Unit, add: () -> Unit, connect: (Device) -> Unit, pick: (Device) -> Unit) {
+    // TVs on this Wi-Fi that aren't saved yet show up by themselves, like the Google TV app.
+    LaunchedEffect(Unit) { if (vm.localSeen) vm.scan() }
+    if (vm.devices.isEmpty() && vm.found.isEmpty() && !vm.scanning) {
         TvIllustration(com.krishna.miniremote.ui.accentColor(vm.settings.accentHex))
         Text("No TVs yet", color = T.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth())
@@ -510,8 +522,45 @@ internal fun DevicesPage(vm: RemoteVM, open: (String) -> Unit, add: () -> Unit) 
         Btn("Add a TV", onClick = add)
         return
     }
-    vm.devices.forEach { d -> DeviceRow(vm, d) { open(d.id) } }
-    AddTvButton(add)
+    // Tap a TV to connect to it; the chevron opens its details. A connected TV opens its details.
+    vm.devices.forEach { d ->
+        val on = vm.activeId == d.id && vm.link == Link.READY
+        DeviceRow(vm, d, onDetails = { open(d.id) }) { if (on) open(d.id) else connect(d) }
+    }
+    if (vm.scanning && vm.found.isEmpty() && vm.localSeen) {
+        Row(Modifier.padding(start = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(color = SubInk, trackColor = M.High, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            Text("Looking for TVs on your Wi-Fi…", color = SubInk, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
+        }
+    }
+    vm.found.forEach { d -> FoundRow(d) { pick(d) } }
+    if (vm.devices.isEmpty() && vm.found.isEmpty()) Btn("Add a TV", onClick = add) else AddTvButton(add)
+}
+
+/** A TV found on the Wi-Fi that isn't saved yet: same card as a saved TV, with a plus. One tap adds and connects. */
+@Composable
+internal fun FoundRow(d: Device, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 76.dp)
+            .pressScale("add and connect", onClick)
+            .clip(shape).background(M.Container)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(M.High), contentAlignment = Alignment.Center) {
+            LineIcon(Ico.TV, T.Ink, 22.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(d.name, color = T.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text("On your Wi-Fi · ${d.brand.label}", color = SubInk, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            Text(d.host, color = SubInk.copy(alpha = 0.75f), fontSize = 12.sp, fontFamily = Mono, modifier = Modifier.padding(top = 3.dp))
+        }
+        LineIcon(Ico.PLUS, T.Sub, 17.dp, stroke = 2.2f)
+    }
 }
 
 @Composable
@@ -650,7 +699,7 @@ internal fun PairPage(vm: RemoteVM, d: Device, accent: Color, onClose: () -> Uni
                 Btn("Close", kind = 1, onClick = onClose)
             }
         }
-        active && vm.link == Link.CONNECTING && (d.brand == Brand.SAMSUNG || d.brand == Brand.LG) -> {
+        active && vm.link == Link.CONNECTING && vm.connectNote == null && d.token == null && (d.brand == Brand.SAMSUNG || d.brand == Brand.LG) -> {
             Header("Look at your TV", onClose, back = back)
             Body {
                 var left by remember { mutableIntStateOf(30) }
@@ -672,7 +721,7 @@ internal fun PairPage(vm: RemoteVM, d: Device, accent: Color, onClose: () -> Uni
             Header("Connecting", onClose, back = back)
             Body {
                 Spinner(accent)
-                Lead(if (d.brand == Brand.ANDROID_TV) "Connecting to ${d.name}. It will show a 6-character code." else "Connecting to ${d.name}…", center = true)
+                Lead(vm.connectNote ?: if (d.brand == Brand.ANDROID_TV && d.pin == null) "Connecting to ${d.name}. It will show a 6-character code." else "Connecting to ${d.name}…", center = true)
             }
         }
         else -> {
@@ -919,7 +968,8 @@ fun statusColor(l: Link, accent: Color): Color = when (l) {
 fun linkWord(l: Link) = when (l) { Link.READY -> "Connected"; Link.CONNECTING -> "Connecting..."; Link.ERROR -> "Can't reach"; Link.IDLE -> "" }
 
 /**
- * Type on TV. Like the design, this sheet drops from the top (radius on its lower corners) so
+ * Search on the TV, kept as simple as the Google TV app's keyboard: one box and the mic. What you
+ * type goes to the TV as you type; the keyboard's Search key runs it. Like the design, this sheet drops from the top (radius on its lower corners) so
  * the phone keyboard never covers it. The text box takes focus as soon as it opens.
  */
 @Composable
@@ -1002,6 +1052,12 @@ fun KeyboardSheet(vm: RemoteVM, accent: Color, openSearch: Boolean = true, start
                                                 if (text.isEmpty()) Text("Search or type", color = T.Sub, fontSize = 16.sp)
                                                 inner()
                                             }
+                                            // Clears the whole box, on the phone and on the TV.
+                                            if (text.isNotEmpty()) Box(
+                                                Modifier.size(32.dp).clip(CircleShape).clickable(onClickLabel = "clear", role = Role.Button) { clearAll() }
+                                                    .semantics { contentDescription = "Clear" },
+                                                contentAlignment = Alignment.Center,
+                                            ) { LineIcon(Ico.CLOSE, Muted, 16.dp) }
                                         }
                                     },
                                 )
@@ -1020,33 +1076,11 @@ fun KeyboardSheet(vm: RemoteVM, accent: Color, openSearch: Boolean = true, start
                         when {
                             voice.on -> "Speak: it's searched when you stop."
                             voice.error != null -> voice.error!!
-                            vm.searchesApps -> "Typed into the box selected on the TV."
-                            else -> "Typed on the TV as you go."
+                            else -> "Typed on the TV as you go. Search on the keyboard to run it."
                         },
                         color = Muted, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    // 3 · Clear (all of the TV's box) and Search.
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.weight(1f)) { Btn("Clear", kind = 1) { clearAll() } }
-                        Box(Modifier.weight(1.4f)) { Btn("Search", enabled = text.isNotBlank() || voice.on) { if (voice.on) voice.cancel(); submit() } }
-                    }
-                    // 4 · Search an app straight away, and the arrows to pick a box on the TV.
-                    if (vm.searchesApps) {
-                        Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Search in", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
-                            listOf("youtube" to "YouTube", "play" to "Play Store").forEach { (w, label) ->
-                                val ok = text.isNotBlank()
-                                Box(
-                                    Modifier.weight(1f).height(38.dp).clip(CircleShape).background(M.High)
-                                        .clickable(role = Role.Button, enabled = ok) { vm.searchIn(w, text); onClose() }
-                                        .padding(horizontal = 14.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(label, color = if (ok) T.Ink else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-                            }
-                        }
-                        Box(Modifier.padding(top = 18.dp)) { NavPad(vm) }
-                    }
                 }
             }
         }

@@ -38,6 +38,8 @@ data class Device(
     val mac: String? = null,
     /** Bluetooth address once the TV has paired with the phone as a Bluetooth remote (Android). */
     val bt: String? = null,
+    /** The name the TV gives itself, so it can be found again when its address changes. */
+    val tvName: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("host", host).put("brand", brand.name)
@@ -45,6 +47,7 @@ data class Device(
         .put("pin", pin ?: JSONObject.NULL)
         .put("mac", mac ?: JSONObject.NULL)
         .put("bt", bt ?: JSONObject.NULL)
+        .put("tvName", tvName ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject): Device? = runCatching {
@@ -57,6 +60,7 @@ data class Device(
                 pin = if (!o.has("pin") || o.isNull("pin")) null else o.getString("pin"),
                 mac = if (!o.has("mac") || o.isNull("mac")) null else o.getString("mac"),
                 bt = if (!o.has("bt") || o.isNull("bt")) null else o.getString("bt"),
+                tvName = if (!o.has("tvName") || o.isNull("tvName")) null else o.getString("tvName"),
             )
         }.getOrNull()
 
