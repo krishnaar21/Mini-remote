@@ -39,6 +39,7 @@ struct HomeView: View {
     private var deck: Deck { numpad ? .numpad : style }
     private var offline: Bool { vm.active == nil || vm.link == .error }
     private var connected: Bool { vm.link == .ready }
+    private var offlineTitle: String { vm.active.map { "Can't reach \($0.name)" } ?? "No TV connected" }
     private var volText: String? { vm.tvVolume.map { $0.muted ? "Muted" : "\($0.level)" } }
 
     private func okTap() {
@@ -221,7 +222,7 @@ struct HomeView: View {
                  onKey: key, onTick: { vm.scrubTick($0) },
                  onVoice: { vm.feel.fire(.heavy); vm.voiceStart() },
                  onTwo: { vm.scrubTick($0) }, onTwoTap: twoTap,
-                 onOffline: { vm.feel.fire(.press); openDevices() },
+                 onOffline: { vm.feel.fire(.press); if let d = vm.active, vm.link == .error { vm.connect(d) } else { openDevices() } },
                  ring: ring ? RING_BAND : 0, onRing: { up in vm.scrubTick(up ? .volUp : .volDown) },
                  onVoiceEnd: { vm.voiceStop() }, state: $pad)
     }
@@ -237,7 +238,7 @@ struct HomeView: View {
                 .animation(.easeOut(duration: 0.3), value: connected)
             DialFace(size: s, pad: pad, toast: center,
                      toastSymbol: center != nil ? (vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill") : nil,
-                     offline: offline)
+                     offline: offline, offlineTitle: offlineTitle)
             touch(.dial, ring: connected).frame(width: outer, height: outer)
         }
         .frame(width: outer, height: outer)
@@ -254,7 +255,7 @@ struct HomeView: View {
     /** The trackpad lines up with the rows of circles under it. */
     private func trackpad(width w: CGFloat, height h: CGFloat) -> some View {
         ZStack {
-            TrackpadFace(width: w, height: h, pad: pad, offline: offline)
+            TrackpadFace(width: w, height: h, pad: pad, offline: offline, offlineTitle: offlineTitle)
             touch(.trackpad, ring: false).frame(width: w, height: h)
         }
         .accessibilityElement(children: .ignore)
@@ -680,6 +681,8 @@ struct DialFace: View {
     let toast: String?
     let toastSymbol: String?
     let offline: Bool
+    /** "No TV connected", or which TV can't be reached (a tap tries it again). */
+    var offlineTitle = "No TV connected"
 
     var body: some View {
         let well = size * 0.385
@@ -689,8 +692,9 @@ struct DialFace: View {
             if offline {
                 VStack(spacing: 8) {
                     Image(systemName: "tv").font(.system(size: size * 0.13)).foregroundStyle(T.dim)
-                    Text("No TV connected").font(.system(size: 15, weight: .semibold)).foregroundStyle(T.dim)
-                    Text("Tap to choose a TV").font(.system(size: 13)).foregroundStyle(T.muted)
+                    Text(offlineTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(T.dim)
+                        .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, size * 0.16)
+                    Text(offlineTitle == "No TV connected" ? "Tap to choose a TV" : "Tap to try again").font(.system(size: 13)).foregroundStyle(T.muted)
                 }
             } else {
                 if !pad.two {
@@ -731,6 +735,7 @@ struct TrackpadFace: View {
     let height: CGFloat
     let pad: PadState
     let offline: Bool
+    var offlineTitle = "No TV connected"
 
     /** Arrows appear only as the finger nears their edge, and light up when a step goes that way. */
     private func near(_ k: RemoteKey) -> Double {
@@ -747,8 +752,9 @@ struct TrackpadFace: View {
             if offline {
                 VStack(spacing: 6) {
                     Image(systemName: "tv").font(.system(size: 34)).foregroundStyle(T.dim)
-                    Text("No TV connected").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.dim)
-                    Text("Tap to choose a TV").font(.system(size: 12)).foregroundStyle(T.muted)
+                    Text(offlineTitle).font(.system(size: 14, weight: .semibold)).foregroundStyle(T.dim)
+                        .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 24)
+                    Text(offlineTitle == "No TV connected" ? "Tap to choose a TV" : "Tap to try again").font(.system(size: 12)).foregroundStyle(T.muted)
                 }
             } else if pad.two {
                 TwoHint(key: pad.twoKey)
