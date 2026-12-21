@@ -43,7 +43,7 @@ struct ContentView: View {
         // The theme: every colour reads from it; the whole tree is rebuilt when it changes.
         let _ = { Look.p = Palettes.resolve(vm.settings.theme, dark: scheme == .dark); Look.depth = vm.settings.depth; Layout.key = keySize }()
         // Something is open over the remote: blur and darken it.
-        let covered = showDevices || showKeys || showMore || showSleep || apps != nil || (!showDevices && vm.pairPrompt != nil)
+        let covered = showDevices || showKeys || showMore || showSleep || vm.assistant || apps != nil || (!showDevices && vm.pairPrompt != nil)
         ZStack(alignment: .bottom) {
             T.screen.ignoresSafeArea()
             HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage,
@@ -75,6 +75,7 @@ struct ContentView: View {
         .sheet(isPresented: $showKeys, onDismiss: { keysFromTv = false; keysVoice = false }) { KeyboardSheet(vm: vm, accent: accent, openSearch: !keysFromTv, startVoice: keysVoice) }
         .sheet(isPresented: $showMore) { MoreSheet(vm: vm, accent: accent, openApps: { pick in showMore = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { apps = pick } }) }
         .sheet(isPresented: $showSleep) { SleepSheet(vm: vm, accent: accent) }
+        .sheet(isPresented: Binding(get: { vm.assistant }, set: { if !$0 { vm.closeAssistant() } })) { AssistantSheet(vm: vm, accent: accent) }
         .sheet(item: Binding(get: { apps.map { AppsMode(picking: $0) } }, set: { apps = $0?.picking })) { m in
             AppsView(vm: vm, accent: accent, picking: m.picking, openDevices: { apps = nil; showDevices = true }, onFull: { apps = nil; vm.say("Quick access is full") })
                 .presentationDetents([.large]).grabber()

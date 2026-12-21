@@ -522,9 +522,33 @@ final class LgAdapter: RemoteAdapter {
         case .settings: try await button("MENU")
         case .red: try await button("RED"); case .green: try await button("GREEN")
         case .yellow: try await button("YELLOW"); case .blue: try await button("BLUE")
-        case .voice: throw UserFacing("Voice isn't available on LG over Wi-Fi", unsupported: true)
+        // LG keeps voice to its own remote's mic: the app listens on the iPhone instead (RemoteModel.voiceStart).
+        case .voice: await openSearch()
         default: throw missing(key, "LG")
         }
+    }
+
+    /** The TV's own Search app, found once from its launch points; "" when it has none. */
+    private var searchApp: String?
+
+    /**
+     * Opens LG's Search app (its id differs by webOS version, so it's looked up by id or name)
+     * so what's said or typed on the iPhone lands in its box. Quietly does nothing if there is none.
+     */
+    func openSearch() async {
+        var id = lock.withLock { searchApp }
+        if id == nil {
+            let r = try? await request("ssap://com.webos.applicationManager/listLaunchPoints")
+            let pts = ((r?["payload"] as? [String: Any])?["launchPoints"] as? [[String: Any]]) ?? []
+            let ids = pts.compactMap { $0["id"] as? String }
+            let found = ["com.webos.app.voice", "com.webos.app.searchviewer", "com.webos.app.search"].first { ids.contains($0) }
+                ?? pts.first { (($0["title"] as? String) ?? "").trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Search") == .orderedSame }?["id"] as? String
+            id = found ?? ""
+            let v = id
+            lock.withLock { searchApp = v }
+        }
+        guard let id, !id.isEmpty else { return }
+        _ = try? await request("ssap://system.launcher/launch", ["id": id])
     }
 
     func typeText(_ text: String) async throws { try await request("ssap://com.webos.service.ime/insertText", ["text": text, "replace": 0]) }
