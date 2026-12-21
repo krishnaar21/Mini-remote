@@ -168,7 +168,7 @@ fun HomeScreen(
     }
 
     val layout = HomeLayout.STRIP // Black is the only layout now
-    val voice = { vm.feel.fire(Feel.HEAVY); vm.voiceStart(); Unit }
+    val voice = { vm.feel.fire(Feel.HEAVY); vm.openAssistant(); Unit }
     val voiceEnd = { vm.voiceStop() }
     val offlineTitle = vm.active?.let { "Can't reach ${it.name}" } ?: "No TV connected"
     // A TV that can't be reached is tried again; with none chosen, the TV list opens.

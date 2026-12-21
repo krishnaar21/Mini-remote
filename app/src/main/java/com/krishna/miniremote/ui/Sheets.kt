@@ -99,6 +99,7 @@ import com.krishna.miniremote.Device
 import com.krishna.miniremote.HAPTIC_STRENGTHS
 import com.krishna.miniremote.Link
 import com.krishna.miniremote.PairPrompt
+import com.krishna.miniremote.RemoteKey
 import com.krishna.miniremote.RemoteVM
 import com.krishna.miniremote.SOUND_LEVELS
 import kotlinx.coroutines.delay
@@ -116,7 +117,7 @@ internal val Fill2 = Color(0xFF2A2A2B)
 internal val OkGreen = Color(0xFF4DDC88)
 internal val SwitchOn = Color(0xFF34C759)
 internal val DangerBg = Color(0xFF3A1E1E)
-internal val DangerInk = Color(0xFFFF8A8A)
+internal val DangerInk get() = if (Look.p.light) Color(0xFFC4291C) else Color(0xFFFF8A8A)
 
 /* ------------------------------------------------------------------ pages */
 
@@ -1063,20 +1064,34 @@ fun KeyboardSheet(vm: RemoteVM, accent: Color, openSearch: Boolean = true, start
                                 )
                             }
                         }
+                        // Empty box: the mic. Once something's typed it becomes Send, which runs the search.
+                        val typed = !voice.on && text.isNotBlank()
+                        val sendFill by androidx.compose.animation.animateColorAsState(
+                            when { typed -> T.Ink; voice.on -> accent.copy(alpha = 0.25f); else -> M.High }, label = "send")
                         Box(
                             Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
-                                .background(if (voice.on) accent.copy(alpha = 0.25f) else M.High)
-                                .clickable(onClickLabel = if (voice.on) "stop voice" else "voice mode", role = Role.Button) { mic() }
-                                .semantics { contentDescription = "Voice" },
+                                .background(sendFill)
+                                .clickable(onClickLabel = if (typed) "search" else if (voice.on) "stop voice" else "voice mode", role = Role.Button) {
+                                    if (typed) submit() else mic()
+                                }
+                                .semantics { contentDescription = if (typed) "Search" else "Voice" },
                             contentAlignment = Alignment.Center,
-                        ) { LineIcon(if (voice.on) Ico.CLOSE else Ico.MIC, if (voice.on) accent else T.Ink, 22.dp) }
+                        ) {
+                            androidx.compose.animation.Crossfade(if (typed) 2 else if (voice.on) 1 else 0, label = "mic-send") { m ->
+                                when (m) {
+                                    2 -> LineIcon(Ico.SEND, if (Look.p.light) Color.White else Color(0xFF111111), 22.dp, stroke = 2.4f)
+                                    1 -> LineIcon(Ico.CLOSE, accent, 22.dp)
+                                    else -> LineIcon(Ico.MIC, T.Ink, 22.dp)
+                                }
+                            }
+                        }
                     }
                     // 2 · One line on what happens.
                     Text(
                         when {
                             voice.on -> "Speak: it's searched when you stop."
                             voice.error != null -> voice.error!!
-                            else -> "Typed on the TV as you go. Search on the keyboard to run it."
+                            else -> "Typed on the TV as you go. Send to search."
                         },
                         color = Muted, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -1213,6 +1228,64 @@ fun ConfirmSheet(title: String, text: String, action: String, danger: Boolean, i
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp))
             Btn(action, kind = if (danger) 2 else 0) { onConfirm(); onDismiss() }
             Btn("Cancel", kind = 1, onClick = onDismiss)
+        }
+    }
+}
+
+/**
+ * The Assistant screen (Android / Google TV): stays open across questions, like holding the
+ * TV remote's Assistant key. Tap the mic to ask again; Back and Home steer the TV meanwhile.
+ * Closing it (×, swipe down, or the phone's Back) ends the conversation.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AssistantSheet(vm: RemoteVM, accent: Color) {
+    val st = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val on = vm.listening
+    val pulse = rememberInfiniteTransition(label = "assistant")
+    val ring by pulse.animateFloat(1f, 1.12f, infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "ring")
+    AppSheet(
+        onDismissRequest = { vm.closeAssistant() }, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
+        shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
+    ) {
+        Column(Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 24.dp)) {
+            Header("Assistant", { vm.closeAssistant() })
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // The mic, in soft rings that breathe while the TV is listening.
+                Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(132.dp).graphicsLayer { val k = if (on) ring else 1f; scaleX = k; scaleY = k }
+                        .background((if (on) accent else T.Ink).copy(alpha = 0.08f), CircleShape))
+                    Box(Modifier.size(100.dp).background((if (on) accent else T.Ink).copy(alpha = 0.14f), CircleShape))
+                    Box(
+                        Modifier.size(76.dp).pressable(CARD, CARD_DOWN, null, label = null) { if (on) vm.voiceStop() else vm.voiceStart() }
+                            .semantics { contentDescription = if (on) "Stop listening" else "Ask the Assistant" },
+                        contentAlignment = Alignment.Center,
+                    ) { LineIcon(Ico.MIC, if (on) accent else T.Ink, 30.dp, stroke = 2.2f) }
+                }
+                Text(
+                    if (on) "Listening…" else "Tap the mic to ask a follow-up",
+                    color = T.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Text(
+                    if (on) "Speak to your TV. It stops when you pause." else "Answers show on the TV. Stays open until you close it.",
+                    color = Muted, fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 24.dp),
+                )
+                // Steer the TV without leaving the Assistant.
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf(Triple(Ico.BACK, "Back", RemoteKey.BACK), Triple(Ico.HOME, "Home", RemoteKey.HOME)).forEach { (ico, label, key) ->
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 54.dp).pressable(CARD, CARD_DOWN, 16.dp, label = null) { vm.press(key) }
+                                .semantics(mergeDescendants = true) { contentDescription = label },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                        ) {
+                            LineIcon(ico, T.Ink, 20.dp)
+                            Text(label, color = T.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }

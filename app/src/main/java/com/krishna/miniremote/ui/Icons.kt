@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
  */
 enum class Ico(val d: String) {
     UP("M17.9998 15C17.9998 15 13.5809 9.00001 11.9998 9C10.4187 8.99999 5.99985 15 5.99985 15"),
+    /** Send: an arrow pointing up (the search box's button once something's typed). */
+    SEND("M12 19V5 M6 11C6 11 10.4189 5 12 5C13.5811 5 18 11 18 11"),
     DOWN("M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"),
     LEFT("M15 6C15 6 9.00001 10.4189 9 12C8.99999 13.5812 15 18 15 18"),
     RIGHT("M9.00005 6C9.00005 6 15 10.4189 15 12C15 13.5812 9 18 9 18"),

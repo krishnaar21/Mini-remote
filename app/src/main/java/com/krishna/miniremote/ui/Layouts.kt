@@ -352,7 +352,7 @@ fun VoiceKey(vm: RemoteVM, size: Dp) {
             .semantics {
                 contentDescription = "Voice assistant"
                 role = Role.Button
-                onClick(label = "talk to the TV") { vm.voiceStart(); true }
+                onClick(label = "talk to the TV") { vm.openAssistant(); true }
             }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
@@ -362,7 +362,8 @@ fun VoiceKey(vm: RemoteVM, size: Dp) {
                     down = true
                     vm.feel.fire(com.krishna.miniremote.Feel.HEAVY)
                     val t0 = System.currentTimeMillis()
-                    val streaming = vm.voiceStart()
+                    vm.openAssistant()
+                    val streaming = vm.listening
                     tryAwaitRelease()
                     down = false
                     if (streaming && System.currentTimeMillis() - t0 > 450) vm.voiceStop()
