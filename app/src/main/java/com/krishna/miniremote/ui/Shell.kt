@@ -207,6 +207,7 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet" -> { Shot.openSetting = "look"; sheet = Page.Settings }
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
+            "log" -> { vm.startLog(); Shot.openSetting = "log"; sheet = Page.Settings }
             "keys" -> keys = true
             else -> return@LaunchedEffect // "sleep" and "power" are opened by the screens that own them
         }
@@ -318,7 +319,9 @@ fun AppShell(vm: RemoteVM) {
                             Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
                                 UpdatePill(u, accent, onInstall = { if (u is RemoteVM.Update.Manual) vm.openReleasePage() else vm.installUpdate() }, onDismiss = { vm.dismissUpdate() })
                             }
-                        else -> {}
+                        else -> if (com.krishna.miniremote.Trace.recording) Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
+                            LogPill(onStop = { vm.stopLogAndShare() })
+                        }
                     }
                 }
             }
@@ -500,5 +503,20 @@ private fun UpdatePill(u: RemoteVM.Update, accent: Color, onInstall: () -> Unit,
                 .clickable(onClickLabel = "dismiss", onClick = onDismiss).semantics { contentDescription = "Dismiss update" },
             contentAlignment = Alignment.Center,
         ) { LineIcon(Ico.CLOSE, T.Dim, 14.dp) } else Box(Modifier.size(10.dp))
+    }
+}
+
+/** At the top while a troubleshooting log records: tap to stop it and share the file. */
+@Composable
+private fun LogPill(onStop: () -> Unit) {
+    Row(
+        Modifier.fillMaxHeight().clip(CircleShape).background(Color(0xFF2A2A2B))
+            .clickable(onClickLabel = "stop recording and share the log", onClick = onStop)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RecDot()
+        Text("Recording log · Stop", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
