@@ -511,8 +511,9 @@ internal fun AddTvButton(onClick: () -> Unit) {
 
 @Composable
 internal fun DevicesPage(vm: RemoteVM, open: (String) -> Unit, add: () -> Unit, connect: (Device) -> Unit, pick: (Device) -> Unit) {
-    // TVs on this Wi-Fi that aren't saved yet show up by themselves, like the Google TV app.
-    LaunchedEffect(Unit) { if (vm.localSeen) vm.scan() }
+    // With no TV saved yet, TVs on this Wi-Fi show up by themselves. With one saved, the list just
+    // opens: looking for TVs is Add a TV's job.
+    LaunchedEffect(Unit) { if (vm.localSeen && vm.devices.isEmpty()) vm.scan() }
     if (vm.devices.isEmpty() && vm.found.isEmpty() && !vm.scanning) {
         TvIllustration(com.krishna.miniremote.ui.accentColor(vm.settings.accentHex))
         Text("No TVs yet", color = T.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
