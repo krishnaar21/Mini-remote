@@ -440,6 +440,7 @@ struct IconTile: View {
  */
 private struct SettingsPage: View {
     @ObservedObject var vm: RemoteModel
+    @ObservedObject private var trace = Trace.shared
     let accent: Color
     @Binding var path: [Route]
     @State private var open: String?
@@ -488,6 +489,8 @@ private struct SettingsPage: View {
                     SLine()
                     row("questionmark.bubble", "Help & feedback") { open = "support" }
                     SLine()
+                    row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
+                    SLine()
                     row("info.circle", "About", version) { open = "about" }
                 }
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
@@ -518,6 +521,7 @@ func initialsOf(_ name: String) -> String {
 /** The sheets behind the settings rows: each a short list with its title on the left. */
 private struct SettingsSheets: View {
     @ObservedObject var vm: RemoteModel
+    @ObservedObject private var trace = Trace.shared
     let accent: Color
     let which: String
     let openLicenses: () -> Void
@@ -681,6 +685,30 @@ private struct SettingsSheets: View {
                     SLine()
                     SRow(symbol: "sparkles", title: "Show the welcome again") { set { $0.onboarded = false; $0.toured = false }; dismiss() }
                 }
+            case "log":
+                SheetTitle(title: "Troubleshooting log", sub: "Records what the app does while you repeat a problem, so it can be found and fixed.").padding(.top, 28)
+                SCard {
+                    if !trace.recording {
+                        SRow(symbol: "record.circle", title: "Start recording", sub: "Then do what went wrong", trailing: nil) { vm.startLog(); dismiss() }
+                    } else {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            let secs = max(0, Int(ctx.date.timeIntervalSince(trace.since)))
+                            HStack(spacing: 10) {
+                                RecDot()
+                                Text("Recording · \(secs < 60 ? "\(secs) s" : "\(secs / 60) min") · \((trace.size + 1023) / 1024) KB")
+                                    .font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16).padding(.top, 16).accessibilityElement(children: .combine)
+                        }
+                        SRow(symbol: "square.and.arrow.up", title: "Stop and share", sub: "Opens the share sheet with the file", trailing: nil) {
+                            dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { vm.stopLogAndShare() }
+                        }
+                        SLine()
+                        SRow(symbol: "trash", title: "Stop and delete", trailing: nil) { vm.discardLog(); dismiss() }
+                    }
+                }
+                SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
             case "backup":
                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)
                 SCard {
@@ -786,4 +814,15 @@ private struct CoversSheet: ViewModifier {
 private extension View {
     /** For a page inside the TV sheet: its own sheet blurs the whole TV sheet, not just the page under its title bar. */
     func coversSheet(_ on: Bool) -> some View { modifier(CoversSheet(on: on)) }
+}
+
+/** A red dot that breathes slowly while a troubleshooting log records. */
+struct RecDot: View {
+    @State private var dim = false
+    var body: some View {
+        Circle().fill(Color(red: 1, green: 0.27, blue: 0.23)).frame(width: 9, height: 9)
+            .opacity(dim ? 0.35 : 1)
+            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true } }
+            .accessibilityHidden(true)
+    }
 }
