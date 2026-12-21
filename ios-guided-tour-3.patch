@@ -1,0 +1,83 @@
+From 0706651d4fa5877b61ddd663148e5bd5826ef0d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 16:58:24 +0000
+Subject: [PATCH] iOS tour: spots laid exactly over the keys (even gap; Search,
+ Voice and More found again); Take the tour closes Settings and starts at once
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6ddhFgAwKbeHHLbAwb6
+---
+ ios/MiniRemote/App.swift         |  4 ++++
+ ios/MiniRemote/UI/HomeView.swift | 24 +++++++++++++++++++++---
+ 2 files changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/ios/MiniRemote/App.swift b/ios/MiniRemote/App.swift
+index aa3fa7e..7bfb7fd 100644
+--- a/ios/MiniRemote/App.swift
++++ b/ios/MiniRemote/App.swift
+@@ -84,6 +84,10 @@ struct ContentView: View {
+         // The TV didn't take the phone's voice: Search in Voice mode.
+         .onChange(of: vm.voiceTyping) { _, _ in keysFromTv = true; keysVoice = true; showKeys = true }
+         .onChange(of: vm.settings.appsIn) { _, _ in keyPage = 0 }
++        // Take the tour (or Show the welcome again) in Settings: close everything so it starts at once.
++        .onChange(of: vm.settings.toured) { _, toured in
++            if !toured { showDevices = false; showMore = false; showKeys = false; showSleep = false; apps = nil; keyPage = 0 }
++        }
+         .onAppear {
+             IntentInbox.shared.model = vm
+             if let f = IntentInbox.shared.pending { IntentInbox.shared.pending = nil; f(vm) }
+diff --git a/ios/MiniRemote/UI/HomeView.swift b/ios/MiniRemote/UI/HomeView.swift
+index ec29a4f..4d730e9 100644
+--- a/ios/MiniRemote/UI/HomeView.swift
++++ b/ios/MiniRemote/UI/HomeView.swift
+@@ -423,8 +423,26 @@ struct KeyPages: View {
+         .scrollIndicators(.hidden)
+         .scrollPosition(id: $page)
+         .frame(width: KEYROW_W + 40, height: KEY * 2 + 14 + 2 * SHADOW_ROOM)
++        .background(tourSpots)
+         .padding(.vertical, -SHADOW_ROOM)   // the extra room overlaps the space around; layout is unchanged
++    }
++
++    /**
++     * The guided tour's spots, laid exactly over the first page's two rows of keys: marks inside
++     * the scroll view don't reach the tour, and its frame is wider and taller than the keys.
++     */
++    private var tourSpots: some View {
++        VStack(spacing: 14) {
++            HStack(spacing: 14) { spot(nil); spot(nil); spot(nil); spot("search") }
++            HStack(spacing: 14) { spot(nil); spot(nil); spot(vm.nowOn?.live == true ? nil : "voice"); spot("more") }
++        }
+         .coach("keys")
++        .allowsHitTesting(false)
++        .accessibilityHidden(true)
++    }
++
++    @ViewBuilder private func spot(_ id: String?) -> some View {
++        if let id { Color.clear.frame(width: KEY, height: KEY).coach(id) } else { Color.clear.frame(width: KEY, height: KEY) }
+     }
+ 
+     private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false) -> GlassKey {
+@@ -440,7 +458,7 @@ struct KeyPages: View {
+                     // Live TV (a set-top box: Tata Play, Airtel, Dish TV…): Mute where Play / Pause would be.
+                     if vm.nowOn?.live == true { k(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute, icon: 19) }
+                     else { k(vm.playing ? "pause.fill" : "play.fill", vm.playing ? "Pause" : "Play", .playPause) }
+-                    GlassKey(symbol: "magnifyingglass", label: "Search", size: KEY, icon: 22, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search")
++                    GlassKey(symbol: "magnifyingglass", label: "Search", size: KEY, icon: 22, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys)
+                 }
+                 HStack(spacing: 14) {
+                     // Live TV: channels and numbers. Apps: volume and the voice assistant.
+@@ -451,9 +469,9 @@ struct KeyPages: View {
+                     } else {
+                         k("speaker.wave.1.fill", "Volume down", .volDown, icon: 19, quiet: true)
+                         k("speaker.wave.3.fill", "Volume up", .volUp, icon: 19, quiet: true)
+-                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.voiceStart() }.coach("voice")
++                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.voiceStart() }
+                     }
+-                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore).coach("more")
++                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore)
+                 }
+             }
+         }
+-- 
+2.43.0
+
