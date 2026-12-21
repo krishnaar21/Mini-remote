@@ -6,7 +6,28 @@ struct MiniRemoteApp: App {
     var body: some Scene {
         WindowGroup {
             // Auto follows the iPhone; the others set light or dark.
-            ContentView(vm: vm).preferredColorScheme(["auto", "retro"].contains(vm.settings.theme) ? nil : (Palettes.of(vm.settings.theme).light ? .light : .dark))
+            // While a troubleshooting log records, a pill at the top stops it and shares the file.
+            ContentView(vm: vm).overlay(alignment: .top) { LogPill(vm: vm) }.preferredColorScheme(["auto", "retro"].contains(vm.settings.theme) ? nil : (Palettes.of(vm.settings.theme).light ? .light : .dark))
+        }
+    }
+}
+
+/** At the top while a troubleshooting log records: tap to stop it and share the file. */
+private struct LogPill: View {
+    let vm: RemoteModel
+    @ObservedObject private var trace = Trace.shared
+    var body: some View {
+        if trace.recording {
+            Button { vm.stopLogAndShare() } label: {
+                HStack(spacing: 8) {
+                    RecDot()
+                    Text("Recording log · Stop").font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                }
+                .padding(.horizontal, 14).frame(height: 32)
+                .background(Capsule().fill(Color(red: 0.165, green: 0.165, blue: 0.17)))
+            }
+            .buttonStyle(.plain).padding(.top, 4)
+            .accessibilityLabel("Recording log. Stop and share")
         }
     }
 }
@@ -185,6 +206,7 @@ extension ContentView {
             case "settings": startRoute = [.settings]; showDevices = true
             case "settingsheet": Shot.openSetting = "look"; startRoute = [.settings]; showDevices = true
             case "settingsheet2": Shot.openSetting = "apps"; startRoute = [.settings]; showDevices = true
+            case "log": vm.startLog(); Shot.openSetting = "log"; startRoute = [.settings]; showDevices = true
             case "privacy": startRoute = [.settings, .privacy]; showDevices = true
             case "licenses": startRoute = [.settings, .licenses]; showDevices = true
             case "keys": showKeys = true

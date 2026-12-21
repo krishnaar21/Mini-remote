@@ -90,8 +90,10 @@ final class RemoteModel: ObservableObject {
         Task { [weak self] in
             for await k in stream {
                 guard let self else { return }
-                guard self.link == .ready, let a = self.adapter else { continue }
+                guard self.link == .ready, let a = self.adapter else { Trace.shared.log("key", "\(k) dropped: not connected (\(self.link))"); continue }
+                Trace.shared.log("key", "\(k)")
                 do { try await a.send(k); self.txCount += 1 } catch {
+                    Trace.shared.error("key", "\(k) failed", error)
                     if let u = error as? UserFacing, u.unsupported { self.feel.fire(.error); self.say(u.message); continue }
                     // The socket died under us: reconnect quietly, then send this key again.
                     guard let d = self.active else { continue }
@@ -108,7 +110,8 @@ final class RemoteModel: ObservableObject {
         Task { [weak self] in
             var warned = false
             for await op in ops {
-                guard let self, self.link == .ready, let a = self.adapter else { continue }
+                guard let self, self.link == .ready, let a = self.adapter else { Trace.shared.log("text", "dropped: not connected"); continue }
+                Trace.shared.log("text", op.hasPrefix("\u{1}") ? "set box (\(op.count - 1) chars)" : op == "\u{8}" ? "backspace" : op == "\u{2}" ? "submit" : op.hasPrefix("\u{3}") ? "clear box" : "type \(op.count) chars")
                 do {
                     if op.hasPrefix("\u{1}") { try await a.setText(String(op.dropFirst())) }
                     else if op == "\u{8}" { try await a.backspace() }
@@ -117,6 +120,7 @@ final class RemoteModel: ObservableObject {
                     else { try await a.typeText(op) }
                     self.txCount += 1
                 } catch {
+                    Trace.shared.error("text", "Typing failed", error)
                     if !warned { warned = true; self.say((error as? UserFacing)?.message ?? "Couldn't type") }
                 }
             }
@@ -250,6 +254,7 @@ final class RemoteModel: ObservableObject {
     }
 
     func say(_ t: String, _ key: RemoteKey? = nil, action: ToastAction? = nil) {
+        if key == nil { Trace.shared.log("toast", t) }
         toast = t; toastKey = key; toastAction = action
         toastTask?.cancel()
         toastTask = Task { [weak self] in
@@ -264,6 +269,7 @@ final class RemoteModel: ObservableObject {
     /** The link broke by itself: reconnect quietly, a few tries, waiting longer each time. */
     private func dropped(_ d: Device, _ a: RemoteAdapter) {
         guard adapter === a, activeId == d.id else { return }
+        Trace.shared.log("link", "Connection to \(d.brand.label) at \(d.host) dropped (redial \(redials + 1))")
         adapter = nil
         guard redials < 4 else { link = .error; say("Lost connection to \(d.name)"); return }
         let wait = [0.3, 1.5, 4, 8][redials]
@@ -276,6 +282,42 @@ final class RemoteModel: ObservableObject {
     }
 
     func connect(_ d: Device) { connect(d, quiet: false) }
+
+    /* ------------------------------------------------------- troubleshooting log */
+
+    /** Settings › Troubleshooting log: starts a recording, headed by this iPhone's setup. */
+    func startLog() {
+        let s = settings
+        let tvs = devices.map { d in
+            "  \(d.id == activeId ? "*" : "-") \(d.brand.label) \"\(d.name)\"\(d.tvName.map { " (TV calls itself \"\($0)\")" } ?? "") at \(d.host) · paired: \(d.token != nil || d.pin != nil), wake address saved: \(d.mac != nil)"
+        }.joined(separator: "\n")
+        Trace.shared.start(header: "Phone Wi-Fi: \(Discovery.localPrefix() ?? "not on Wi-Fi") · link: \(link)\n" +
+            "Settings: control \(s.controlStyle), theme \(s.theme), auto keyboard \(s.autoKeyboard)\n" +
+            "TVs (* = current):\n\(tvs.isEmpty ? "  (none saved)" : tvs)")
+        say("Recording. Do what went wrong, then stop it at the top of the screen.")
+    }
+
+    /** Stops the recording and opens the share sheet with the file. */
+    func stopLogAndShare() {
+        let started = Trace.shared.stop()
+        Task.detached {
+            let url = Trace.shared.export(started: started)
+            await MainActor.run {
+                guard let url else { self.say("The log is empty"); return }
+                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                share.setValue("Mini Remote troubleshooting log", forKey: "subject")
+                guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else {
+                    self.say("Couldn't open the share sheet"); return
+                }
+                var top = root
+                while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
+                share.popoverPresentationController?.sourceView = top.view
+                top.present(share, animated: true)
+            }
+        }
+    }
+
+    func discardLog() { Trace.shared.discard(); say("Log deleted") }
 
     /** What the connecting screen says while it works (e.g. looking for a TV that moved). */
     @Published private(set) var connectNote: String?
@@ -322,6 +364,7 @@ final class RemoteModel: ObservableObject {
         let taken = Set(devices.filter { $0.id != d.id }.map(\.host))
         let near = await Discovery.scan().filter { $0.brand == d.brand && $0.host != d.host && !taken.contains($0.host) }
         if Task.isCancelled { return nil }
+        Trace.shared.log("link", "Looking for \(d.name) on the Wi-Fi: \(near.count) \(d.brand.label) TV(s) at other addresses \(near.map(\.host))")
         let named = near.filter { sameTv(d, $0) }
         let others = d.pin != nil ? near.filter { !sameTv(d, $0) } : []
         for c in (named + others).prefix(3) {
@@ -331,8 +374,9 @@ final class RemoteModel: ObservableObject {
                 let a = try await open(m)
                 if Task.isCancelled { a.close(); return nil }
                 updateDevice(d.id) { $0.host = c.host; if $0.tvName == nil, !Discovery.generic(c.name) { $0.tvName = c.name } }
+                Trace.shared.log("link", "Found \(d.name) at its new address \(c.host)")
                 return (m, a)
-            } catch { continue }
+            } catch { Trace.shared.error("link", "Not it at \(c.host)", error); continue }
         }
         return nil
     }
@@ -347,6 +391,7 @@ final class RemoteModel: ObservableObject {
         link = .connecting
         lastError = nil
         connectNote = nil
+        Trace.shared.log("link", "Connecting to \(d.brand.label) \"\(d.name)\" at \(d.host)\(quiet ? " (quietly)" : "") · paired: \(d.token != nil || d.pin != nil)")
         let started = Date()
         connectTask = Task { [weak self] in
             guard let self else { return }
@@ -364,9 +409,11 @@ final class RemoteModel: ObservableObject {
             do {
                 let a = try await self.open(d)
                 if Task.isCancelled { a.close(); return }
+                Trace.shared.log("link", "Connected to \(d.host) in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
                 finish(a, d)
             } catch {
                 if Task.isCancelled { return }
+                Trace.shared.error("link", "Connect to \(d.host) failed after \(Int(Date().timeIntervalSince(started) * 1000)) ms", error)
                 let movable = Self.mayHaveMoved(error)
                 if quiet && self.redials < 4 && movable {
                     let wait = [0.3, 1.5, 4, 8][self.redials]
@@ -575,6 +622,7 @@ final class RemoteModel: ObservableObject {
         }
         Task { [weak self] in
             do { try await block(a); self?.txCount += 1 } catch {
+                Trace.shared.error("act", fail, error)
                 self?.feel.fire(.error)
                 self?.say((error as? UserFacing)?.message ?? fail)
             }
@@ -670,7 +718,8 @@ final class RemoteModel: ObservableObject {
             let listed = self.appsFor == self.activeId && ids.contains { id in self.tvApps.contains { $0.id == id } }
             var failed: LaunchFailed?
             for id in ids {
-                do { try await a.launchApp(id); return } catch is NotInstalled { continue } catch let e as LaunchFailed { if failed == nil { failed = e } }
+                Trace.shared.log("app", "Open \(name): trying \(id)")
+                do { try await a.launchApp(id); return } catch is NotInstalled { Trace.shared.log("app", "\(id) isn't installed"); continue } catch let e as LaunchFailed { Trace.shared.error("app", "\(id) didn't open", e); if failed == nil { failed = e } }
             }
             if let f = failed { throw UserFacing("The TV couldn't open \(name)" + (f.detail.isEmpty ? "" : " (\(f.detail))")) }
             throw UserFacing(listed ? "\(name) is on the TV but isn't installed yet. Open it once on the TV to finish installing it."
