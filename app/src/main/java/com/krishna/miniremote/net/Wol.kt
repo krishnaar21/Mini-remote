@@ -23,9 +23,11 @@ object Wol {
         val packet = ByteArray(6 + 16 * 6)
         for (i in 0 until 6) packet[i] = 0xFF.toByte()
         for (r in 0 until 16) System.arraycopy(m, 0, packet, 6 + r * 6, 6)
-        // The /24 broadcast of the TV's own subnet, and the general one.
+        // The TV's last address (some routers drop broadcasts, and a TV that sleeps with its
+        // network on still gets it), the /24 broadcast of its subnet, and the general one.
         val parts = host.split('.')
         val targets = listOfNotNull(
+            host.takeIf { parts.size == 4 },
             if (parts.size == 4) "${parts[0]}.${parts[1]}.${parts[2]}.255" else null,
             "255.255.255.255",
         )
