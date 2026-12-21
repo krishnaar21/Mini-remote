@@ -504,6 +504,8 @@ final class RemoteModel: ObservableObject {
         // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
         var n = d
         if !Discovery.generic(d.name) { n.tvName = d.name }
+        // A Dish SMRT Hub (Android TV box) starts in Dish TV mode.
+        if n.box == nil, n.isDishHub { n.box = "dish" }
         devices = devices.filter { $0.id != n.id && $0.host != n.host } + [n]
         store.saveDevices(devices)
         found = found.filter { $0.host != n.host }
@@ -554,6 +556,21 @@ final class RemoteModel: ObservableObject {
                 if !Discovery.generic(n) { $0.tvName = n }
             }
         }
+    }
+
+    /**
+     * Dish TV mode: the TV has a Dish TV box and is showing it (on its HDMI input or live TV),
+     * or can't say what it shows. Home then keeps only what a DTH remote has.
+     */
+    var boxMode: Bool {
+        guard active?.hasBox == true else { return false }
+        guard let n = nowOn else { return true }
+        return n.live || n.name.isEmpty
+    }
+
+    func setBox(_ id: String, _ on: Bool) {
+        updateDevice(id) { $0.box = on ? "dish" : nil }
+        feel.fire(.press)
     }
 
     func rename(_ id: String, _ name: String) {
@@ -1176,6 +1193,7 @@ extension RemoteModel {
 
     /** What the TV shows: its home screen, an app, or live TV (from what it reports). */
     var screen: Screen {
+        if link == .ready, boxMode { return .live }
         guard link == .ready, let n = nowOn else { return .unknown }
         if n.live { return .live }
         if n.name.isEmpty { return .unknown }
@@ -1215,6 +1233,8 @@ extension RemoteModel {
 
     /** What's on the TV, for the line at the foot of the remote: "YouTube · 1:23 / 4:56". */
     var nowLine: String? {
+        // Dish TV mode says so, which is also how you can tell it's on.
+        if link == .ready, boxMode { return "Dish TV" }
         guard link == .ready, let n = nowOn, !n.name.isEmpty, n.name != "Home" else { return nil }
         // The TV's own tuner or input viewer says nothing useful by name (and an HDMI box or the
         // home screen can report as it), so live TV gets no label; its keys still switch to channels.

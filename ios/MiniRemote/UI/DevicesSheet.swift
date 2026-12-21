@@ -277,6 +277,17 @@ private struct DeviceDetail: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(T.high)).foregroundStyle(T.ink)
                 if on { WideButton(title: "Disconnect") { vm.disconnect() } } else { WideButton(title: "Connect") { vm.select(d); path.append(.pair(d.id)) } }
                 WideButton(title: "Save name", kind: .secondary, enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty && name != d.name) { vm.rename(d.id, name); vm.say("Saved") }
+                // Dish TV: Home keeps only a DTH remote's keys while the TV shows the box.
+                Text("Set-top box").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 18).padding(.bottom, 8)
+                SCard {
+                    SToggle(symbol: "tv", title: "Dish TV", sub: d.isDishHub ? "Channel keys while live TV is on" : "Channel keys while the TV shows the box",
+                            accent: accent, on: Binding(get: { d.hasBox }, set: { vm.setBox(d.id, $0) }))
+                }
+                if d.hasBox {
+                    Text(d.isDishHub ? "Keys go straight to your Dish SMRT Hub over Wi-Fi."
+                         : "Keys go to the box through the TV's HDMI (CEC). If the TV's own remote can't change Dish channels, turn on HDMI-CEC in the TV's settings (Anynet+, SimpLink, Bravia Sync). Some Dish HD boxes don't support it.")
+                        .font(.system(size: 13)).foregroundStyle(T.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                }
                 WideButton(title: arm ? "Tap again to forget this TV" : "Forget this TV", kind: .danger) {
                     if !arm { arm = true; vm.feel.fire(.heavy) } else { vm.remove(d); path.removeAll() }
                 }

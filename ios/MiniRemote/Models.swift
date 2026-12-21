@@ -58,6 +58,15 @@ struct Device: Codable, Identifiable, Equatable {
     var mac: String? = nil
     /** The name the TV gives itself, so it can be found again when its address changes. */
     var tvName: String? = nil
+    /**
+     * A set-top box this TV shows: "dish" = a Dish TV box. For a TV, the box is on one of its
+     * HDMI inputs and the keys reach it through the TV (HDMI-CEC); for a Dish SMRT Hub (an
+     * Android TV box) paired directly, it is the device itself.
+     */
+    var box: String? = nil
+    var hasBox: Bool { box != nil }
+    /** A Dish SMRT Hub, by the name it gives itself. */
+    var isDishHub: Bool { brand == .ANDROID_TV && (tvName ?? name).range(of: "dish|smrt", options: [.regularExpression, .caseInsensitive]) != nil }
 }
 
 struct Settings: Codable, Equatable {

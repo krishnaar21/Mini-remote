@@ -324,12 +324,21 @@ struct TouchKeys: View {
         let small = Self.small(width)
         let gap = small * 0.2
         let big = small * 2 + gap
-        let live = vm.nowOn?.live == true
+        let box = vm.boxMode
+        let live = vm.nowOn?.live == true || box
         HStack(spacing: 0) {
+            // Dish TV mode: Menu and Guide where Home and Play are (Home would leave the box's input).
+            if box {
+                VStack(spacing: gap) {
+                    GlassKey(symbol: "line.3.horizontal", label: "Menu", size: small, icon: 19, enabled: vm.can(.menu), onDisabled: { vm.explain(.menu) }) { vm.press(.menu) }
+                    GlassKey(symbol: "list.bullet.rectangle", label: "Guide", size: small, icon: 19, enabled: vm.can(.guide), onDisabled: { vm.explain(.guide) }) { vm.press(.guide) }
+                }
+            } else {
             VStack(spacing: gap) {
                 GlassKey(symbol: "tv", label: "Home", size: small, icon: 19, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.press(.home) }
                 GlassKey(symbol: vm.playing ? "pause.fill" : "play.fill", label: vm.playing ? "Pause" : "Play", size: small, icon: 19,
                          enabled: vm.can(.playPause), onDisabled: { vm.explain(.playPause) }) { vm.press(.playPause) }
+            }
             }
             Spacer(minLength: 0)
             GlassKey(symbol: "chevron.left", label: "Back", size: big, icon: 30, enabled: vm.can(.back), onDisabled: { vm.explain(.back) }) { vm.press(.back) }
@@ -395,7 +404,8 @@ struct KeyPages: View {
     let openApps: (Bool) -> Void
     let openSleep: () -> Void
 
-    private var count: Int { vm.settings.appsIn == "more" ? 2 : 4 }
+    // Dish TV mode has no apps: just the two pages of keys.
+    private var count: Int { vm.settings.appsIn == "more" || vm.boxMode ? 2 : 4 }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -403,8 +413,8 @@ struct KeyPages: View {
                 ForEach(0..<count, id: \.self) { i in
                     Group {
                         switch i {
-                        case 0: mainKeys
-                        case 1: moreKeys
+                        case 0: if vm.boxMode { boxKeys } else { mainKeys }
+                        case 1: if vm.boxMode { boxMoreKeys } else { moreKeys }
                         default: AppsPage(vm: vm, accent: accent, part: i - 2, openApps: openApps)
                         }
                     }
@@ -454,6 +464,51 @@ struct KeyPages: View {
                         GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.openAssistant() }.coach("voice")
                     }
                     GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore).coach("more")
+                }
+            }
+        }
+    }
+
+    /**
+     * Dish TV mode, first page: Back · Menu · Mute · Guide, then channel down / up, numbers and
+     * More. No Home, Search, voice or playback: a DTH box has none of them, and Home would take
+     * the TV away from the box's input.
+     */
+    private var boxKeys: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                k("arrow.uturn.backward", "Back", .back, icon: 21)
+                k("line.3.horizontal", "Menu", .menu, icon: 21)
+                k(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute, icon: 19)
+                k("list.bullet.rectangle", "Guide", .guide)
+            }
+            HStack(spacing: 14) {
+                GlassKey(symbol: "minus", caption: "CH", label: "Channel down", size: KEY, icon: 18, enabled: vm.can(.chDown), onDisabled: { vm.explain(.chDown) }) { vm.press(.chDown) }
+                GlassKey(symbol: "plus", caption: "CH", label: "Channel up", size: KEY, icon: 18, enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) }) { vm.press(.chUp) }
+                GlassKey(word: "123", label: "Number pad", size: KEY, active: numpad, enabled: vm.can(.n0), onDisabled: { vm.explain(.n0) }) { numpad.toggle() }
+                GlassKey(symbol: "ellipsis", label: "More keys", size: KEY, icon: 20, action: openMore).coach("more")
+            }
+        }
+    }
+
+    /** Dish TV mode, second page: Info · Audio language · Input · Sleep, then the four colour keys. */
+    private var boxMoreKeys: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                k("info.circle", "Info", .info)
+                k("captions.bubble", "Audio language", .audio, icon: 20)
+                k("rectangle.portrait.and.arrow.right", "Input", .input, icon: 20)
+                GlassKey(symbol: "moon.zzz", label: vm.sleepAt == nil ? "Sleep timer" : "Sleep timer, on", size: KEY, icon: 21, active: vm.sleepAt != nil,
+                         enabled: vm.can(.power), onDisabled: { vm.explain(.power) }, action: openSleep)
+            }
+            HStack(spacing: 14) {
+                ForEach([(RemoteKey.red, "Red", Color(hex: 0xE5484D)), (.green, "Green", Color(hex: 0x30A46C)),
+                         (.yellow, "Yellow", Color(hex: 0xF5D90A)), (.blue, "Blue", Color(hex: 0x3E63DD))], id: \.1) { key, label, c in
+                    ZStack {
+                        GlassKey(label: "\(label) key", size: KEY, enabled: vm.can(key), onDisabled: { vm.explain(key) }) { vm.press(key) }
+                        // The colour itself, as a dot (draws only; taps go to the key under it).
+                        Circle().fill(c).frame(width: KEY * 0.26, height: KEY * 0.26).opacity(vm.can(key) ? 1 : 0.32).allowsHitTesting(false)
+                    }
                 }
             }
         }

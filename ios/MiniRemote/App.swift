@@ -58,7 +58,7 @@ struct ContentView: View {
     #endif
 
     private var accent: Color { Color(hexString: vm.settings.accentHex) }
-    private var pages: Int { vm.settings.appsIn == "more" ? 2 : 4 }
+    private var pages: Int { vm.settings.appsIn == "more" || vm.boxMode ? 2 : 4 }
 
     // Kept out of body so the compiler can type-check it.
     private var isCovered: Bool {
@@ -137,7 +137,7 @@ struct ContentView: View {
             default: connecting = false
             }
         }
-        .onChange(of: vm.nowOn?.live) { _, live in if live != true { numpad = false } }
+        .onChange(of: vm.nowOn?.live == true || vm.boxMode) { _, live in if !live { numpad = false } }
         #if DEBUG
         .overlay { if showIcons { HomeIconChoices() } }
         .onAppear { screenshot() }
