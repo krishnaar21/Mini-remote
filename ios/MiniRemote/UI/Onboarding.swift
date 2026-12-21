@@ -107,8 +107,8 @@ struct CoachKey: PreferenceKey {
 }
 
 extension View {
-    /** Marks a part of the screen the guided tour can point at. */
-    func coach(_ id: String) -> some View { anchorPreference(key: CoachKey.self, value: .bounds) { [id: $0] } }
+    /** Marks a part of the screen the guided tour can point at (keeps the marks inside it too). */
+    func coach(_ id: String) -> some View { transformAnchorPreference(key: CoachKey.self, value: .bounds) { $0[id] = $1 } }
 }
 
 /**

@@ -434,7 +434,8 @@ struct KeyPages: View {
         .scrollPosition(id: $page)
         .frame(width: KEYROW_W + 40, height: KEY * 2 + 14 + 2 * SHADOW_ROOM)
         .padding(.vertical, -SHADOW_ROOM)   // the extra room overlaps the space around; layout is unchanged
-        .coach("keys")
+        // The tour outlines the keys themselves, not the 20 pt of scroll room on each side.
+        .padding(.horizontal, -20).coach("keys").padding(.horizontal, 20)
     }
 
     private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false) -> GlassKey {
