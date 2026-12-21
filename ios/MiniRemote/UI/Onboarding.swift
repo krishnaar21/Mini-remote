@@ -112,26 +112,38 @@ extension View {
 }
 
 /**
- * The guided tour: the screen dims, the part being explained shows through a spotlight with an
+ * The guided tour, shown once to everyone (new installs after the welcome pages, and once to
+ * people updating, see Storage's "tour2"): the screen dims, the part being explained shows through a spotlight with an
  * accent outline, and a card says what it does. Tap Next (or anywhere) to go on; Skip ends it.
  */
 struct CoachTour: View {
     let rects: [String: CGRect]
     let accent: Color
+    /** The control style in use ("dial", "trackpad" or "touch"): some stops are for one style only. */
+    let style: String
     let onDone: () -> Void
     @State private var i = 0
 
-    private static let steps: [(id: String, title: String, text: String, round: Bool)] = [
-        ("tv", "Your TV", "This is a demo TV for the tour. After it, tap here to find and pair your own TV; the dot turns green when it's connected.", false),
-        ("power", "Power", "Turns the TV off (it asks first). When it's off, this wakes it up again where the TV allows.", true),
-        ("dial", "Move and select", "Tap the arrows or swipe across the dial to move; tap OK to select. Double-tap OK to mute; hold it to talk to the TV.", true),
-        ("dial", "Volume ring", "The thin ring round the dial is the volume: the coloured arc is how loud the TV is (24 here). Turn your finger round it to change it. It appears once a TV is connected.", true),
-        ("keys", "More keys and your apps", "Swipe these circles sideways: more keys (skip, sleep timer, inputs…), then your quick access apps. Drag an app onto another to move it.", false),
-        ("pills", "Pages", "Shows which page of circles you're on: tap it for the next one. What's playing shows on this line too.", false),
+    private static let pads: Set<String> = ["trackpad", "touch"]
+
+    /** The tour, in screen order: top bar, the middle, the keys, the bottom line, then Settings. nil styles: every style. */
+    private static let steps: [(id: String, title: String, text: String, round: Bool, styles: Set<String>?)] = [
+        ("tv", "Your TV", "This is a demo TV for the tour. Afterwards, tap here to find and pair your own TV. The dot is green when it's connected, yellow while it connects.", false, nil),
+        ("power", "Power", "Turns the TV off (it asks first). When the TV is off, tap it to turn it back on, where the TV allows.", true, nil),
+        ("dial", "Move and select", "Tap the arrows or swipe across the dial to move, and tap OK to select. Double-tap OK to mute; hold it to talk to the TV.", true, ["dial"]),
+        ("dial", "Volume ring", "The thin ring round the dial is the volume: the coloured arc shows how loud the TV is (24 here). Run your finger round it to turn it up or down.", true, ["dial"]),
+        ("dial", "Swipe to move", "Slide your finger on the pad to move, one step at a time; tap it to select and hold it to talk. Slide two fingers up or down for volume, sideways for channels.", false, pads),
+        ("search", "Search and type", "Opens a search box: type with your iPhone's keyboard and the text goes to the TV. It also opens by itself when the TV asks for a password or a name.", true, nil),
+        ("voice", "Talk to your TV", "Tap and speak. Your TV's assistant searches and answers, so you don't need to type.", true, nil),
+        ("more", "More", "Everything else: subtitles and audio, the TV's menu and channels, inputs (HDMI), the sleep timer and all your apps.", true, nil),
+        ("keys", "Swipe for more keys", "Swipe these circles sideways for more keys (skip, sleep timer…), then your quick access apps. Drag an app onto another to move it.", false, ["dial", "trackpad"]),
+        ("keys", "Home, Back and volume", "Home and Play on the left, a big Back in the middle, and volume on the right (channels on live TV).", false, ["touch"]),
+        ("pills", "Pages", "Shows which page of circles you're on: tap it for the next one. What's playing shows on this line too.", false, nil),
+        ("tv", "Settings", "Tap your TV's name, then the gear, to change the remote: dial, trackpad or touch, colours, quick access apps, haptics and more. You can replay this tour from Settings › Help & feedback.", false, nil),
     ]
 
     var body: some View {
-        let steps = Self.steps.filter { rects[$0.id] != nil }
+        let steps = Self.steps.filter { ($0.styles == nil || $0.styles!.contains(style)) && rects[$0.id] != nil }
         GeometryReader { g in
             if steps.isEmpty { Color.clear.onAppear(perform: onDone) } else {
                 let s = steps[min(i, steps.count - 1)]

@@ -140,7 +140,7 @@ struct ContentView: View {
     @ViewBuilder private func tour(_ anchors: [String: Anchor<CGRect>]) -> some View {
         if vm.settings.onboarded && !vm.settings.toured && !showDevices && !showMore && !showKeys && apps == nil {
             GeometryReader { g in
-                CoachTour(rects: anchors.mapValues { g[$0] }, accent: accent) {
+                CoachTour(rects: anchors.mapValues { g[$0] }, accent: accent, style: vm.settings.controlStyle) {
                     var s = vm.settings; s.toured = true; vm.update(s)
                     vm.endDemo()
                     if vm.active == nil { showDevices = true }

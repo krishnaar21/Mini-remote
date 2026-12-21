@@ -35,7 +35,9 @@ final class Store {
     }
 
     func loadSettings() -> Settings {
-        guard let data = d.data(forKey: "settings"), let s = try? JSONDecoder().decode(Settings.self, from: data) else { return Settings() }
+        var s = d.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        // The tour grew (search, voice, More, Settings): everyone sees it once more after updating.
+        if !d.bool(forKey: "tour2") { s.toured = false; saveSettings(s); d.set(true, forKey: "tour2") }
         return s
     }
     func saveSettings(_ s: Settings) { d.set(try? JSONEncoder().encode(s), forKey: "settings") }

@@ -210,9 +210,9 @@ struct HomeView: View {
             GlassKey(symbol: "square.grid.2x2", label: "All apps", size: size, icon: 18) { openApps(false) }
             Spacer(minLength: 0)
             GlassKey(symbol: "magnifyingglass", label: "Search", size: size, icon: 19,
-                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys)
+                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search")
             Spacer(minLength: 0)
-            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore)
+            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore).coach("more")
         }
         .frame(width: width)
     }
@@ -440,7 +440,7 @@ struct KeyPages: View {
                     // Live TV (a set-top box: Tata Play, Airtel, Dish TV…): Mute where Play / Pause would be.
                     if vm.nowOn?.live == true { k(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute, icon: 19) }
                     else { k(vm.playing ? "pause.fill" : "play.fill", vm.playing ? "Pause" : "Play", .playPause) }
-                    GlassKey(symbol: "magnifyingglass", label: "Search", size: KEY, icon: 22, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys)
+                    GlassKey(symbol: "magnifyingglass", label: "Search", size: KEY, icon: 22, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search")
                 }
                 HStack(spacing: 14) {
                     // Live TV: channels and numbers. Apps: volume and the voice assistant.
@@ -451,9 +451,9 @@ struct KeyPages: View {
                     } else {
                         k("speaker.wave.1.fill", "Volume down", .volDown, icon: 19, quiet: true)
                         k("speaker.wave.3.fill", "Volume up", .volUp, icon: 19, quiet: true)
-                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.openAssistant() }
+                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.openAssistant() }.coach("voice")
                     }
-                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore)
+                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore).coach("more")
                 }
             }
         }
