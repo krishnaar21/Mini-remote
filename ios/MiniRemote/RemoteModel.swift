@@ -56,6 +56,8 @@ final class RemoteModel: ObservableObject {
     var voiceSession: (engine: AVAudioEngine, id: UInt64, adapter: AndroidTvAdapter, buffer: VoiceBuffer)?
     /** Voice is streaming to the TV. */
     @Published var listening = false
+    /** The Assistant screen is open (Android / Google TV). */
+    @Published var assistant = false
     /** The TV didn't take the phone's voice: Search opens in Voice mode instead. */
     @Published var voiceTyping = 0
 
@@ -927,14 +929,29 @@ extension RemoteModel {
      * when the TV hears the end of speech, when you let go / tap again, after 2.5 s of quiet once
      * you've spoken, or at 12 s. If the TV doesn't open a session, Search opens in Voice mode.
      */
+    /**
+     * Opens the Assistant screen and starts listening. It stays up across questions (tap its mic
+     * to ask a follow-up, like holding the TV remote's Assistant key) until it's closed.
+     */
+    func openAssistant() {
+        guard let d = active, link == .ready else { say("Choose a TV first"); return }
+        if d.brand == .ANDROID_TV, adapter is AndroidTvAdapter { assistant = true }
+        if voiceSession == nil { voiceStart() }
+    }
+
+    /** Closes the Assistant screen: stops listening. */
+    func closeAssistant() { voiceStop(); assistant = false }
+
     func voiceStart() {
         guard let d = active, link == .ready else { say("Choose a TV first"); return }
+        // LG keeps voice to its own remote's mic: listen on the iPhone and type it into LG's Search.
+        if d.brand == .LG, let lg = adapter as? LgAdapter { Task { await lg.openSearch() }; voiceTyping += 1; return }
         guard let a = adapter as? AndroidTvAdapter, d.brand == .ANDROID_TV else { press(.voice); return }
         if voiceSession != nil { voiceStop(); return }
         Task {
             let granted = await AVAudioApplication.requestRecordPermission()
-            guard granted else { say("Allow the microphone to talk to the TV"); return }
-            guard let id = await a.voiceBegin() else { voiceTyping += 1; return }
+            guard granted else { assistant = false; say("Allow the microphone to talk to the TV"); return }
+            guard let id = await a.voiceBegin() else { assistant = false; voiceTyping += 1; return }
             do {
                 let session = AVAudioSession.sharedInstance()
                 try session.setCategory(.record, mode: .measurement, options: .duckOthers)

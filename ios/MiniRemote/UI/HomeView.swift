@@ -218,7 +218,7 @@ struct HomeView: View {
     private func touch(_ mode: TouchPadView.Mode, ring: Bool) -> TouchPad {
         TouchPad(mode: mode, stepPx: CGFloat(vm.settings.scrubStep), offline: offline,
                  onKey: key, onTick: { vm.scrubTick($0) },
-                 onVoice: { vm.feel.fire(.heavy); vm.voiceStart() },
+                 onVoice: { vm.feel.fire(.heavy); vm.openAssistant() },
                  onTwo: { vm.scrubTick($0) }, onTwoTap: twoTap,
                  onOffline: { vm.feel.fire(.press); if let d = vm.active, vm.link == .error { vm.connect(d) } else { openDevices() } },
                  ring: ring ? RING_BAND : 0, onRing: { up in vm.scrubTick(up ? .volUp : .volDown) },
@@ -446,7 +446,7 @@ struct KeyPages: View {
                     } else {
                         k("speaker.wave.1.fill", "Volume down", .volDown, icon: 19, quiet: true)
                         k("speaker.wave.3.fill", "Volume up", .volUp, icon: 19, quiet: true)
-                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.voiceStart() }
+                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.openAssistant() }
                     }
                     GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore)
                 }
