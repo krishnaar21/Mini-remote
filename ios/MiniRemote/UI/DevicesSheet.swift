@@ -171,7 +171,9 @@ private struct DevicesList: View {
             if vm.devices.isEmpty && vm.found.isEmpty { WideButton(title: "Add a TV") { path.append(vm.localSeen ? .scan : .local) } }
             else { AddTvButton { path.append(vm.localSeen ? .scan : .local) } }
         }
-        .onAppear { if vm.localSeen { vm.scan() } }
+        // With no TV saved yet, TVs on this Wi-Fi show up by themselves. With one saved, the list
+        // just opens: looking for TVs is Add a TV's job.
+        .onAppear { if vm.localSeen && vm.devices.isEmpty { vm.scan() } }
     }
 }
 
