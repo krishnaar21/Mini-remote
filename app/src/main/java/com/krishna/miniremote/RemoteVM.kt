@@ -617,8 +617,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 val msg = if (d.brand == Brand.LG || d.brand == Brand.SAMSUNG) "${d.name} didn't answer in time. If the TV asked, choose ${if (d.brand == Brand.LG) "Yes" else "Allow"} and try again."
                     else "${d.name} didn't answer in time"
                 lastError = msg
-                say(msg)
-                feel.fire(Feel.ERROR)
+                if (!waking(d)) { say(msg); feel.fire(Feel.ERROR) }
             } catch (e: Exception) {
                 val movable = mayHaveMoved(e)
                 if (quiet && redials < 4 && movable) {
@@ -636,8 +635,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                     else -> "Couldn't find ${d.name} on this Wi-Fi. Check the TV is on and on the same Wi-Fi as this phone."
                 }
                 lastError = msg
-                if (e is com.krishna.miniremote.net.NeedsRepair) say(msg, action = ToastAction("Re-pair") { repair(d) }) else say(msg)
-                feel.fire(Feel.ERROR)
+                if (e is com.krishna.miniremote.net.NeedsRepair) { say(msg, action = ToastAction("Re-pair") { repair(d) }); feel.fire(Feel.ERROR) }
+                else if (!waking(d)) { say(msg); feel.fire(Feel.ERROR) }
             }
         }
     }
@@ -1105,41 +1104,94 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         Brand.LG -> "${d.name} didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › Devices)."
         Brand.SAMSUNG -> "${d.name} didn't turn on. On the TV, turn on Power On with Mobile (Settings › General › Network › Expert Settings)."
         Brand.ROKU -> "${d.name} didn't turn on. On the TV, turn on Fast TV start (Settings › System › Power)."
+        Brand.ANDROID_TV -> "${d.name} didn't answer. Use its own remote this time. If it keeps happening, turn on Network standby or Remote start in the TV's settings."
         else -> "${d.name} didn't turn on. Use the TV's own remote this time."
     }
 
-    /** Turns the TV on: its own power-on where it has one, else Wake-on-LAN with its saved network address, then connects. */
+    /** The Turn on in progress (its connect attempts don't show their own errors). */
+    private var wakeJob: Job? = null
+    private var wakingId: String? = null
+
+    /** Linked to the TV: waits up to [ms] for it to say whether it's on (Android TV says so just after connecting). */
+    private suspend fun powerState(a: com.krishna.miniremote.net.RemoteAdapter, ms: Long = 2500): Boolean? {
+        val end = System.currentTimeMillis() + ms
+        while (true) {
+            val on = withTimeoutOrNull(1500) { runCatching { a.isOn() }.getOrNull() }
+            if (on != null || adapter !== a) return on
+            if (System.currentTimeMillis() >= end) return null
+            delay(250)
+        }
+    }
+
+    /**
+     * Turns the TV on. Linked to it in standby: its own power-on. Not linked (the app just opened,
+     * or the TV was just plugged in and the link dropped): Wake-on-LAN if its network address is
+     * known, and keep connecting for up to 40 s; once linked, a TV that says it's in standby is
+     * turned on over that link. This is what makes a first press work: before, a TV with no saved
+     * network address (every Android TV) gave up without trying to connect.
+     */
     fun wake() {
         val d = active ?: run { say("Choose a TV first"); return }
         feel.fire(Feel.HEAVY)
-        viewModelScope.launch {
-            val a = adapter
-            // Connected while in standby: the TV can say when it's on.
-            val standby = a != null && link == Link.READY
-            if (standby && a!!.powerOn()) { say("Turning on ${d.name}"); tvOn = true; return@launch }
+        wakeJob?.cancel()
+        wakingId = d.id
+        val job = viewModelScope.launch {
             val mac = d.mac
-            if (mac == null) { say("${d.name} can't be turned on from here yet. Connect once while it's on."); return@launch }
-            if (!com.krishna.miniremote.net.Wol.wake(mac, d.host)) { say("Couldn't reach the network"); return@launch }
-            say(if (standby) "Turning on ${d.name}…" else "Waking ${d.name}…")
-            if (standby) {
-                // Still connected: wait for the TV to say it's on.
+            /** Wake-on-LAN, when the TV's network address is known. */
+            suspend fun magic() = mac != null && com.krishna.miniremote.net.Wol.wake(mac, devices.firstOrNull { it.id == d.id }?.host ?: d.host)
+            /** Linked: true once the TV is on, or turns itself on now. False: it's in standby and can't. */
+            suspend fun onOrTurnOn(a: com.krishna.miniremote.net.RemoteAdapter): Boolean = when (powerState(a)) {
+                false -> if (a.powerOn()) { tvOn = true; say("Turning on ${d.name}"); true } else false
+                true -> { tvOn = true; true }
+                // It can't tell: it answered, so it's most likely awake. Wake-on-LAN too, in case it's in standby.
+                null -> { magic(); tvOn = tvOn ?: true; true }
+            }
+            /** Linked in standby, with Wake-on-LAN sent: wait for the TV to say it's on. */
+            suspend fun awaitOn(a: com.krishna.miniremote.net.RemoteAdapter) {
                 repeat(6) {
                     delay(2000)
-                    if (adapter !== a) return@launch
-                    val on = runCatching { a!!.isOn() }.getOrNull() ?: tvOn
-                    if (on == true) { tvOn = true; return@launch }
+                    if (adapter !== a) return
+                    if (runCatching { a.isOn() }.getOrNull() == true) { tvOn = true; return }
                 }
-                if (tvOn == false) say(wakeHint(d))
-                return@launch
+                say(wakeHint(d))
             }
-            // TVs take a few seconds to join the network.
-            repeat(6) {
-                delay(2500)
-                if (link == Link.READY) return@launch
-                if (link != Link.CONNECTING) connect(d)
+
+            adapter?.takeIf { link == Link.READY }?.let { a ->
+                if (onOrTurnOn(a)) return@launch
+                if (!magic()) { say(wakeHint(d)); return@launch }
+                say("Turning on ${d.name}…")
+                awaitOn(a); return@launch
             }
+
+            var sent = magic()
+            say(if (sent) "Waking ${d.name}…" else "Turning on ${d.name}…")
+            // A TV joins the network a few seconds after waking; one just plugged in can take much longer.
+            val until = System.currentTimeMillis() + 40_000
+            var tick = 0
+            while (System.currentTimeMillis() < until) {
+                if (activeId != d.id) return@launch
+                val a = adapter
+                if (link == Link.READY && a != null) {
+                    if (onOrTurnOn(a)) return@launch
+                    if (!sent) { say(wakeHint(d)); return@launch }
+                    awaitOn(a); return@launch
+                }
+                if (link != Link.CONNECTING) { redials = 0; connect(d, quiet = true) }
+                delay(1000)
+                // The packet can be missed while the TV's network is still starting: send it again.
+                if (++tick % 4 == 0 && mac != null) sent = magic() || sent
+            }
+            if (link != Link.READY) say(
+                if (mac == null && d.brand != Brand.ANDROID_TV) "Couldn't reach ${d.name}. Turn it on with its own remote once; after that the app can wake it."
+                else wakeHint(d)
+            )
         }
+        wakeJob = job
+        job.invokeOnCompletion { if (wakeJob === job) { wakeJob = null; wakingId = null } }
     }
+
+    /** True while a Turn on is trying to reach [d]: its connect attempts fail quietly. */
+    private fun waking(d: Device) = wakingId == d.id && wakeJob?.isActive == true
 
     /** Hold OK on an Android TV: the phone's mic goes to the TV's Assistant while held. */
     private var voiceJob: Job? = null
