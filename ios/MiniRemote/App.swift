@@ -120,6 +120,10 @@ struct ContentView: View {
         // The TV didn't take the phone's voice: Search in Voice mode.
         .onChange(of: vm.voiceTyping) { _, _ in keysFromTv = true; keysVoice = true; showKeys = true }
         .onChange(of: vm.settings.appsIn) { _, _ in keyPage = 0 }
+        // Take the tour (or Show the welcome again) in Settings: close everything so it starts at once.
+        .onChange(of: vm.settings.toured) { _, toured in
+            if !toured { showDevices = false; showMore = false; showKeys = false; showSleep = false; apps = nil; keyPage = 0 }
+        }
         .onAppear {
             IntentInbox.shared.model = vm
             if let f = IntentInbox.shared.pending { IntentInbox.shared.pending = nil; f(vm) }
