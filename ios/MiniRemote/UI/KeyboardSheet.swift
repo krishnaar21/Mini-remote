@@ -49,13 +49,21 @@ struct KeyboardSheet: View {
                     }
                     .padding(.horizontal, 14).frame(height: 54)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.high))
-                    Button { if voice.on { voice.cancel() } else { focused = false; voice.start() } } label: {
-                        Image(systemName: voice.on ? "xmark" : "mic.fill").font(.system(size: 20)).foregroundStyle(voice.on ? accent : T.ink)
+                    // Empty box: the mic. Once something's typed it becomes Send, which runs the search.
+                    let typed = !voice.on && !text.trimmingCharacters(in: .whitespaces).isEmpty
+                    Button {
+                        if typed { submit() } else if voice.on { voice.cancel() } else { focused = false; voice.start() }
+                    } label: {
+                        Image(systemName: typed ? "arrow.up" : (voice.on ? "xmark" : "mic.fill"))
+                            .font(.system(size: typed ? 19 : 20, weight: typed ? .bold : .regular))
+                            .foregroundStyle(typed ? Color(hex: Look.p.light ? 0xFFFFFF : 0x111111) : (voice.on ? accent : T.ink))
                             .frame(width: 54, height: 54).contentShape(Rectangle())
+                            .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(.plain)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.high))
-                    .accessibilityLabel(voice.on ? "Stop voice" : "Voice mode")
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(typed ? T.ink : T.high))
+                    .animation(.easeOut(duration: 0.15), value: typed)
+                    .accessibilityLabel(typed ? "Search" : (voice.on ? "Stop voice" : "Voice mode"))
                 }
                 .padding(.top, 16)
             }
@@ -73,7 +81,7 @@ struct KeyboardSheet: View {
     private var caption: String {
         if voice.on { return "Speak: it's searched when you stop." }
         if let e = voice.error { return e }
-        return "Typed on the TV as you go. Search on the keyboard to run it."
+        return "Typed on the TV as you go. Send to search."
     }
 }
 

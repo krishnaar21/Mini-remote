@@ -295,7 +295,7 @@ private struct LocalPage: View {
         Page {
             Illustration(accent: Color(hex: 0x6FB1FF))
             Text("Remote will look for TVs on your Wi-Fi. It only talks to devices on your own network, and it needs no account.")
-                .font(.system(size: 14.5)).foregroundStyle(Color(hex: 0xE0E0E4)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                .font(.system(size: 14.5)).foregroundStyle(T.lead).multilineTextAlignment(.center).frame(maxWidth: .infinity)
             WideButton(title: "Continue") { vm.markLocalSeen(); path.removeLast(); path.append(.scan) }
         }
         .navigationTitle("Local network access").navigationBarTitleDisplayMode(.inline)
@@ -313,7 +313,7 @@ private struct ScanPage: View {
                 Text("Looking for TVs on your Wi-Fi…").foregroundStyle(T.muted).frame(maxWidth: .infinity)
             } else {
                 Text(vm.found.isEmpty ? "No new TVs found. Check that your phone and TV are on the same Wi-Fi, or enter the TV's address." : "Found \(vm.found.count) on your network.")
-                    .font(.system(size: 15)).foregroundStyle(Color(hex: 0xE0E0E4)).padding(.bottom, 16)
+                    .font(.system(size: 15)).foregroundStyle(T.lead).padding(.bottom, 16)
                 ForEach(vm.found) { d in
                     Button { let id = vm.addAndSelect(d); path.append(.pair(id)) } label: {
                         HStack {
@@ -322,8 +322,8 @@ private struct ScanPage: View {
                                 Text(d.host).font(.system(size: 13)).foregroundStyle(T.muted)
                             }
                             Spacer()
-                            Text(d.brand.label).font(.system(size: 12)).foregroundStyle(Color(hex: 0xBBBBBB))
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Color(hex: 0x2C2C2E)))
+                            Text(d.brand.label).font(.system(size: 12)).foregroundStyle(T.sub)
+                                .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(T.high))
                         }
                         .padding(16).background(RoundedRectangle(cornerRadius: 16).fill(T.container))
                     }
@@ -358,7 +358,7 @@ private struct ManualPage: View {
             }.pickerStyle(.menu).disabled(vm.checkingManual)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 52)
                 .background(RoundedRectangle(cornerRadius: 12).fill(T.high))
-            Text(err ?? " ").font(.system(size: 13)).foregroundStyle(Color(hex: 0xFF8A8A)).padding(.top, 8)
+            Text(err ?? " ").font(.system(size: 13)).foregroundStyle(T.errorInk).padding(.top, 8)
             WideButton(title: vm.checkingManual ? "Checking \(HostValidator.normalize(ip) ?? ip)…" : "Continue") {
                 guard !vm.checkingManual else { return }
                 Task {
@@ -389,25 +389,25 @@ private struct PairPage: View {
             Page {
                 VStack(alignment: .leading, spacing: 0) {
                 if let p = vm.pairPrompt {
-                    Text("\(p.tvName) is showing a 6-character code. Type it here.").foregroundStyle(Color(hex: 0xE0E0E4)).padding(.bottom, 16)
+                    Text("\(p.tvName) is showing a 6-character code. Type it here.").foregroundStyle(T.lead).padding(.bottom, 16)
                     TextField("A1B2C3", text: $code).font(.system(size: 26, design: .monospaced)).multilineTextAlignment(.center)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .onChange(of: code) { _, v in code = String(v.uppercased().filter { $0.isHexDigit }.prefix(6)) }
                         .padding(.horizontal, 12).frame(height: 60).background(RoundedRectangle(cornerRadius: 12).fill(T.high)).foregroundStyle(T.ink)
-                    Text(p.error ?? " ").font(.system(size: 13)).foregroundStyle(Color(hex: 0xFF8A8A)).padding(.top, 10)
+                    Text(p.error ?? " ").font(.system(size: 13)).foregroundStyle(T.errorInk).padding(.top, 10)
                     WideButton(title: "Pair", enabled: code.count == 6) { vm.answerCode(code); code = "" }
                 } else if active && vm.link == .ready {
                     Illustration(accent: T.ok)
-                    Text("\(d.name) is ready.").foregroundStyle(Color(hex: 0xE0E0E4)).frame(maxWidth: .infinity)
+                    Text("\(d.name) is ready.").foregroundStyle(T.lead).frame(maxWidth: .infinity)
                 } else if active && vm.link == .error {
                     Illustration(accent: Color(hex: 0xFF8A8A))
-                    Text(vm.lastError ?? "The TV didn't answer.").foregroundStyle(Color(hex: 0xE0E0E4)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    Text(vm.lastError ?? "The TV didn't answer.").foregroundStyle(T.lead).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                     WideButton(title: "Try again") { vm.connect(d) }
                 } else if active && vm.link == .connecting {
                     ProgressView().controlSize(.large).tint(accent).frame(maxWidth: .infinity).padding(.vertical, 30)
                     Text(vm.connectNote ?? (d.brand == .SAMSUNG || d.brand == .LG ? (d.token == nil ? "Choose Allow on the TV when it asks. Waiting… \(left)s" : "Connecting to \(d.name)…")
                          : (d.brand == .ANDROID_TV && d.pin == nil ? "Connecting to \(d.name). It will show a 6-character code." : "Connecting to \(d.name)…")))
-                        .foregroundStyle(Color(hex: 0xE0E0E4)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        .foregroundStyle(T.lead).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                         .animation(nil, value: vm.connectNote)
                         .task { while left > 0 { try? await Task.sleep(nanoseconds: 1_000_000_000); left -= 1 } }
                 } else {

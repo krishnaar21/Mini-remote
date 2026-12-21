@@ -129,6 +129,10 @@ enum T {
     static var dim: Color { Color(hex: Look.p.dim) }
     static var muted: Color { Color(hex: Look.p.muted) }
     static var sub: Color { Color(hex: Look.p.sub) }
+    /** Body text on sheets: readable in every theme (light sheets got the dark theme's pale grey before). */
+    static var lead: Color { ink.opacity(0.86) }
+    /** Error text: a softer red on dark sheets, a deeper one on light ones. */
+    static var errorInk: Color { Look.p.light ? Color(hex: 0xC4291C) : Color(hex: 0xFF8A8A) }
     static var line: Color { Color(hex: Look.p.line) }
     /** Row and settings dividers: the text colour at a whisper, so they almost blend into the card. */
     /// Dark's grey cards need a touch more to show it.
