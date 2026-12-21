@@ -260,6 +260,8 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
         SetLine()
         SetRow(Ico.ALERT, SetTint.grey, "Help & feedback") { open = "support" }
         SetLine()
+        SetRow(Ico.LIST, SetTint.grey, "Troubleshooting log", if (com.krishna.miniremote.Trace.recording) "Recording" else "Off") { open = "log" }
+        SetLine()
         SetRow(Ico.INFO, SetTint.grey, "About", version) { open = "about" }
     }
     Row(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -414,6 +416,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
             Text("Your app version, phone and TV type are added so it's easier to help. Nothing else is sent.",
                 color = SubInk, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
         }
+        "log" -> LogSheet(vm, accent) { open = null }
         "about" -> SetSheet("Mini Remote", "Version $version", { open = null }) {
             Text("No account, no ads, no analytics or tracking.", color = T.Ink, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 2.dp))
             Text("Roku, Samsung, LG, webOS, Android TV, Google TV and the app names and logos shown are trademarks of their owners. " +
@@ -451,4 +454,50 @@ private fun BackupSheet(vm: RemoteVM, onClose: () -> Unit) {
             SetRow(Ico.RESTORE, SetTint.blue, "Restore", sub = "From a backup file") { load.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
         }
     }
+}
+
+/**
+ * Settings › Troubleshooting log: start a recording, repeat the problem, then stop it and send
+ * the file from the share sheet. While it runs, a pill at the top of the remote stops it too.
+ */
+@Composable
+private fun LogSheet(vm: RemoteVM, accent: Color, onClose: () -> Unit) {
+    val on = com.krishna.miniremote.Trace.recording
+    // The time and size under "Stop and share" count up while the sheet is open.
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(on) { while (on) { now = System.currentTimeMillis(); delay(1000) } }
+    SetSheet("Troubleshooting log", "Records what the app does while you repeat a problem, so it can be found and fixed.", onClose) {
+        SetCard {
+            if (!on) {
+                SetRow(Ico.PLAY_ONLY, SetTint.red, "Start recording", sub = "Then do what went wrong", chevron = false) {
+                    vm.startLog(); onClose()
+                }
+            } else {
+                val secs = ((now - com.krishna.miniremote.Trace.since) / 1000).coerceAtLeast(0)
+                val kb = (com.krishna.miniremote.Trace.size + 1023) / 1024
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RecDot()
+                    Text("Recording · ${if (secs < 60) "$secs s" else "${secs / 60} min"} · $kb KB", color = T.Ink, fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp))
+                }
+                SetRow(Ico.BACKUP, SetTint.blue, "Stop and share", sub = "Opens the share sheet with the file", chevron = false) {
+                    vm.stopLogAndShare(); onClose()
+                }
+                SetLine()
+                SetRow(Ico.CLOSE, SetTint.grey, "Stop and delete", chevron = false) { vm.discardLog(); onClose() }
+            }
+        }
+        Text("The file stays on this phone until you share it. It has the app and phone versions, your TVs' brand, name and Wi-Fi address, " +
+            "the keys sent and any errors. Never what you type, pairing codes or passwords.",
+            color = SubInk, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
+    }
+}
+
+/** A red dot that breathes slowly while a log is recording. */
+@Composable
+internal fun RecDot() {
+    val a by rememberInfiniteTransition(label = "rec").animateFloat(1f, 0.35f,
+        infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "recA")
+    Box(Modifier.size(9.dp).graphicsLayer { alpha = a }.background(Color(0xFFFF453A), CircleShape))
 }

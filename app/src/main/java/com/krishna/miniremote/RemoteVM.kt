@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 class RemoteVM(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     val feel = FeelEngine(app)
+    init { Trace.init(app) }
 
     var settings by mutableStateOf(store.loadSettings()); private set
     var devices by mutableStateOf(store.loadDevices()); private set
@@ -223,6 +224,42 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         }.onFailure { say("No email or browser app to send it with") }
     }
 
+    /** Settings › Troubleshooting log: starts a recording, headed by this phone's setup. */
+    fun startLog() {
+        val s = settings
+        val tvs = devices.joinToString("\n") { d ->
+            "  ${if (d.id == activeId) "*" else "-"} ${d.brand.label} \"${d.name}\"${d.tvName?.let { " (TV calls itself \"$it\")" } ?: ""} at ${d.host} · " +
+                "paired: ${d.token != null || d.pin != null}, wake address saved: ${d.mac != null}, Bluetooth: ${d.bt != null}"
+        }.ifEmpty { "  (none saved)" }
+        Trace.start(getApplication(), "Phone Wi-Fi: ${Discovery.localPrefix() ?: "not on Wi-Fi"} · link: $link\n" +
+            "Settings: control ${s.controlStyle}, theme ${s.theme}, auto keyboard ${s.autoKeyboard}, volume keys ${s.volumeKeys}, notification remote ${s.notifRemote}\n" +
+            "TVs (* = current):\n$tvs")
+        say("Recording. Do what went wrong, then stop it at the top of the screen.")
+    }
+
+    /** Stops the recording and opens the share sheet with the file. */
+    fun stopLogAndShare() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val f = withContext(kotlinx.coroutines.Dispatchers.IO) { Trace.finish(ctx) } ?: return@launch say("The log is empty")
+            runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.updates", f)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Mini Remote troubleshooting log")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, "What went wrong:\n")
+                    .apply { if (SUPPORT_EMAIL.isNotBlank()) putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL)) }
+                    .setClipData(android.content.ClipData.newRawUri(f.name, uri))
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ctx.startActivity(android.content.Intent.createChooser(send, "Send the log")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }.onFailure { say("Couldn't open the share sheet") }
+        }
+    }
+
+    fun discardLog() { Trace.discard(getApplication()); say("Log deleted") }
+
     /** Opens the GitHub release page (for builds that can't install over this one). */
     fun openReleasePage() {
         val ctx = getApplication<Application>()
@@ -237,12 +274,16 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 val a = adapter
                 if (link != Link.READY || a == null) {
                     // No Wi-Fi link: a TV paired over Bluetooth still gets the key.
-                    if (btReady && runCatching { bt?.send(k) == true }.getOrDefault(false)) txCount++
+                    if (btReady && runCatching { bt?.send(k) == true }.getOrDefault(false)) { txCount++; Trace.log("key", "${k.name} over Bluetooth") }
+                    else Trace.log("key", "${k.name} dropped: not connected (${link})")
                     continue
                 }
+                Trace.log("key", k.name)
                 try { a.send(k); txCount++ } catch (e: TimeoutCancellationException) {
+                    Trace.log("key", "${k.name}: no answer from the TV")
                     feel.fire(Feel.ERROR); say("The TV didn't answer")
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    Trace.error("key", "${k.name} failed", e)
                     if (e is Unsupported) { feel.fire(Feel.ERROR); say(e.message ?: "Not supported") }
                     else active?.let { d ->
                         // The socket died under us: reconnect quietly, then send this key again.
@@ -260,8 +301,9 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             for (op in textOps) {
                 val a = adapter
-                if (link != Link.READY || a == null) continue
+                if (link != Link.READY || a == null) { Trace.log("text", "dropped: not connected"); continue }
                 try {
+                    Trace.log("text", when { op.startsWith("\u0001") -> "set box (${op.length - 1} chars)"; op == "\b" -> "backspace"; op == "\u0002" -> "submit"; op.startsWith("\u0003") -> "clear box"; else -> "type ${op.length} chars" })
                     when {
                         op.startsWith("\u0001") -> a.setText(op.substring(1))
                         op == "\b" -> a.backspace()
@@ -271,6 +313,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                     }
                     txCount++
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    Trace.error("text", "Typing failed", e)
                     if (!typeWarned) { typeWarned = true; say(if (e is UserFacing) e.message ?: "Couldn't type" else "Couldn't type") }
                 }
             }
@@ -493,6 +536,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     }
 
     fun say(t: String, key: RemoteKey? = null, action: ToastAction? = null) {
+        if (key == null) Trace.log("toast", t)
         toast = t
         toastKey = key
         toastAction = action
@@ -510,6 +554,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     private fun dropped(d: Device, a: com.krishna.miniremote.net.RemoteAdapter) {
         viewModelScope.launch {
             if (adapter !== a || activeId != d.id) return@launch
+            Trace.log("link", "Connection to ${d.brand.label} at ${d.host} dropped (redial ${redials + 1})")
             adapter = null
             if (redials >= 4) { link = Link.ERROR; say("Lost connection to ${d.name}"); return@launch }
             delay(listOf(300L, 1500L, 4000L, 8000L)[redials])
@@ -565,6 +610,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             val taken = devices.filter { it.id != d.id }.map { it.host }.toSet()
             val near = runCatching { Discovery.scan() }.getOrDefault(emptyList())
                 .filter { it.brand == d.brand && it.host != d.host && it.host !in taken }
+            Trace.log("link", "Looking for ${d.name} on the Wi-Fi: ${near.size} ${d.brand.label} TV(s) at other addresses ${near.map { it.host }}")
             val named = near.filter { sameTv(d, it) }
             val others = if (d.pin != null) near.filter { !sameTv(d, it) } else emptyList()
             for (c in (named + others).take(3)) {
@@ -572,7 +618,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 connectNote = "Found ${d.name} at a new address. Connecting…"
                 val a = try { open(m) } catch (e: CancellationException) {
                     if (e !is TimeoutCancellationException) throw e; continue
-                } catch (e: Exception) { continue }
+                } catch (e: Exception) { Trace.error("link", "Not it at ${c.host}", e); continue }
+                Trace.log("link", "Found ${d.name} at its new address ${c.host}")
                 updateDevice(d.id) { it.copy(host = c.host, tvName = it.tvName ?: c.name.takeUnless(Discovery::generic)) }
                 return m to a
             }
@@ -591,8 +638,10 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         lastError = null
         connectNote = null
         val started = System.currentTimeMillis()
+        Trace.log("link", "Connecting to ${d.brand.label} \"${d.name}\" at ${d.host}${if (quiet) " (quietly)" else ""} · paired: ${d.token != null || d.pin != null}")
         connectJob = viewModelScope.launch {
             fun finish(a: com.krishna.miniremote.net.RemoteAdapter, d: Device) {
+                Trace.log("link", "Connected to ${d.host} in ${System.currentTimeMillis() - started} ms")
                 adapter = a
                 refreshVolume(0)
                 link = Link.READY
@@ -610,6 +659,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 // A timeout inside connect is a failure to show, not this job being cancelled.
                 if (e !is TimeoutCancellationException) throw e
+                Trace.log("link", "${d.host} didn't answer in time (${System.currentTimeMillis() - started} ms)")
                 // A paired TV that doesn't answer in time may have moved; one being paired is waiting for Allow.
                 if (paired(d)) relocate(d)?.let { (m, a) -> finish(a, m); return@launch }
                 link = Link.ERROR
@@ -620,6 +670,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 say(msg)
                 feel.fire(Feel.ERROR)
             } catch (e: Exception) {
+                Trace.error("link", "Connect to ${d.host} failed", e)
                 val movable = mayHaveMoved(e)
                 if (quiet && redials < 4 && movable) {
                     delay(listOf(300L, 1500L, 4000L, 8000L)[redials]); redials++
@@ -772,6 +823,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun scan() {
         if (scanning) return
         scanning = true; found = emptyList()
+        Trace.log("scan", "Scanning the Wi-Fi (phone at ${Discovery.localPrefix() ?: "no Wi-Fi address"}…)")
         viewModelScope.launch {
             try {
                 // Each TV shows up as soon as it's found, not when the whole scan ends.
@@ -780,7 +832,9 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 }
                 healMoved(all)
                 found = all.filter(::isNew)
+                Trace.log("scan", "Found ${all.size}: ${all.joinToString { "${it.brand.label} \"${it.name}\" ${it.host}" }}")
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Trace.error("scan", "Scan failed", e)
                 found = emptyList()
             } finally { scanning = false }
         }
@@ -803,7 +857,9 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun typeText(text: String) {
         val a = adapter ?: return say("Connect to a TV first")
         viewModelScope.launch {
+            Trace.log("text", "type ${text.length} chars")
             try { a.typeText(text); txCount++; feel.fire(Feel.SUCCESS) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Trace.error("text", "Typing failed", e)
                 feel.fire(Feel.ERROR); say(if (e is Unsupported) e.message ?: "Not supported" else "Couldn't type")
             }
         }
@@ -839,8 +895,10 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             try { block(a); txCount++ } catch (e: TimeoutCancellationException) {
+                Trace.log("act", "$fail: no answer from the TV")
                 feel.fire(Feel.ERROR); say("The TV didn't answer")
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                Trace.error("act", fail, e)
                 feel.fire(Feel.ERROR); say(if (e is UserFacing) e.message ?: fail else fail)
             }
         }
@@ -868,6 +926,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 if (force) say("TV didn't answer")
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 appsFor = id
+                Trace.error("app", "Loading the TV's apps failed", e)
                 if (force) say(if (e is Unsupported) "Up to date" else "Couldn't load apps")
             } finally { appsLoading = false }
         }
@@ -887,7 +946,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             val listed = appsFor == activeId && ids.any { id -> tvApps.any { it.id == id } }
             var failed: LaunchFailed? = null
             for (id in ids) {
-                try { a.launchApp(id); return@act } catch (e: NotInstalled) { /* try the next id */ } catch (e: LaunchFailed) { failed = failed ?: e }
+                Trace.log("app", "Open $name: trying $id")
+                try { a.launchApp(id); return@act } catch (e: NotInstalled) { Trace.log("app", "$id isn't installed") } catch (e: LaunchFailed) { Trace.error("app", "$id failed", e); failed = failed ?: e }
             }
             failed?.let { throw UserFacing("The TV couldn't open $name${if (it.detail.isNotBlank()) " (${it.detail})" else ""}") }
             throw UserFacing(
@@ -1175,7 +1235,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
      * Android version the app supports (8.0+).
      */
     private suspend fun streamVoice(a: com.krishna.miniremote.net.AndroidTvAdapter) {
-        val id = try { a.voiceBegin() } catch (e: Exception) { null }
+        val id = try { a.voiceBegin() } catch (e: Exception) { Trace.error("voice", "Voice session refused", e); null }
+        Trace.log("voice", if (id == null) "The TV didn't open a voice session: typing speech instead" else "Voice session $id open")
         if (id == null) {
             // The TV didn't open a voice session for the phone: recognise speech on the phone and type it.
             voiceOn = false
@@ -1227,6 +1288,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             // The rest of the speech (padded to the 8 KB minimum by voiceChunk).
             if (pending.size() > 0) a.voiceChunk(id, pending.toByteArray())
         } catch (e: Exception) {
+            Trace.error("voice", "Voice stream failed", e)
         } finally {
             runCatching { rec?.stop() }; rec?.release()
             a.onVoiceDone = null
