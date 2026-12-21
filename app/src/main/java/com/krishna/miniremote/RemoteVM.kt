@@ -250,7 +250,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                     .putExtra(android.content.Intent.EXTRA_SUBJECT, "Mini Remote troubleshooting log")
                     .putExtra(android.content.Intent.EXTRA_TEXT, "What went wrong:\n")
                     .apply { if (SUPPORT_EMAIL.isNotBlank()) putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL)) }
-                    .setClipData(android.content.ClipData.newRawUri(f.name, uri))
+                    .apply { clipData = android.content.ClipData.newRawUri(f.name, uri) }
                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 ctx.startActivity(android.content.Intent.createChooser(send, "Send the log")
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
