@@ -1152,9 +1152,23 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     /** True while the phone's mic is going to the TV. */
     var listening by mutableStateOf(false); private set
 
+    /**
+     * The Assistant screen is open: it stays up across questions (tap its mic to ask a
+     * follow-up, like holding the TV remote's Assistant key) until it's closed.
+     */
+    var assistant by mutableStateOf(false); private set
+
+    /** Opens the Assistant screen and starts listening. */
+    fun openAssistant() { if (voiceStart()) assistant = true }
+
+    /** Closes the Assistant screen: stops listening. */
+    fun closeAssistant() { voiceStop(); assistant = false }
+
     fun voiceStart(): Boolean {
         if (active == null || link != Link.READY) { say("Choose a TV first"); return false }
         val a = adapter as? com.krishna.miniremote.net.AndroidTvAdapter
+        // LG keeps voice to its own remote's mic, so listen on the phone and type it into LG's Search.
+        if (a == null && active?.brand == Brand.LG) { voiceTyping++; return false }
         if (a == null) { press(RemoteKey.VOICE); return false }
         val ctx = getApplication<Application>()
         val mic = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
@@ -1179,7 +1193,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         if (id == null) {
             // The TV didn't open a voice session for the phone: recognise speech on the phone and type it.
             voiceOn = false
-            withContext(kotlinx.coroutines.Dispatchers.Main) { listening = false; voiceTyping++ }
+            withContext(kotlinx.coroutines.Dispatchers.Main) { listening = false; assistant = false; voiceTyping++ }
             return
         }
         a.onVoiceDone = { voiceOn = false }
