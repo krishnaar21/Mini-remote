@@ -350,7 +350,7 @@ final class RemoteModel: ObservableObject {
         let started = Date()
         connectTask = Task { [weak self] in
             guard let self else { return }
-            func finish(_ a: RemoteAdapter, _ d: Device) {
+            @MainActor func finish(_ a: RemoteAdapter, _ d: Device) {
                 self.adapter = a
                 self.link = .ready
                 self.redials = 0
@@ -861,13 +861,13 @@ extension RemoteModel {
             defer { if self.wakeSeq == seq { self.wakeTask = nil; self.wakingId = nil } }
             let mac = d.mac
             /** Wake-on-LAN, when the TV's network address is known. */
-            func magic() async -> Bool {
+            @MainActor func magic() async -> Bool {
                 guard let mac else { return false }
                 let host = self.devices.first { $0.id == d.id }?.host ?? d.host
                 return await Task.detached { Wol.wake(mac: mac, host: host) }.value
             }
             /** Linked: true once the TV is on, or turns itself on now. False: it's in standby and can't. */
-            func onOrTurnOn(_ a: RemoteAdapter) async -> Bool {
+            @MainActor func onOrTurnOn(_ a: RemoteAdapter) async -> Bool {
                 switch await self.powerState(a) {
                 case true?: self.tvOn = true; return true
                 case false?:
@@ -881,7 +881,7 @@ extension RemoteModel {
                 }
             }
             /** Linked in standby, with Wake-on-LAN sent: wait for the TV to say it's on. */
-            func awaitOn(_ a: RemoteAdapter) async {
+            @MainActor func awaitOn(_ a: RemoteAdapter) async {
                 for _ in 0..<6 {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                     guard self.adapter === a, !Task.isCancelled else { return }
