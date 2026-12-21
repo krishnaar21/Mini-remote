@@ -705,7 +705,8 @@ class LgAdapter(
             RemoteKey.GREEN -> button("GREEN")
             RemoteKey.YELLOW -> button("YELLOW")
             RemoteKey.BLUE -> button("BLUE")
-            RemoteKey.VOICE -> throw Unsupported("Voice isn't available on LG over WiFi")
+            // LG keeps its voice to its own remote's mic: the app listens on the phone instead (see RemoteVM.voiceStart).
+            RemoteKey.VOICE -> openSearch()
             else -> missing(key, "LG")
         }
     }
@@ -774,7 +775,26 @@ class LgAdapter(
         throw Unsupported("Open a search box on the LG, then use the keyboard to type")
     }
 
-    override suspend fun openSearch() {}
+    /** The TV's own Search app, found once from its launch points; "" when it has none. */
+    @Volatile private var searchApp: String? = null
+
+    /**
+     * Opens LG's Search app (its id differs by webOS version, so it's looked up by id or name)
+     * so what's typed or said on the phone lands in its box. Quietly does nothing if there is none.
+     */
+    override suspend fun openSearch() {
+        val id = searchApp ?: runCatching {
+            val arr = request("ssap://com.webos.applicationManager/listLaunchPoints")
+                .optJSONObject("payload")?.optJSONArray("launchPoints") ?: JSONArray()
+            val pts = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            val ids = pts.map { it.optString("id") }
+            listOf("com.webos.app.voice", "com.webos.app.searchviewer", "com.webos.app.search").firstOrNull { it in ids }
+                ?: pts.firstOrNull { it.optString("title").trim().equals("Search", true) }?.optString("id")
+                ?: ""
+        }.getOrDefault("").also { searchApp = it }
+        if (id.isEmpty()) return
+        runCatching { request("ssap://system.launcher/launch", JSONObject().put("id", id)) }
+    }
 
     override suspend fun typeText(text: String) {
         request("ssap://com.webos.service.ime/insertText", JSONObject().put("text", text).put("replace", 0))

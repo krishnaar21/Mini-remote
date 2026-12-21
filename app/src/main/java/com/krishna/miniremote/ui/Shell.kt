@@ -132,7 +132,7 @@ fun AppShell(vm: RemoteVM) {
     var keysVoice by remember { mutableStateOf(false) }
     // Voice: ask for the microphone when it's needed, then start listening.
     val askMic = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) vm.voiceStart() else vm.say("Microphone is off for Mini Remote. Turn it on in Android Settings › Apps › Mini Remote › Permissions.")
+        if (ok) vm.openAssistant() else vm.say("Microphone is off for Mini Remote. Turn it on in Android Settings › Apps › Mini Remote › Permissions.")
     }
     LaunchedEffect(vm.micAsk) { if (vm.micAsk > 0) askMic.launch(android.Manifest.permission.RECORD_AUDIO) }
     // Bluetooth remote: permission, then make the phone visible so the TV can find "Mini Remote".
@@ -337,7 +337,8 @@ fun AppShell(vm: RemoteVM) {
             }
         }
         sheet?.let { start -> RemoteSheet(vm, accent, start) { sheet = null } }
-        if (keys) KeyboardSheet(vm, accent, openSearch = !keysFromTv && !keysVoice, startVoice = keysVoice) { keys = false; keysFromTv = false; keysVoice = false }
+        if (keys) KeyboardSheet(vm, accent, openSearch = !keysFromTv, startVoice = keysVoice) { keys = false; keysFromTv = false; keysVoice = false }
+        if (vm.assistant) AssistantSheet(vm, accent)
         if (more) MoreSheet(vm, accent, openApps = { pick -> picking = pick; apps = true }) { more = false }
         if (sheet == null) vm.pairPrompt?.let { PairCodeDialog(vm, it, accent) }
     }
