@@ -1,0 +1,234 @@
+From 259682b5e3759d9c742c7a75456a8fa50a4ddc8e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 16:47:07 +0000
+Subject: [PATCH] iOS: Dish TV mode, a per-TV switch that keeps Home to a DTH
+ remote's keys
+
+---
+ ios/MiniRemote/App.swift             |  4 +-
+ ios/MiniRemote/Models.swift          |  9 ++++
+ ios/MiniRemote/RemoteModel.swift     | 20 +++++++++
+ ios/MiniRemote/UI/DevicesSheet.swift | 11 +++++
+ ios/MiniRemote/UI/HomeView.swift     | 63 ++++++++++++++++++++++++++--
+ 5 files changed, 101 insertions(+), 6 deletions(-)
+
+diff --git a/ios/MiniRemote/App.swift b/ios/MiniRemote/App.swift
+index aa3fa7e..6590ba4 100644
+--- a/ios/MiniRemote/App.swift
++++ b/ios/MiniRemote/App.swift
+@@ -37,7 +37,7 @@ struct ContentView: View {
+     #endif
+ 
+     private var accent: Color { Color(hexString: vm.settings.accentHex) }
+-    private var pages: Int { vm.settings.appsIn == "more" ? 2 : 4 }
++    private var pages: Int { vm.settings.appsIn == "more" || vm.boxMode ? 2 : 4 }
+ 
+     var body: some View {
+         // The theme: every colour reads from it; the whole tree is rebuilt when it changes.
+@@ -101,7 +101,7 @@ struct ContentView: View {
+             default: connecting = false
+             }
+         }
+-        .onChange(of: vm.nowOn?.live) { _, live in if live != true { numpad = false } }
++        .onChange(of: vm.nowOn?.live == true || vm.boxMode) { _, live in if !live { numpad = false } }
+         #if DEBUG
+         .overlay { if showIcons { HomeIconChoices() } }
+         .onAppear { screenshot() }
+diff --git a/ios/MiniRemote/Models.swift b/ios/MiniRemote/Models.swift
+index b409677..d488541 100644
+--- a/ios/MiniRemote/Models.swift
++++ b/ios/MiniRemote/Models.swift
+@@ -58,6 +58,15 @@ struct Device: Codable, Identifiable, Equatable {
+     var mac: String? = nil
+     /** The name the TV gives itself, so it can be found again when its address changes. */
+     var tvName: String? = nil
++    /**
++     * A set-top box this TV shows: "dish" = a Dish TV box. For a TV, the box is on one of its
++     * HDMI inputs and the keys reach it through the TV (HDMI-CEC); for a Dish SMRT Hub (an
++     * Android TV box) paired directly, it is the device itself.
++     */
++    var box: String? = nil
++    var hasBox: Bool { box != nil }
++    /** A Dish SMRT Hub, by the name it gives itself. */
++    var isDishHub: Bool { brand == .ANDROID_TV && (tvName ?? name).range(of: "dish|smrt", options: [.regularExpression, .caseInsensitive]) != nil }
+ }
+ 
+ struct Settings: Codable, Equatable {
+diff --git a/ios/MiniRemote/RemoteModel.swift b/ios/MiniRemote/RemoteModel.swift
+index 47d0598..4b93f44 100644
+--- a/ios/MiniRemote/RemoteModel.swift
++++ b/ios/MiniRemote/RemoteModel.swift
+@@ -455,6 +455,8 @@ final class RemoteModel: ObservableObject {
+         // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
+         var n = d
+         if !Discovery.generic(d.name) { n.tvName = d.name }
++        // A Dish SMRT Hub (Android TV box) starts in Dish TV mode.
++        if n.box == nil, n.isDishHub { n.box = "dish" }
+         devices = devices.filter { $0.id != n.id && $0.host != n.host } + [n]
+         store.saveDevices(devices)
+         found = found.filter { $0.host != n.host }
+@@ -507,6 +509,21 @@ final class RemoteModel: ObservableObject {
+         }
+     }
+ 
++    /**
++     * Dish TV mode: the TV has a Dish TV box and is showing it (on its HDMI input or live TV),
++     * or can't say what it shows. Home then keeps only what a DTH remote has.
++     */
++    var boxMode: Bool {
++        guard active?.hasBox == true else { return false }
++        guard let n = nowOn else { return true }
++        return n.live || n.name.isEmpty
++    }
++
++    func setBox(_ id: String, _ on: Bool) {
++        updateDevice(id) { $0.box = on ? "dish" : nil }
++        feel.fire(.press)
++    }
++
+     func rename(_ id: String, _ name: String) {
+         let n = String(name.trimmingCharacters(in: .whitespaces).prefix(30))
+         if !n.isEmpty { updateDevice(id) { $0.name = n } }
+@@ -1110,6 +1127,7 @@ extension RemoteModel {
+ 
+     /** What the TV shows: its home screen, an app, or live TV (from what it reports). */
+     var screen: Screen {
++        if link == .ready, boxMode { return .live }
+         guard link == .ready, let n = nowOn else { return .unknown }
+         if n.live { return .live }
+         if n.name.isEmpty { return .unknown }
+@@ -1149,6 +1167,8 @@ extension RemoteModel {
+ 
+     /** What's on the TV, for the line at the foot of the remote: "YouTube · 1:23 / 4:56". */
+     var nowLine: String? {
++        // Dish TV mode says so, which is also how you can tell it's on.
++        if link == .ready, boxMode { return "Dish TV" }
+         guard link == .ready, let n = nowOn, !n.name.isEmpty, n.name != "Home" else { return nil }
+         // The TV's own tuner or input viewer says nothing useful by name (and an HDMI box or the
+         // home screen can report as it), so live TV gets no label; its keys still switch to channels.
+diff --git a/ios/MiniRemote/UI/DevicesSheet.swift b/ios/MiniRemote/UI/DevicesSheet.swift
+index c626f97..2f7248a 100644
+--- a/ios/MiniRemote/UI/DevicesSheet.swift
++++ b/ios/MiniRemote/UI/DevicesSheet.swift
+@@ -277,6 +277,17 @@ private struct DeviceDetail: View {
+                     .background(RoundedRectangle(cornerRadius: 12).fill(T.high)).foregroundStyle(T.ink)
+                 if on { WideButton(title: "Disconnect") { vm.disconnect() } } else { WideButton(title: "Connect") { vm.select(d); path.append(.pair(d.id)) } }
+                 WideButton(title: "Save name", kind: .secondary, enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty && name != d.name) { vm.rename(d.id, name); vm.say("Saved") }
++                // Dish TV: Home keeps only a DTH remote's keys while the TV shows the box.
++                Text("Set-top box").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 18).padding(.bottom, 8)
++                SCard {
++                    SToggle(symbol: "tv", title: "Dish TV", sub: d.isDishHub ? "Channel keys while live TV is on" : "Channel keys while the TV shows the box",
++                            accent: accent, on: Binding(get: { d.hasBox }, set: { vm.setBox(d.id, $0) }))
++                }
++                if d.hasBox {
++                    Text(d.isDishHub ? "Keys go straight to your Dish SMRT Hub over Wi-Fi."
++                         : "Keys go to the box through the TV's HDMI (CEC). If the TV's own remote can't change Dish channels, turn on HDMI-CEC in the TV's settings (Anynet+, SimpLink, Bravia Sync). Some Dish HD boxes don't support it.")
++                        .font(.system(size: 13)).foregroundStyle(T.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
++                }
+                 WideButton(title: arm ? "Tap again to forget this TV" : "Forget this TV", kind: .danger) {
+                     if !arm { arm = true; vm.feel.fire(.heavy) } else { vm.remove(d); path.removeAll() }
+                 }
+diff --git a/ios/MiniRemote/UI/HomeView.swift b/ios/MiniRemote/UI/HomeView.swift
+index ec29a4f..ed2e610 100644
+--- a/ios/MiniRemote/UI/HomeView.swift
++++ b/ios/MiniRemote/UI/HomeView.swift
+@@ -324,13 +324,22 @@ struct TouchKeys: View {
+         let small = Self.small(width)
+         let gap = small * 0.2
+         let big = small * 2 + gap
+-        let live = vm.nowOn?.live == true
++        let box = vm.boxMode
++        let live = vm.nowOn?.live == true || box
+         HStack(spacing: 0) {
++            // Dish TV mode: Menu and Guide where Home and Play are (Home would leave the box's input).
++            if box {
++                VStack(spacing: gap) {
++                    GlassKey(symbol: "line.3.horizontal", label: "Menu", size: small, icon: 19, enabled: vm.can(.menu), onDisabled: { vm.explain(.menu) }) { vm.press(.menu) }
++                    GlassKey(symbol: "list.bullet.rectangle", label: "Guide", size: small, icon: 19, enabled: vm.can(.guide), onDisabled: { vm.explain(.guide) }) { vm.press(.guide) }
++                }
++            } else {
+             VStack(spacing: gap) {
+                 GlassKey(symbol: "tv", label: "Home", size: small, icon: 19, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.press(.home) }
+                 GlassKey(symbol: vm.playing ? "pause.fill" : "play.fill", label: vm.playing ? "Pause" : "Play", size: small, icon: 19,
+                          enabled: vm.can(.playPause), onDisabled: { vm.explain(.playPause) }) { vm.press(.playPause) }
+             }
++            }
+             Spacer(minLength: 0)
+             GlassKey(symbol: "chevron.left", label: "Back", size: big, icon: 30, enabled: vm.can(.back), onDisabled: { vm.explain(.back) }) { vm.press(.back) }
+             Spacer(minLength: 0)
+@@ -395,7 +404,8 @@ struct KeyPages: View {
+     let openApps: (Bool) -> Void
+     let openSleep: () -> Void
+ 
+-    private var count: Int { vm.settings.appsIn == "more" ? 2 : 4 }
++    // Dish TV mode has no apps: just the two pages of keys.
++    private var count: Int { vm.settings.appsIn == "more" || vm.boxMode ? 2 : 4 }
+ 
+     var body: some View {
+         ScrollView(.horizontal) {
+@@ -403,8 +413,8 @@ struct KeyPages: View {
+                 ForEach(0..<count, id: \.self) { i in
+                     Group {
+                         switch i {
+-                        case 0: mainKeys
+-                        case 1: moreKeys
++                        case 0: if vm.boxMode { boxKeys } else { mainKeys }
++                        case 1: if vm.boxMode { boxMoreKeys } else { moreKeys }
+                         default: AppsPage(vm: vm, accent: accent, part: i - 2, openApps: openApps)
+                         }
+                     }
+@@ -459,6 +469,51 @@ struct KeyPages: View {
+         }
+     }
+ 
++    /**
++     * Dish TV mode, first page: Back · Menu · Mute · Guide, then channel down / up, numbers and
++     * More. No Home, Search, voice or playback: a DTH box has none of them, and Home would take
++     * the TV away from the box's input.
++     */
++    private var boxKeys: some View {
++        VStack(spacing: 14) {
++            HStack(spacing: 14) {
++                k("arrow.uturn.backward", "Back", .back, icon: 21)
++                k("line.3.horizontal", "Menu", .menu, icon: 21)
++                k(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute, icon: 19)
++                k("list.bullet.rectangle", "Guide", .guide)
++            }
++            HStack(spacing: 14) {
++                GlassKey(symbol: "minus", caption: "CH", label: "Channel down", size: KEY, icon: 18, enabled: vm.can(.chDown), onDisabled: { vm.explain(.chDown) }) { vm.press(.chDown) }
++                GlassKey(symbol: "plus", caption: "CH", label: "Channel up", size: KEY, icon: 18, enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) }) { vm.press(.chUp) }
++                GlassKey(word: "123", label: "Number pad", size: KEY, active: numpad, enabled: vm.can(.n0), onDisabled: { vm.explain(.n0) }) { numpad.toggle() }
++                GlassKey(symbol: "ellipsis", label: "More keys", size: KEY, icon: 20, action: openMore).coach("more")
++            }
++        }
++    }
++
++    /** Dish TV mode, second page: Info · Audio language · Input · Sleep, then the four colour keys. */
++    private var boxMoreKeys: some View {
++        VStack(spacing: 14) {
++            HStack(spacing: 14) {
++                k("info.circle", "Info", .info)
++                k("captions.bubble", "Audio language", .audio, icon: 20)
++                k("rectangle.portrait.and.arrow.right", "Input", .input, icon: 20)
++                GlassKey(symbol: "moon.zzz", label: vm.sleepAt == nil ? "Sleep timer" : "Sleep timer, on", size: KEY, icon: 21, active: vm.sleepAt != nil,
++                         enabled: vm.can(.power), onDisabled: { vm.explain(.power) }, action: openSleep)
++            }
++            HStack(spacing: 14) {
++                ForEach([(RemoteKey.red, "Red", Color(hex: 0xE5484D)), (.green, "Green", Color(hex: 0x30A46C)),
++                         (.yellow, "Yellow", Color(hex: 0xF5D90A)), (.blue, "Blue", Color(hex: 0x3E63DD))], id: \.1) { key, label, c in
++                    ZStack {
++                        GlassKey(label: "\(label) key", size: KEY, enabled: vm.can(key), onDisabled: { vm.explain(key) }) { vm.press(key) }
++                        // The colour itself, as a dot (draws only; taps go to the key under it).
++                        Circle().fill(c).frame(width: KEY * 0.26, height: KEY * 0.26).opacity(vm.can(key) ? 1 : 0.32).allowsHitTesting(false)
++                    }
++                }
++            }
++        }
++    }
++
+     private var moreKeys: some View {
+         Group {
+             VStack(spacing: 14) {
+-- 
+2.43.0
+

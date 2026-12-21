@@ -1,0 +1,30 @@
+From f0fc4b80ec045b268aae5dd59df99679aae01222 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 16:36:03 +0000
+Subject: [PATCH] iOS: the TV list scans only when no TV is saved (Add a TV
+ scans otherwise)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6dgpdkz3qtRsNWhLiYQ
+---
+ ios/MiniRemote/UI/DevicesSheet.swift | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/ios/MiniRemote/UI/DevicesSheet.swift b/ios/MiniRemote/UI/DevicesSheet.swift
+index 1f28ec9..c626f97 100644
+--- a/ios/MiniRemote/UI/DevicesSheet.swift
++++ b/ios/MiniRemote/UI/DevicesSheet.swift
+@@ -171,7 +171,9 @@ private struct DevicesList: View {
+             if vm.devices.isEmpty && vm.found.isEmpty { WideButton(title: "Add a TV") { path.append(vm.localSeen ? .scan : .local) } }
+             else { AddTvButton { path.append(vm.localSeen ? .scan : .local) } }
+         }
+-        .onAppear { if vm.localSeen { vm.scan() } }
++        // With no TV saved yet, TVs on this Wi-Fi show up by themselves. With one saved, the list
++        // just opens: looking for TVs is Add a TV's job.
++        .onAppear { if vm.localSeen && vm.devices.isEmpty { vm.scan() } }
+     }
+ }
+ 
+-- 
+2.43.0
+
