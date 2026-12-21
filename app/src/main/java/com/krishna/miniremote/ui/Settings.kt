@@ -213,7 +213,7 @@ private fun Choice(label: String, sub: String?, sel: Boolean, accent: Color, ico
     }
 }
 
-private object SetTint {
+internal object SetTint {
     val blue = Color(0xFF4C8DFF); val green = Color(0xFF34C759); val orange = Color(0xFFFF9F0A); val purple = Color(0xFFAF7BFF)
     val pink = Color(0xFFFF5C8A); val teal = Color(0xFF30C8D6); val grey = T.Sub; val red = Color(0xFFFF6B5E); val yellow = Color(0xFFFFD60A)
 }

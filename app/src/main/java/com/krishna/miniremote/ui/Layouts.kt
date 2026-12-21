@@ -187,12 +187,14 @@ fun StripKey(accent: Color, label: String, size: Dp, active: Boolean = false, ic
  */
 @Composable
 fun KeyRows(vm: RemoteVM, accent: Color, numpad: Boolean, onNumpad: () -> Unit, openKeys: () -> Unit, openMore: () -> Unit = {}, openApps: (Boolean) -> Unit = {}, pager0: androidx.compose.foundation.pager.PagerState? = null) {
-    val tv = vm.nowOn?.live == true
+    val box = vm.boxMode
+    val tv = vm.nowOn?.live == true || box
     val k = KeySize.key
     var sleep by remember { mutableStateOf(Shot.take("sleep")) }
     if (sleep) SleepSheet(vm, accent) { sleep = false }
     // Two pages of eight: swipe across the circles for playback, sleep timer and the TV's keys.
-    val pages = if (vm.settings.appsIn == "more") 2 else 4
+    // Dish TV mode has no apps: just the two pages of keys.
+    val pages = if (vm.settings.appsIn == "more" || box) 2 else 4
     // The page dots live at the bottom of the screen (Shell), so the pager state comes from there.
     val own = androidx.compose.foundation.pager.rememberPagerState { pages }
     val pager = pager0 ?: own
@@ -211,7 +213,9 @@ fun KeyRows(vm: RemoteVM, accent: Color, numpad: Boolean, onNumpad: () -> Unit, 
         scaleX = sc; scaleY = sc
     }) {
     if (page >= 2) AppsPage(vm, accent, k, openApps, part = page - 2) else
+    if (page == 1 && box) BoxPage2(vm, accent, k) { sleep = true } else
     if (page == 1) KeyPage2(vm, accent, k) { sleep = true } else
+    if (box) BoxPage1(vm, accent, k, numpad, onNumpad, openMore) else
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             StripKey(accent, "Back", k, ico = Ico.BACK, enabled = vm.can(RemoteKey.BACK), onDisabled = { vm.explain(RemoteKey.BACK) }) { vm.press(RemoteKey.BACK) }
@@ -302,6 +306,59 @@ internal fun AppsPage(vm: RemoteVM, accent: Color, k: Dp, openApps: (Boolean) ->
                             LineIcon(Ico.PLUS, T.Ink.copy(alpha = 0.3f), 16.dp)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dish TV mode, first page: Back · Menu · Mute · Guide, then channel down / up, numbers and More.
+ * Home, Search, voice and playback are gone: a DTH box has none of them, and Home would take the
+ * TV away from the box's input.
+ */
+@Composable
+private fun BoxPage1(vm: RemoteVM, accent: Color, k: Dp, numpad: Boolean, onNumpad: () -> Unit, openMore: () -> Unit) {
+    @Composable fun key(label: String, ico: Ico, key: RemoteKey, caption: String? = null) =
+        StripKey(accent, label, k, ico = ico, caption = caption, enabled = vm.can(key), onDisabled = { vm.explain(key) }) { vm.press(key) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            key("Back", Ico.BACK, RemoteKey.BACK)
+            key("Menu", Ico.LIST, RemoteKey.MENU)
+            key(if (vm.muted) "Unmute" else "Mute", if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, RemoteKey.MUTE)
+            key("Guide", Ico.GUIDE, RemoteKey.GUIDE)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            key("Channel down", Ico.MINUS, RemoteKey.CH_DOWN, caption = "CH")
+            key("Channel up", Ico.PLUS, RemoteKey.CH_UP, caption = "CH")
+            StripKey(accent, "Number pad", k, active = numpad, word = "123", enabled = vm.can(RemoteKey.N0), onDisabled = { vm.explain(RemoteKey.N0) }, onClick = onNumpad)
+            Box(Modifier.coach("more")) { StripKey(accent, "More keys", k, ico = Ico.MORE, onClick = openMore) }
+        }
+    }
+}
+
+/** Dish TV mode, second page: Info · Audio language · Input · Sleep, then the four colour keys. */
+@Composable
+private fun BoxPage2(vm: RemoteVM, accent: Color, k: Dp, openSleep: () -> Unit) {
+    @Composable fun key(label: String, ico: Ico, key: RemoteKey) =
+        StripKey(accent, label, k, ico = ico, enabled = vm.can(key), onDisabled = { vm.explain(key) }) { vm.press(key) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            key("Info", Ico.INFO, RemoteKey.INFO)
+            key("Audio language", Ico.AUDIO, RemoteKey.AUDIO)
+            key("Input", Ico.INPUT, RemoteKey.INPUT)
+            StripKey(accent, if (vm.sleepAt != null) "Sleep timer, on" else "Sleep timer", k, active = vm.sleepAt != null, ico = Ico.SLEEP,
+                enabled = vm.can(RemoteKey.POWER), onDisabled = { vm.explain(RemoteKey.POWER) }, onClick = openSleep)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf(
+                Triple("Red", RemoteKey.RED, Color(0xFFE5484D)), Triple("Green", RemoteKey.GREEN, Color(0xFF30A46C)),
+                Triple("Yellow", RemoteKey.YELLOW, Color(0xFFF5D90A)), Triple("Blue", RemoteKey.BLUE, Color(0xFF3E63DD)),
+            ).forEach { (label, key, c) ->
+                Box(contentAlignment = Alignment.Center) {
+                    StripKey(accent, "$label key", k, enabled = vm.can(key), onDisabled = { vm.explain(key) }) { vm.press(key) }
+                    // The colour itself, as a dot (draws only; taps go to the key under it).
+                    Box(Modifier.size(k * 0.26f).graphicsLayer { alpha = if (vm.can(key)) 1f else 0.32f }.clip(CircleShape).background(c))
                 }
             }
         }
@@ -472,9 +529,14 @@ fun TouchKeys(vm: RemoteVM, accent: Color, w: Dp) {
     val small = touchKeySize(w)
     val gap = (small.value * 0.2f).dp
     val big = small * 2 + gap
-    val tv = vm.nowOn?.live == true
+    val box = vm.boxMode
+    val tv = vm.nowOn?.live == true || box
     Row(Modifier.width(w), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        // Dish TV mode: Menu and Guide where Home and Play are (Home would leave the box's input).
+        if (box) Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            StripKey(accent, "Menu", small, ico = Ico.LIST, icoSize = small * 0.36f, enabled = vm.can(RemoteKey.MENU), onDisabled = { vm.explain(RemoteKey.MENU) }) { vm.press(RemoteKey.MENU) }
+            StripKey(accent, "Guide", small, ico = Ico.GUIDE, icoSize = small * 0.34f, enabled = vm.can(RemoteKey.GUIDE), onDisabled = { vm.explain(RemoteKey.GUIDE) }) { vm.press(RemoteKey.GUIDE) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             StripKey(accent, "Home", small, ico = Ico.HOME, icoSize = small * 0.36f, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }) { vm.press(RemoteKey.HOME) }
             StripKey(accent, if (vm.playing) "Pause" else "Play", small, ico = if (vm.playing) Ico.PAUSE else Ico.PLAY_ONLY, icoSize = small * 0.34f,
                 enabled = vm.can(RemoteKey.PLAY_PAUSE), onDisabled = { vm.explain(RemoteKey.PLAY_PAUSE) }) { vm.press(RemoteKey.PLAY_PAUSE) }

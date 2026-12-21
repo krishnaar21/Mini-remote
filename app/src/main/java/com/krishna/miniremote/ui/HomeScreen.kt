@@ -378,6 +378,8 @@ fun shortName(name: String, fallback: String): String {
 /** What's on the TV, for the pill: "YouTube · 1:23 / 4:56", or null when nothing (or Home). */
 internal fun nowLine(vm: RemoteVM): String? {
     if (vm.link != Link.READY) return null
+    // Dish TV mode says so, which is also how you can tell it's on.
+    if (vm.boxMode) return "Dish TV"
     val n = vm.nowOn ?: return null
     if ("launcher" in n.name.lowercase()) return null
     // The TV's own tuner or input viewer says nothing useful by name (and an HDMI box or the home

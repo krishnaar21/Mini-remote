@@ -90,7 +90,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     var nowOn by mutableStateOf<NowOn?>(null); private set
     /** The user's own choice; cleared whenever the TV moves between live TV and apps. */
     private var watchChoice by mutableStateOf<Boolean?>(null)
-    val watching: Boolean get() = watchChoice ?: (nowOn?.live == true)
+    val watching: Boolean get() = watchChoice ?: (nowOn?.live == true || boxMode)
     private var nowJob: Job? = null
     private var nowFor: String? = null
 
@@ -694,7 +694,9 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             return keep.id
         }
         // One entry per address: a TV first saved under the wrong brand is replaced, not doubled.
-        val n = d.copy(tvName = d.name.takeUnless(Discovery::generic))
+        // A Dish SMRT Hub (Android TV box) starts in Dish TV mode.
+        val hub = d.brand == Brand.ANDROID_TV && Regex("dish|smrt", RegexOption.IGNORE_CASE).containsMatchIn(d.name)
+        val n = d.copy(tvName = d.name.takeUnless(Discovery::generic), box = d.box ?: if (hub) "dish" else null)
         devices = devices.filter { it.id != n.id && it.host != n.host } + n
         store.saveDevices(devices)
         found = found.filter { it.host != n.host }
@@ -752,6 +754,21 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 it.copy(name = if (Discovery.generic(it.name)) n else it.name, tvName = if (Discovery.generic(n)) it.tvName else n)
             }
         }
+    }
+
+    /**
+     * Dish TV mode: the TV has a Dish TV box and is showing it (on its HDMI input or live TV),
+     * or can't say what it shows. Home then keeps only what a DTH remote has.
+     */
+    val boxMode: Boolean get() {
+        if (active?.hasBox != true) return false
+        val n = nowOn ?: return true
+        return n.live || n.name.isEmpty()
+    }
+
+    fun setBox(id: String, on: Boolean) {
+        updateDevice(id) { it.copy(box = if (on) "dish" else null) }
+        feel.fire(Feel.DETENT)
     }
 
     fun rename(id: String, name: String) {
@@ -1295,6 +1312,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     enum class Screen { HOME, APP, LIVE, UNKNOWN }
 
     val screen: Screen get() {
+        if (boxMode) return Screen.LIVE
         val n = nowOn ?: return Screen.UNKNOWN
         return when {
             n.name.isEmpty() -> Screen.UNKNOWN

@@ -575,6 +575,17 @@ internal fun DevicePage(vm: RemoteVM, d: Device, accent: Color) {
     Field("Name", name, { name = it.take(30) })
     if (on) Btn("Disconnect") { vm.disconnect() } else Btn("Connect") { vm.select(d) }
     Btn("Save", kind = 1, enabled = name.isNotBlank() && name.trim() != d.name) { vm.rename(d.id, name); vm.say("Saved") }
+    // Dish TV: Home keeps only a DTH remote's keys while the TV shows the box.
+    val hub = d.brand == Brand.ANDROID_TV && Regex("dish|smrt", RegexOption.IGNORE_CASE).containsMatchIn(d.tvName ?: d.name)
+    SectionTitle("Set-top box")
+    Group {
+        SetToggle(Ico.TV, SetTint.orange, "Dish TV", if (hub) "Channel keys while live TV is on" else "Channel keys while the TV shows the box", d.hasBox) { vm.setBox(d.id, it) }
+    }
+    if (d.hasBox) Text(
+        if (hub) "Keys go straight to your Dish SMRT Hub over Wi-Fi."
+        else "Keys go to the box through the TV's HDMI (CEC). If the TV's own remote can't change Dish channels, turn on HDMI-CEC in the TV's settings (Anynet+, SimpLink, Bravia Sync). Some Dish HD boxes don't support it.",
+        color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+    )
     // Bluetooth: the TV pairs with the phone as a remote, so keys work without Wi-Fi.
     if (vm.btAvailable) {
         vm.btTick

@@ -124,7 +124,7 @@ fun AppShell(vm: RemoteVM) {
     /** Opened from a "+" place: tapping an app adds it to quick access. */
     var picking by remember { mutableStateOf(false) }
     /** Home's pages of circles: their dots sit at the bottom of the screen. */
-    val keyPager = rememberPagerState { if (vm.settings.appsIn == "more") 2 else 4 }
+    val keyPager = rememberPagerState { if (vm.settings.appsIn == "more" || vm.boxMode) 2 else 4 }
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf<Page?>(null) }
     var keys by remember { mutableStateOf(false) }
@@ -170,7 +170,8 @@ fun AppShell(vm: RemoteVM) {
     val layout = "strip"
     LaunchedEffect(layout) { numpad = false; tray = false }
     // The number pad belongs to live TV: put the dial back when an app takes over.
-    LaunchedEffect(vm.nowOn?.live) { if (vm.nowOn?.live != true) numpad = false }
+    val liveNow = vm.nowOn?.live == true || vm.boxMode
+    LaunchedEffect(liveNow) { if (!liveNow) numpad = false }
     fun go(t: Tab) { apps = t == Tab.CHANNELS }
     // Once a TV finishes connecting, the TV sheet has done its job: close it.
     var connecting by remember { mutableStateOf(false) }

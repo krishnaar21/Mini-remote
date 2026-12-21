@@ -40,7 +40,14 @@ data class Device(
     val bt: String? = null,
     /** The name the TV gives itself, so it can be found again when its address changes. */
     val tvName: String? = null,
+    /**
+     * A set-top box this TV shows: "dish" = a Dish TV box. For a TV, the box is on one of its
+     * HDMI inputs and the keys reach it through the TV (HDMI-CEC); for a Dish SMRT Hub (an
+     * Android TV box) paired directly, it is the device itself.
+     */
+    val box: String? = null,
 ) {
+    val hasBox: Boolean get() = box != null
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("host", host).put("brand", brand.name)
         .put("token", token ?: JSONObject.NULL)
@@ -48,6 +55,7 @@ data class Device(
         .put("mac", mac ?: JSONObject.NULL)
         .put("bt", bt ?: JSONObject.NULL)
         .put("tvName", tvName ?: JSONObject.NULL)
+        .put("box", box ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject): Device? = runCatching {
@@ -61,6 +69,7 @@ data class Device(
                 mac = if (!o.has("mac") || o.isNull("mac")) null else o.getString("mac"),
                 bt = if (!o.has("bt") || o.isNull("bt")) null else o.getString("bt"),
                 tvName = if (!o.has("tvName") || o.isNull("tvName")) null else o.getString("tvName"),
+                box = if (!o.has("box") || o.isNull("box")) null else o.getString("box"),
             )
         }.getOrNull()
 
