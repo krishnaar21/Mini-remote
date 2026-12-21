@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -42,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -178,29 +180,46 @@ object Coach {
     val rects = mutableStateMapOf<String, Rect>()
 }
 
-/** Marks a part of the screen the guided tour can point at. */
-fun Modifier.coach(id: String): Modifier = onGloballyPositioned { Coach.rects[id] = it.boundsInRoot() }
+/**
+ * Marks a part of the screen the guided tour can point at. The spot is forgotten when the part
+ * leaves the screen, so the tour never points at a key from another control style.
+ */
+fun Modifier.coach(id: String): Modifier = composed {
+    DisposableEffect(id) { onDispose { Coach.rects.remove(id) } }
+    onGloballyPositioned { Coach.rects[id] = it.boundsInRoot() }
+}
 
-private class Step(val id: String, val title: String, val text: String, val round: Boolean = false)
+/** One stop of the tour. [styles]: the control styles it's for (null: all of them). */
+private class Step(val id: String, val title: String, val text: String, val round: Boolean = false, val styles: Set<String>? = null)
 
+private val PADS = setOf("trackpad", "touch")
+
+/** The tour, in screen order: top bar, the middle, the keys, the bottom line, then Settings. */
 private val STEPS = listOf(
-    Step("tv", "Your TV", "This is a demo TV for the tour. After it, tap here to find and pair your own TV; the dot turns green when it's connected."),
-    Step("power", "Power", "Turns the TV off (it asks first). When it's off, this wakes it up again where the TV allows."),
-    Step("dial", "Move and select", "Tap the arrows or swipe across the dial to move; tap OK to select. Double-tap OK to mute; hold it to talk to the TV.", round = true),
-    Step("dial", "Volume ring", "The thin ring round the dial is the volume: the coloured arc is how loud the TV is (24 here). Turn your finger round it to change it. It appears once a TV is connected.", round = true),
-    Step("keys", "More keys and your apps", "Swipe these circles sideways: more keys (rewind, sleep timer, inputs…), then your quick access apps."),
-    Step("pills", "Pages", "Shows which page of circles you're on. Tap it to go to the next one. What's playing shows on this line too."),
+    Step("tv", "Your TV", "This is a demo TV for the tour. Afterwards, tap here to find and pair your own TV. The dot is green when it's connected, yellow while it connects."),
+    Step("power", "Power", "Turns the TV off (it asks first). When the TV is off, tap it to turn it back on, where the TV allows."),
+    Step("dial", "Move and select", "Tap the arrows or swipe across the dial to move, and tap OK to select. Double-tap OK to mute; hold it to talk to the TV.", round = true, styles = setOf("dial")),
+    Step("dial", "Volume ring", "The thin ring round the dial is the volume: the coloured arc shows how loud the TV is (24 here). Run your finger round it to turn it up or down.", round = true, styles = setOf("dial")),
+    Step("dial", "Swipe to move", "Slide your finger on the pad to move, one step at a time, tap it to select and hold it to talk. Slide two fingers up or down for volume, sideways for channels.", styles = PADS),
+    Step("search", "Search and type", "Opens a search box: type with your phone's keyboard and the text goes to the TV. It also opens by itself when the TV asks for a password or a name.", round = true),
+    Step("voice", "Talk to your TV", "Tap and speak, or hold while you talk and let go. Your TV's assistant searches and answers, so you don't need to type.", round = true),
+    Step("more", "More", "Everything else: subtitles and audio, the TV's menu and channels, inputs (HDMI), the sleep timer and all your apps.", round = true),
+    Step("keys", "Swipe for more keys", "Swipe these circles sideways for more keys (rewind, sleep timer…), then your quick access apps. Hold an app to move it.", styles = setOf("dial", "trackpad")),
+    Step("keys", "Home, Back and volume", "Home and Play on the left, a big Back in the middle, and volume on the right (channels on live TV).", styles = setOf("touch")),
+    Step("pills", "Pages", "Shows which page of circles you're on; tap it for the next page. What's playing shows on this line too."),
+    Step("tv", "Settings", "Tap your TV's name, then the gear, to change the remote: dial, trackpad or touch, colours, quick access apps, haptics and more. You can replay this tour from Settings › Help & feedback."),
 )
 
 /**
- * The guided tour: the screen dims, the part being explained shows through a soft spotlight,
+ * The guided tour, shown once to everyone (new installs after the welcome pages, and once to
+ * people updating, see Store's "toured2"): the screen dims, the part being explained shows through a soft spotlight,
  * and a card says what it does. Tap Next (or anywhere) to go on; Skip ends it.
  */
 @Composable
-fun CoachTour(accent: Color, onDone: () -> Unit) {
+fun CoachTour(accent: Color, style: String, onDone: () -> Unit) {
     var i by remember { mutableIntStateOf(0) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val steps = STEPS.filter { Coach.rects[it.id] != null }
+    val steps = STEPS.filter { (it.styles == null || style in it.styles) && Coach.rects[it.id] != null }
     if (steps.isEmpty()) { onDone(); return }
     val step = steps[i.coerceAtMost(steps.lastIndex)]
     val r = Coach.rects[step.id]?.translate(-origin) ?: Rect.Zero
