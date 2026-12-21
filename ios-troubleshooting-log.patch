@@ -1,0 +1,444 @@
+From d21957e79a2cb3345fd31f1b956ed5cacfb077e0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 12:10:24 +0000
+Subject: [PATCH] iOS: troubleshooting log in Settings, stop and share from the
+ share sheet
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Mirrors Android PR #31: Settings › Data & help › Troubleshooting log
+records connects, keys, typing (lengths only), app launches, toasts and
+errors to a file; a pill at the top stops it and opens the share sheet
+with the file plus this app's system log. Capped at 2 MB.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6df2wsLepLuob4WmELF
+---
+ .github/workflows/ios-screens.yml    |   2 +-
+ ios/MiniRemote/App.swift             |  24 ++++-
+ ios/MiniRemote/RemoteModel.swift     |  57 +++++++++++-
+ ios/MiniRemote/Trace.swift           | 130 +++++++++++++++++++++++++++
+ ios/MiniRemote/UI/DevicesSheet.swift |  39 ++++++++
+ 5 files changed, 246 insertions(+), 6 deletions(-)
+ create mode 100644 ios/MiniRemote/Trace.swift
+
+diff --git a/.github/workflows/ios-screens.yml b/.github/workflows/ios-screens.yml
+index 20dc95c..2c08bca 100644
+--- a/.github/workflows/ios-screens.yml
++++ b/.github/workflows/ios-screens.yml
+@@ -41,7 +41,7 @@ jobs:
+           xcrun simctl install "$UDID" "$APP"
+           mkdir -p shots
+           i=1
+-          for s in home depth touch touchdepth welcome tour page2 page3 more moreapps depthmore sleep keys apps devices scan settings settingsheet settingsheet2 light navy; do
++          for s in home depth touch touchdepth welcome tour page2 page3 more moreapps depthmore sleep keys apps devices scan settings settingsheet settingsheet2 log light navy; do
+             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+             SIMCTL_CHILD_SHOT=$s xcrun simctl launch "$UDID" "$BID"
+             sleep 6
+diff --git a/ios/MiniRemote/App.swift b/ios/MiniRemote/App.swift
+index c88e72e..fdbca2a 100644
+--- a/ios/MiniRemote/App.swift
++++ b/ios/MiniRemote/App.swift
+@@ -6,7 +6,28 @@ struct MiniRemoteApp: App {
+     var body: some Scene {
+         WindowGroup {
+             // Auto follows the iPhone; the others set light or dark.
+-            ContentView(vm: vm).preferredColorScheme(["auto", "retro"].contains(vm.settings.theme) ? nil : (Palettes.of(vm.settings.theme).light ? .light : .dark))
++            // While a troubleshooting log records, a pill at the top stops it and shares the file.
++            ContentView(vm: vm).overlay(alignment: .top) { LogPill(vm: vm) }.preferredColorScheme(["auto", "retro"].contains(vm.settings.theme) ? nil : (Palettes.of(vm.settings.theme).light ? .light : .dark))
++        }
++    }
++}
++
++/** At the top while a troubleshooting log records: tap to stop it and share the file. */
++private struct LogPill: View {
++    let vm: RemoteModel
++    @ObservedObject private var trace = Trace.shared
++    var body: some View {
++        if trace.recording {
++            Button { vm.stopLogAndShare() } label: {
++                HStack(spacing: 8) {
++                    RecDot()
++                    Text("Recording log · Stop").font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
++                }
++                .padding(.horizontal, 14).frame(height: 32)
++                .background(Capsule().fill(Color(red: 0.165, green: 0.165, blue: 0.17)))
++            }
++            .buttonStyle(.plain).padding(.top, 4)
++            .accessibilityLabel("Recording log. Stop and share")
+         }
+     }
+ }
+@@ -185,6 +206,7 @@ extension ContentView {
+             case "settings": startRoute = [.settings]; showDevices = true
+             case "settingsheet": Shot.openSetting = "look"; startRoute = [.settings]; showDevices = true
+             case "settingsheet2": Shot.openSetting = "apps"; startRoute = [.settings]; showDevices = true
++            case "log": vm.startLog(); Shot.openSetting = "log"; startRoute = [.settings]; showDevices = true
+             case "privacy": startRoute = [.settings, .privacy]; showDevices = true
+             case "licenses": startRoute = [.settings, .licenses]; showDevices = true
+             case "keys": showKeys = true
+diff --git a/ios/MiniRemote/RemoteModel.swift b/ios/MiniRemote/RemoteModel.swift
+index 019fe22..2ecb2bb 100644
+--- a/ios/MiniRemote/RemoteModel.swift
++++ b/ios/MiniRemote/RemoteModel.swift
+@@ -90,8 +90,10 @@ final class RemoteModel: ObservableObject {
+         Task { [weak self] in
+             for await k in stream {
+                 guard let self else { return }
+-                guard self.link == .ready, let a = self.adapter else { continue }
++                guard self.link == .ready, let a = self.adapter else { Trace.shared.log("key", "\(k) dropped: not connected (\(self.link))"); continue }
++                Trace.shared.log("key", "\(k)")
+                 do { try await a.send(k); self.txCount += 1 } catch {
++                    Trace.shared.error("key", "\(k) failed", error)
+                     if let u = error as? UserFacing, u.unsupported { self.feel.fire(.error); self.say(u.message); continue }
+                     // The socket died under us: reconnect quietly, then send this key again.
+                     guard let d = self.active else { continue }
+@@ -108,7 +110,8 @@ final class RemoteModel: ObservableObject {
+         Task { [weak self] in
+             var warned = false
+             for await op in ops {
+-                guard let self, self.link == .ready, let a = self.adapter else { continue }
++                guard let self, self.link == .ready, let a = self.adapter else { Trace.shared.log("text", "dropped: not connected"); continue }
++                Trace.shared.log("text", op.hasPrefix("\u{1}") ? "set box (\(op.count - 1) chars)" : op == "\u{8}" ? "backspace" : op == "\u{2}" ? "submit" : op.hasPrefix("\u{3}") ? "clear box" : "type \(op.count) chars")
+                 do {
+                     if op.hasPrefix("\u{1}") { try await a.setText(String(op.dropFirst())) }
+                     else if op == "\u{8}" { try await a.backspace() }
+@@ -117,6 +120,7 @@ final class RemoteModel: ObservableObject {
+                     else { try await a.typeText(op) }
+                     self.txCount += 1
+                 } catch {
++                    Trace.shared.error("text", "Typing failed", error)
+                     if !warned { warned = true; self.say((error as? UserFacing)?.message ?? "Couldn't type") }
+                 }
+             }
+@@ -250,6 +254,7 @@ final class RemoteModel: ObservableObject {
+     }
+ 
+     func say(_ t: String, _ key: RemoteKey? = nil, action: ToastAction? = nil) {
++        if key == nil { Trace.shared.log("toast", t) }
+         toast = t; toastKey = key; toastAction = action
+         toastTask?.cancel()
+         toastTask = Task { [weak self] in
+@@ -264,6 +269,7 @@ final class RemoteModel: ObservableObject {
+     /** The link broke by itself: reconnect quietly, a few tries, waiting longer each time. */
+     private func dropped(_ d: Device, _ a: RemoteAdapter) {
+         guard adapter === a, activeId == d.id else { return }
++        Trace.shared.log("link", "Connection to \(d.brand.label) at \(d.host) dropped (redial \(redials + 1))")
+         adapter = nil
+         guard redials < 4 else { link = .error; say("Lost connection to \(d.name)"); return }
+         let wait = [0.3, 1.5, 4, 8][redials]
+@@ -277,6 +283,42 @@ final class RemoteModel: ObservableObject {
+ 
+     func connect(_ d: Device) { connect(d, quiet: false) }
+ 
++    /* ------------------------------------------------------- troubleshooting log */
++
++    /** Settings › Troubleshooting log: starts a recording, headed by this iPhone's setup. */
++    func startLog() {
++        let s = settings
++        let tvs = devices.map { d in
++            "  \(d.id == activeId ? "*" : "-") \(d.brand.label) \"\(d.name)\"\(d.tvName.map { " (TV calls itself \"\($0)\")" } ?? "") at \(d.host) · paired: \(d.token != nil || d.pin != nil), wake address saved: \(d.mac != nil)"
++        }.joined(separator: "\n")
++        Trace.shared.start(header: "Phone Wi-Fi: \(Discovery.localPrefix() ?? "not on Wi-Fi") · link: \(link)\n" +
++            "Settings: control \(s.controlStyle), theme \(s.theme), auto keyboard \(s.autoKeyboard)\n" +
++            "TVs (* = current):\n\(tvs.isEmpty ? "  (none saved)" : tvs)")
++        say("Recording. Do what went wrong, then stop it at the top of the screen.")
++    }
++
++    /** Stops the recording and opens the share sheet with the file. */
++    func stopLogAndShare() {
++        let started = Trace.shared.stop()
++        Task.detached {
++            let url = Trace.shared.export(started: started)
++            await MainActor.run {
++                guard let url else { self.say("The log is empty"); return }
++                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
++                share.setValue("Mini Remote troubleshooting log", forKey: "subject")
++                guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else {
++                    self.say("Couldn't open the share sheet"); return
++                }
++                var top = root
++                while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
++                share.popoverPresentationController?.sourceView = top.view
++                top.present(share, animated: true)
++            }
++        }
++    }
++
++    func discardLog() { Trace.shared.discard(); say("Log deleted") }
++
+     /** What the connecting screen says while it works (e.g. looking for a TV that moved). */
+     @Published private(set) var connectNote: String?
+ 
+@@ -322,6 +364,7 @@ final class RemoteModel: ObservableObject {
+         let taken = Set(devices.filter { $0.id != d.id }.map(\.host))
+         let near = await Discovery.scan().filter { $0.brand == d.brand && $0.host != d.host && !taken.contains($0.host) }
+         if Task.isCancelled { return nil }
++        Trace.shared.log("link", "Looking for \(d.name) on the Wi-Fi: \(near.count) \(d.brand.label) TV(s) at other addresses \(near.map(\.host))")
+         let named = near.filter { sameTv(d, $0) }
+         let others = d.pin != nil ? near.filter { !sameTv(d, $0) } : []
+         for c in (named + others).prefix(3) {
+@@ -331,8 +374,9 @@ final class RemoteModel: ObservableObject {
+                 let a = try await open(m)
+                 if Task.isCancelled { a.close(); return nil }
+                 updateDevice(d.id) { $0.host = c.host; if $0.tvName == nil, !Discovery.generic(c.name) { $0.tvName = c.name } }
++                Trace.shared.log("link", "Found \(d.name) at its new address \(c.host)")
+                 return (m, a)
+-            } catch { continue }
++            } catch { Trace.shared.error("link", "Not it at \(c.host)", error); continue }
+         }
+         return nil
+     }
+@@ -347,6 +391,7 @@ final class RemoteModel: ObservableObject {
+         link = .connecting
+         lastError = nil
+         connectNote = nil
++        Trace.shared.log("link", "Connecting to \(d.brand.label) \"\(d.name)\" at \(d.host)\(quiet ? " (quietly)" : "") · paired: \(d.token != nil || d.pin != nil)")
+         let started = Date()
+         connectTask = Task { [weak self] in
+             guard let self else { return }
+@@ -364,9 +409,11 @@ final class RemoteModel: ObservableObject {
+             do {
+                 let a = try await self.open(d)
+                 if Task.isCancelled { a.close(); return }
++                Trace.shared.log("link", "Connected to \(d.host) in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                 finish(a, d)
+             } catch {
+                 if Task.isCancelled { return }
++                Trace.shared.error("link", "Connect to \(d.host) failed after \(Int(Date().timeIntervalSince(started) * 1000)) ms", error)
+                 let movable = Self.mayHaveMoved(error)
+                 if quiet && self.redials < 4 && movable {
+                     let wait = [0.3, 1.5, 4, 8][self.redials]
+@@ -575,6 +622,7 @@ final class RemoteModel: ObservableObject {
+         }
+         Task { [weak self] in
+             do { try await block(a); self?.txCount += 1 } catch {
++                Trace.shared.error("act", fail, error)
+                 self?.feel.fire(.error)
+                 self?.say((error as? UserFacing)?.message ?? fail)
+             }
+@@ -666,7 +714,8 @@ final class RemoteModel: ObservableObject {
+         let listed = appsFor == activeId && ids.contains { id in tvApps.contains { $0.id == id } }
+         act("Couldn't open \(name)") { a in
+             for id in ids {
+-                do { try await a.launchApp(id); return } catch is NotInstalled { continue }
++                Trace.shared.log("app", "Open \(name): trying \(id)")
++                do { try await a.launchApp(id); return } catch is NotInstalled { Trace.shared.log("app", "\(id) isn't installed"); continue }
+             }
+             throw UserFacing(listed ? "\(name) is on the TV but isn't installed yet. Open it once on the TV to finish installing it."
+                                     : "\(name) isn't installed on this TV. Install it from the TV's app store.")
+diff --git a/ios/MiniRemote/Trace.swift b/ios/MiniRemote/Trace.swift
+new file mode 100644
+index 0000000..d5cb578
+--- /dev/null
++++ b/ios/MiniRemote/Trace.swift
+@@ -0,0 +1,130 @@
++import Foundation
++import OSLog
++import UIKit
++
++/**
++ * Settings › Troubleshooting log: while it's on, what the app does (connects, keys sent, errors,
++ * messages shown) is written to a text file on the iPhone. Stop hands the file to the share
++ * sheet; nothing leaves the phone otherwise. The iOS twin of Android's Trace.kt.
++ *
++ * Never written: text typed to the TV (only its length), pairing tokens, certificate pins or
++ * MAC addresses. Lines are written on a background queue, and the file stops growing at
++ * 2 MB so a forgotten recording can't fill the phone.
++ */
++final class Trace: ObservableObject {
++    static let shared = Trace()
++    private static let maxBytes = 2 * 1024 * 1024
++    private let q = DispatchQueue(label: "trace")
++    private let dir: URL
++    private var file: URL { dir.appendingPathComponent("current.txt") }
++    private var full = false
++    private let stamp: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm:ss.SSS"; return f }()
++
++    /** Read on the main thread (the Settings row and the pill follow them). */
++    @Published private(set) var recording = false
++    @Published private(set) var since = Date()
++    @Published private(set) var size = 0
++    /** Read off the main thread by log(). */
++    private var on = false
++
++    private init() {
++        dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("logs", isDirectory: true)
++        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
++        let d = UserDefaults.standard
++        if d.bool(forKey: "trace.on"), FileManager.default.fileExists(atPath: file.path) {
++            on = true; recording = true
++            since = Date(timeIntervalSince1970: d.double(forKey: "trace.since"))
++            size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
++            full = size >= Self.maxBytes
++            log("app", "Started again (recording continues) · \(Self.appLine())")
++        }
++        // An Objective-C exception is the one crash an app can still write down.
++        NSSetUncaughtExceptionHandler { e in
++            Trace.shared.writeNow("CRASH \(e.name.rawValue): \(e.reason ?? "")\n" + e.callStackSymbols.prefix(40).joined(separator: "\n"))
++        }
++    }
++
++    func start(header: String) {
++        q.sync {
++            FileManager.default.createFile(atPath: file.path, contents: Data())
++            full = false
++        }
++        since = Date(); size = 0; recording = true; on = true
++        UserDefaults.standard.set(true, forKey: "trace.on")
++        UserDefaults.standard.set(since.timeIntervalSince1970, forKey: "trace.since")
++        log("app", "Recording started · \(Self.appLine())\n\(header)")
++    }
++
++    /** Stops recording (main thread); returns when it began, for [export]. */
++    func stop() -> Date {
++        if on { log("app", "Recording stopped") }
++        on = false; recording = false
++        UserDefaults.standard.set(false, forKey: "trace.on")
++        return since
++    }
++
++    /** Writes the file to share: this recording plus the app's own system log. Off the main thread. */
++    func export(started: Date) -> URL? {
++        return q.sync { () -> URL? in
++            guard var text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty else { return nil }
++            if let sys = Self.systemLog(since: started) { text += "\n\n===== System log (this app only) =====\n" + sys }
++            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmm"
++            let share = dir.appendingPathComponent("share", isDirectory: true)
++            try? FileManager.default.removeItem(at: share)
++            try? FileManager.default.createDirectory(at: share, withIntermediateDirectories: true)
++            let out = share.appendingPathComponent("MiniRemote-log-\(f.string(from: started)).txt")
++            return (try? text.write(to: out, atomically: true, encoding: .utf8)) != nil ? out : nil
++        }
++    }
++
++    /** Throws the recording away. */
++    func discard() {
++        on = false; recording = false; size = 0
++        UserDefaults.standard.set(false, forKey: "trace.on")
++        q.async { [dir, file] in try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: dir.appendingPathComponent("share")) }
++    }
++
++    /** One line: "12:03:04.512 [tag] text". Does nothing when not recording. */
++    func log(_ tag: String, _ text: String) {
++        guard on else { return }
++        let line = "\(stamp.string(from: Date())) [\(tag)] \(text)"
++        q.async { self.writeNow(line) }
++    }
++
++    /** An error with its type and description. */
++    func error(_ tag: String, _ what: String, _ e: Error) {
++        guard on else { return }
++        let ns = e as NSError
++        log(tag, "\(what): \(String(describing: type(of: e))) \(String(describing: e).prefix(300)) (\(ns.domain) \(ns.code))")
++    }
++
++    private func writeNow(_ line: String) {
++        guard !full, let h = try? FileHandle(forWritingTo: file) else { return }
++        defer { try? h.close() }
++        let end = (try? h.seekToEnd()) ?? 0
++        let data = Data((line + "\n").utf8)
++        if Int(end) + data.count > Self.maxBytes {
++            full = true
++            try? h.write(contentsOf: Data("… log is full (2 MB): stop and share it, then start again if you need more.\n".utf8))
++        } else { try? h.write(contentsOf: data) }
++        let n = Int((try? h.offset()) ?? 0)
++        DispatchQueue.main.async { self.size = n }
++    }
++
++    static func appLine() -> String {
++        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
++        var u = utsname(); uname(&u)
++        let model = withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
++        return "Mini Remote \(v) · iOS \(UIDevice.current.systemVersion) · \(model)"
++    }
++
++    /** This app's own lines from the system log since the recording began. */
++    private static func systemLog(since: Date) -> String? {
++        guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
++              let entries = try? store.getEntries(at: store.position(date: since)) else { return nil }
++        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm:ss.SSS"
++        let lines = entries.compactMap { $0 as? OSLogEntryLog }.suffix(1500).map { "\(f.string(from: $0.date)) \($0.subsystem) \($0.composedMessage)" }
++        let text = lines.joined(separator: "\n")
++        return text.isEmpty ? nil : String(text.suffix(400_000))
++    }
++}
+diff --git a/ios/MiniRemote/UI/DevicesSheet.swift b/ios/MiniRemote/UI/DevicesSheet.swift
+index 03de65c..7e56402 100644
+--- a/ios/MiniRemote/UI/DevicesSheet.swift
++++ b/ios/MiniRemote/UI/DevicesSheet.swift
+@@ -440,6 +440,7 @@ struct IconTile: View {
+  */
+ private struct SettingsPage: View {
+     @ObservedObject var vm: RemoteModel
++    @ObservedObject private var trace = Trace.shared
+     let accent: Color
+     @Binding var path: [Route]
+     @State private var open: String?
+@@ -488,6 +489,8 @@ private struct SettingsPage: View {
+                     SLine()
+                     row("questionmark.bubble", "Help & feedback") { open = "support" }
+                     SLine()
++                    row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
++                    SLine()
+                     row("info.circle", "About", version) { open = "about" }
+                 }
+                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
+@@ -518,6 +521,7 @@ func initialsOf(_ name: String) -> String {
+ /** The sheets behind the settings rows: each a short list with its title on the left. */
+ private struct SettingsSheets: View {
+     @ObservedObject var vm: RemoteModel
++    @ObservedObject private var trace = Trace.shared
+     let accent: Color
+     let which: String
+     let openLicenses: () -> Void
+@@ -681,6 +685,30 @@ private struct SettingsSheets: View {
+                     SLine()
+                     SRow(symbol: "sparkles", title: "Show the welcome again") { set { $0.onboarded = false; $0.toured = false }; dismiss() }
+                 }
++            case "log":
++                SheetTitle(title: "Troubleshooting log", sub: "Records what the app does while you repeat a problem, so it can be found and fixed.").padding(.top, 28)
++                SCard {
++                    if !trace.recording {
++                        SRow(symbol: "record.circle", title: "Start recording", sub: "Then do what went wrong", trailing: nil) { vm.startLog(); dismiss() }
++                    } else {
++                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
++                            let secs = max(0, Int(ctx.date.timeIntervalSince(trace.since)))
++                            HStack(spacing: 10) {
++                                RecDot()
++                                Text("Recording · \(secs < 60 ? "\(secs) s" : "\(secs / 60) min") · \((trace.size + 1023) / 1024) KB")
++                                    .font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink)
++                                Spacer()
++                            }
++                            .padding(.horizontal, 16).padding(.top, 16).accessibilityElement(children: .combine)
++                        }
++                        SRow(symbol: "square.and.arrow.up", title: "Stop and share", sub: "Opens the share sheet with the file", trailing: nil) {
++                            dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { vm.stopLogAndShare() }
++                        }
++                        SLine()
++                        SRow(symbol: "trash", title: "Stop and delete", trailing: nil) { vm.discardLog(); dismiss() }
++                    }
++                }
++                SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
+             case "backup":
+                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)
+                 SCard {
+@@ -787,3 +815,14 @@ private extension View {
+     /** For a page inside the TV sheet: its own sheet blurs the whole TV sheet, not just the page under its title bar. */
+     func coversSheet(_ on: Bool) -> some View { modifier(CoversSheet(on: on)) }
+ }
++
++/** A red dot that breathes slowly while a troubleshooting log records. */
++struct RecDot: View {
++    @State private var dim = false
++    var body: some View {
++        Circle().fill(Color(red: 1, green: 0.27, blue: 0.23)).frame(width: 9, height: 9)
++            .opacity(dim ? 0.35 : 1)
++            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true } }
++            .accessibilityHidden(true)
++    }
++}
+-- 
+2.43.0
+
