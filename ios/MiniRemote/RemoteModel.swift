@@ -65,6 +65,10 @@ final class RemoteModel: ObservableObject {
 
     private var adapter: RemoteAdapter?
     private var connectTask: Task<Void, Never>?
+    /** The Turn on in progress, and its TV: its connect attempts fail quietly. */
+    private var wakeTask: Task<Void, Never>?
+    private var wakingId: String?
+    private var wakeSeq = 0
     private var toastTask: Task<Void, Never>?
     private var nowTask: Task<Void, Never>?
     private var codeAnswer: CheckedContinuation<String?, Never>?
@@ -389,8 +393,8 @@ final class RemoteModel: ObservableObject {
                 self.lastError = msg
                 if (error as? UserFacing)?.repair == true {
                     self.say(msg, action: ToastAction(label: "Re-pair") { [weak self] in self?.repair(d) })
-                } else { self.say(msg) }
-                self.feel.fire(.error)
+                    self.feel.fire(.error)
+                } else if !self.waking(d) { self.say(msg); self.feel.fire(.error) }
             }
         }
     }
@@ -818,37 +822,101 @@ extension RemoteModel {
         case .LG: return "\(d.name) didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › Devices)."
         case .SAMSUNG: return "\(d.name) didn't turn on. On the TV, turn on Power On with Mobile (Settings › General › Network › Expert Settings)."
         case .ROKU: return "\(d.name) didn't turn on. On the TV, turn on Fast TV start (Settings › System › Power)."
+        case .ANDROID_TV: return "\(d.name) didn't answer. Use its own remote this time. If it keeps happening, turn on Network standby or Remote start in the TV's settings."
         default: return "\(d.name) didn't turn on. Use the TV's own remote this time."
         }
     }
 
-    /** Turns the TV on: its own power-on where it has one, else Wake-on-LAN with its saved network address; then connects. */
+    /** True while a Turn on is trying to reach [d]: its connect attempts fail quietly. */
+    fileprivate func waking(_ d: Device) -> Bool { wakingId == d.id && wakeTask != nil }
+
+    /** Linked to the TV: waits up to [seconds] for it to say whether it's on (Android TV says so just after connecting). */
+    private func powerState(_ a: RemoteAdapter, seconds: Double = 2.5) async -> Bool? {
+        let end = Date().addingTimeInterval(seconds)
+        while true {
+            if let on = await a.isOn() { return on }
+            if adapter !== a || Date() >= end { return nil }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
+
+    /**
+     * Turns the TV on. Linked to it in standby: its own power-on. Not linked (the app just opened,
+     * or the TV was just plugged in and the link dropped): Wake-on-LAN if its network address is
+     * known, and keep connecting for up to 40 s; once linked, a TV that says it's in standby is
+     * turned on over that link. This is what makes a first press work: before, a TV with no saved
+     * network address (every Android TV) gave up without trying to connect.
+     */
     func wake() {
         guard let d = active else { say("Choose a TV first"); return }
         feel.fire(.heavy)
-        Task {
-            // Connected while in standby: the TV can say when it's on.
-            let standby = link == .ready ? adapter : nil
-            if let a = standby, await a.powerOn() { say("Turning on \(d.name)"); tvOn = true; return }
-            guard let mac = d.mac else { say("\(d.name) can't be turned on from here yet. Connect once while it's on."); return }
-            let ok = await Task.detached { Wol.wake(mac: mac, host: d.host) }.value
-            guard ok else { say("Couldn't wake \(d.name) from this iPhone"); return }
-            say(standby != nil ? "Turning on \(d.name)…" : "Waking \(d.name)…")
-            if let a = standby {
-                // Still connected: wait for the TV to say it's on.
+        wakeTask?.cancel()
+        wakingId = d.id
+        wakeSeq += 1
+        let seq = wakeSeq
+        wakeTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.wakeSeq == seq { self.wakeTask = nil; self.wakingId = nil } }
+            let mac = d.mac
+            /** Wake-on-LAN, when the TV's network address is known. */
+            func magic() async -> Bool {
+                guard let mac else { return false }
+                let host = self.devices.first { $0.id == d.id }?.host ?? d.host
+                return await Task.detached { Wol.wake(mac: mac, host: host) }.value
+            }
+            /** Linked: true once the TV is on, or turns itself on now. False: it's in standby and can't. */
+            func onOrTurnOn(_ a: RemoteAdapter) async -> Bool {
+                switch await self.powerState(a) {
+                case true?: self.tvOn = true; return true
+                case false?:
+                    guard await a.powerOn() else { return false }
+                    self.tvOn = true; self.say("Turning on \(d.name)"); return true
+                case nil:
+                    // It can't tell: it answered, so it's most likely awake. Wake-on-LAN too, in case it's in standby.
+                    _ = await magic()
+                    if self.tvOn == nil { self.tvOn = true }
+                    return true
+                }
+            }
+            /** Linked in standby, with Wake-on-LAN sent: wait for the TV to say it's on. */
+            func awaitOn(_ a: RemoteAdapter) async {
                 for _ in 0..<6 {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
-                    guard adapter === a else { return }
-                    let on = await a.isOn() ?? tvOn
-                    if on == true { tvOn = true; return }
+                    guard self.adapter === a, !Task.isCancelled else { return }
+                    if await a.isOn() == true { self.tvOn = true; return }
                 }
-                if tvOn == false { say(wakeHint(d)) }
-                return
+                self.say(self.wakeHint(d))
             }
-            for _ in 0..<6 {
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                if link == .ready { return }
-                if link != .connecting { connect(d) }
+
+            if self.link == .ready, let a = self.adapter {
+                if await onOrTurnOn(a) { return }
+                guard await magic() else { self.say(self.wakeHint(d)); return }
+                self.say("Turning on \(d.name)…")
+                await awaitOn(a); return
+            }
+
+            var sent = await magic()
+            self.say(sent ? "Waking \(d.name)…" : "Turning on \(d.name)…")
+            // A TV joins the network a few seconds after waking; one just plugged in can take much longer.
+            let until = Date().addingTimeInterval(40)
+            var tick = 0
+            while Date() < until {
+                if Task.isCancelled || self.activeId != d.id { return }
+                if self.link == .ready, let a = self.adapter {
+                    if await onOrTurnOn(a) { return }
+                    guard sent else { self.say(self.wakeHint(d)); return }
+                    await awaitOn(a); return
+                }
+                if self.link != .connecting { self.redials = 0; self.connect(d, quiet: true) }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                // The packet can be missed while the TV's network is still starting: send it again.
+                tick += 1
+                if tick % 4 == 0, mac != nil { sent = await magic() || sent }
+            }
+            if self.link != .ready, !Task.isCancelled {
+                self.say(mac == nil && d.brand != .ANDROID_TV
+                    ? "Couldn't reach \(d.name). Turn it on with its own remote once; after that the app can wake it."
+                    : self.wakeHint(d))
             }
         }
     }

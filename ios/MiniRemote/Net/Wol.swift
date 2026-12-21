@@ -22,7 +22,9 @@ enum Wol {
         var packet = [UInt8](repeating: 0xFF, count: 6)
         for _ in 0..<16 { packet += m }
         let parts = host.split(separator: ".")
-        let targets = (parts.count == 4 ? ["\(parts[0]).\(parts[1]).\(parts[2]).255"] : []) + ["255.255.255.255"]
+        // The TV's last address first: iOS may refuse broadcasts from an app without the
+        // multicast entitlement, and a TV that sleeps with its network on still gets it.
+        let targets = (parts.count == 4 ? [host, "\(parts[0]).\(parts[1]).\(parts[2]).255"] : []) + ["255.255.255.255"]
         let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         guard fd >= 0 else { return false }
         defer { close(fd) }
