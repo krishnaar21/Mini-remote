@@ -116,7 +116,7 @@ internal val Fill2 = Color(0xFF2A2A2B)
 internal val OkGreen = Color(0xFF4DDC88)
 internal val SwitchOn = Color(0xFF34C759)
 internal val DangerBg = Color(0xFF3A1E1E)
-internal val DangerInk = Color(0xFFFF8A8A)
+internal val DangerInk get() = if (Look.p.light) Color(0xFFC4291C) else Color(0xFFFF8A8A)
 
 /* ------------------------------------------------------------------ pages */
 
@@ -1063,20 +1063,34 @@ fun KeyboardSheet(vm: RemoteVM, accent: Color, openSearch: Boolean = true, start
                                 )
                             }
                         }
+                        // Empty box: the mic. Once something's typed it becomes Send, which runs the search.
+                        val typed = !voice.on && text.isNotBlank()
+                        val sendFill by androidx.compose.animation.animateColorAsState(
+                            when { typed -> T.Ink; voice.on -> accent.copy(alpha = 0.25f); else -> M.High }, label = "send")
                         Box(
                             Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
-                                .background(if (voice.on) accent.copy(alpha = 0.25f) else M.High)
-                                .clickable(onClickLabel = if (voice.on) "stop voice" else "voice mode", role = Role.Button) { mic() }
-                                .semantics { contentDescription = "Voice" },
+                                .background(sendFill)
+                                .clickable(onClickLabel = if (typed) "search" else if (voice.on) "stop voice" else "voice mode", role = Role.Button) {
+                                    if (typed) submit() else mic()
+                                }
+                                .semantics { contentDescription = if (typed) "Search" else "Voice" },
                             contentAlignment = Alignment.Center,
-                        ) { LineIcon(if (voice.on) Ico.CLOSE else Ico.MIC, if (voice.on) accent else T.Ink, 22.dp) }
+                        ) {
+                            androidx.compose.animation.Crossfade(if (typed) 2 else if (voice.on) 1 else 0, label = "mic-send") { m ->
+                                when (m) {
+                                    2 -> LineIcon(Ico.SEND, if (Look.p.light) Color.White else Color(0xFF111111), 22.dp, stroke = 2.4f)
+                                    1 -> LineIcon(Ico.CLOSE, accent, 22.dp)
+                                    else -> LineIcon(Ico.MIC, T.Ink, 22.dp)
+                                }
+                            }
+                        }
                     }
                     // 2 · One line on what happens.
                     Text(
                         when {
                             voice.on -> "Speak: it's searched when you stop."
                             voice.error != null -> voice.error!!
-                            else -> "Typed on the TV as you go. Search on the keyboard to run it."
+                            else -> "Typed on the TV as you go. Send to search."
                         },
                         color = Muted, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
