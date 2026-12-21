@@ -157,6 +157,13 @@ fun AppShell(vm: RemoteVM) {
     var more by remember { mutableStateOf(false) }
     // The TV focused a text box (login, search): open the typing sheet, without pressing Search again.
     LaunchedEffect(vm.keyboardAsk) { if (vm.keyboardAsk > 0 && !keys) { keysFromTv = true; keys = true } }
+    // Take the tour (or Show the welcome again) in Settings: close the sheets so it starts at once,
+    // on the first page of keys.
+    var wasToured by remember { mutableStateOf(vm.settings.toured) }
+    LaunchedEffect(vm.settings.toured) {
+        if (wasToured && !vm.settings.toured) { sheet = null; more = false; keys = false; apps = false; keyPager.scrollToPage(0) }
+        wasToured = vm.settings.toured
+    }
     val style = vm.settings.controlStyle
     // Dial or trackpad is a setting; the tray's 123 key swaps in the number pad for a while.
     var numpad by remember { mutableStateOf(false) }
