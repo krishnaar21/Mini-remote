@@ -219,7 +219,7 @@ fun KeyRows(vm: RemoteVM, accent: Color, numpad: Boolean, onNumpad: () -> Unit, 
             // Live TV (a set-top box: Tata Play, Airtel, Dish TV…): Mute where Play / Pause would be.
             if (tv) StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
             else StripKey(accent, if (vm.playing) "Pause" else "Play", k, ico = if (vm.playing) Ico.PAUSE else Ico.PLAY_ONLY, enabled = vm.can(RemoteKey.PLAY_PAUSE), onDisabled = { vm.explain(RemoteKey.PLAY_PAUSE) }) { vm.press(RemoteKey.PLAY_PAUSE) }
-            StripKey(accent, "Search", k, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
+            Box(Modifier.coach("search")) { StripKey(accent, "Search", k, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (tv) {
@@ -229,9 +229,9 @@ fun KeyRows(vm: RemoteVM, accent: Color, numpad: Boolean, onNumpad: () -> Unit, 
             } else {
                 StripKey(accent, "Volume down", k, ico = Ico.VOL_MINUS, enabled = vm.can(RemoteKey.VOL_DOWN), onDisabled = { vm.explain(RemoteKey.VOL_DOWN) }) { vm.press(RemoteKey.VOL_DOWN, quiet = true) }
                 StripKey(accent, "Volume up", k, ico = Ico.VOL_PLUS, enabled = vm.can(RemoteKey.VOL_UP), onDisabled = { vm.explain(RemoteKey.VOL_UP) }) { vm.press(RemoteKey.VOL_UP, quiet = true) }
-                VoiceKey(vm, k)
+                Box(Modifier.coach("voice")) { VoiceKey(vm, k) }
             }
-            StripKey(accent, "More: keys, inputs and apps", k, ico = Ico.MORE, onClick = openMore)
+            Box(Modifier.coach("more")) { StripKey(accent, "More: keys, inputs and apps", k, ico = Ico.MORE, onClick = openMore) }
         }
     }
     }
@@ -457,8 +457,8 @@ fun TouchQuickKeys(vm: RemoteVM, accent: Color, w: Dp, openKeys: () -> Unit, ope
         StripKey(accent, if (vm.muted) "Unmute" else "Mute", k, icoSize = k * 0.36f, ico = if (vm.muted) Ico.SPEAKER_MUTED else Ico.SPEAKER, enabled = vm.can(RemoteKey.MUTE), onDisabled = { vm.explain(RemoteKey.MUTE) }) { vm.press(RemoteKey.MUTE) }
         StripKey(accent, "Input", k, icoSize = k * 0.36f, ico = Ico.INPUT, enabled = vm.can(RemoteKey.INPUT), onDisabled = { vm.explain(RemoteKey.INPUT) }) { vm.press(RemoteKey.INPUT) }
         StripKey(accent, "All apps", k, icoSize = k * 0.36f, ico = Ico.GRID) { openApps(false) }
-        StripKey(accent, "Search", k, icoSize = k * 0.36f, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys)
-        StripKey(accent, "More: keys, inputs and apps", k, icoSize = k * 0.36f, ico = Ico.MORE, onClick = openMore)
+        Box(Modifier.coach("search")) { StripKey(accent, "Search", k, icoSize = k * 0.36f, ico = Ico.SEARCH, enabled = vm.can(RemoteKey.HOME), onDisabled = { vm.explain(RemoteKey.HOME) }, onClick = openKeys) }
+        Box(Modifier.coach("more")) { StripKey(accent, "More: keys, inputs and apps", k, icoSize = k * 0.36f, ico = Ico.MORE, onClick = openMore) }
     }
 }
 

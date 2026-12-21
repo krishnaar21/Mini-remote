@@ -330,7 +330,7 @@ fun AppShell(vm: RemoteVM) {
             // A pretend TV for the tour, so the remote shows as it does when connected
             // (volume ring, what's playing); it's gone again as soon as the tour ends.
             androidx.compose.runtime.DisposableEffect(Unit) { vm.startDemo(); onDispose { vm.endDemo() } }
-            CoachTour(accent) {
+            CoachTour(accent, style) {
                 vm.update(vm.settings.copy(toured = true))
                 vm.endDemo()
                 if (vm.active == null) sheet = Page.Devices
