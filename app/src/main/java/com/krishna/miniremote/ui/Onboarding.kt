@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -196,18 +197,18 @@ private val PADS = setOf("trackpad", "touch")
 
 /** The tour, in screen order: top bar, the middle, the keys, the bottom line, then Settings. */
 private val STEPS = listOf(
-    Step("tv", "Your TV", "This is a demo TV for the tour. Afterwards, tap here to find and pair your own TV. The dot is green when it's connected, yellow while it connects."),
-    Step("power", "Power", "Turns the TV off (it asks first). When the TV is off, tap it to turn it back on, where the TV allows."),
-    Step("dial", "Move and select", "Tap the arrows or swipe across the dial to move, and tap OK to select. Double-tap OK to mute; hold it to talk to the TV.", round = true, styles = setOf("dial")),
-    Step("dial", "Volume ring", "The thin ring round the dial is the volume: the coloured arc shows how loud the TV is (24 here). Run your finger round it to turn it up or down.", round = true, styles = setOf("dial")),
-    Step("dial", "Swipe to move", "Slide your finger on the pad to move, one step at a time, tap it to select and hold it to talk. Slide two fingers up or down for volume, sideways for channels.", styles = PADS),
-    Step("search", "Search and type", "Opens a search box: type with your phone's keyboard and the text goes to the TV. It also opens by itself when the TV asks for a password or a name.", round = true),
-    Step("voice", "Talk to your TV", "Tap and speak, or hold while you talk and let go. Your TV's assistant searches and answers, so you don't need to type.", round = true),
-    Step("more", "More", "Everything else: subtitles and audio, the TV's menu and channels, inputs (HDMI), the sleep timer and all your apps.", round = true),
-    Step("keys", "Swipe for more keys", "Swipe these circles sideways for more keys (rewind, sleep timer…), then your quick access apps. Hold an app to move it.", styles = setOf("dial", "trackpad")),
-    Step("keys", "Home, Back and volume", "Home and Play on the left, a big Back in the middle, and volume on the right (channels on live TV).", styles = setOf("touch")),
-    Step("pills", "Pages", "Shows which page of circles you're on; tap it for the next page. What's playing shows on this line too."),
-    Step("tv", "Settings", "Tap your TV's name, then the gear, to change the remote: dial, trackpad or touch, colours, quick access apps, haptics and more. You can replay this tour from Settings › Help & feedback."),
+    Step("tv", "Your TV", "Tap to find and pair your TV. A green dot means it's connected."),
+    Step("power", "Power", "Turns the TV off, or back on."),
+    Step("dial", "Move and select", "Swipe or tap the arrows to move. Tap OK to select, hold it to talk.", round = true, styles = setOf("dial")),
+    Step("dial", "Volume", "Run your finger round the ring to change the volume.", round = true, styles = setOf("dial")),
+    Step("dial", "Swipe to move", "Slide to move, tap to select. Two fingers up or down for volume.", styles = PADS),
+    Step("search", "Search", "Type on your phone and it goes to the TV.", round = true),
+    Step("voice", "Voice", "Tap and speak to search by voice.", round = true),
+    Step("more", "More", "Subtitles, inputs, sleep timer and all your apps.", round = true),
+    Step("keys", "More keys", "Swipe sideways for more keys and your apps.", styles = setOf("dial", "trackpad")),
+    Step("keys", "Home, Back and volume", "The keys you use most, always in reach.", styles = setOf("touch")),
+    Step("pills", "Pages", "Tap for the next page of keys."),
+    Step("tv", "Settings", "Tap your TV, then the gear, to change the remote's style, colours and apps."),
 )
 
 /**
@@ -219,19 +220,30 @@ private val STEPS = listOf(
 fun CoachTour(accent: Color, style: String, onDone: () -> Unit) {
     var i by remember { mutableIntStateOf(0) }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    var screenW by remember { mutableFloatStateOf(0f) }
     val steps = STEPS.filter { (it.styles == null || style in it.styles) && Coach.rects[it.id] != null }
     if (steps.isEmpty()) { onDone(); return }
     val step = steps[i.coerceAtMost(steps.lastIndex)]
     val r = Coach.rects[step.id]?.translate(-origin) ?: Rect.Zero
     val density = LocalDensity.current
-    val pad = with(density) { 10.dp.toPx() }
-    val hole = if (step.round) {
-        val rad = maxOf(r.width, r.height) / 2f + pad
-        Rect(r.center.x - rad, r.center.y - rad, r.center.x + rad, r.center.y + rad)
-    } else r.inflate(pad)
+    // The spotlight: the part with the same gap on every side (10 dp, less when it's near the
+    // screen's edges), and never closer than 8 dp to them, so the outline is never cut off.
+    val (edge, padMax, padMin) = with(density) { Triple(8.dp.toPx(), 10.dp.toPx(), 2.dp.toPx()) }
+    val base = if (step.round) {
+        val half = maxOf(r.width, r.height) / 2f
+        Rect(r.center.x - half, r.center.y - half, r.center.x + half, r.center.y + half)
+    } else r
+    val room = if (screenW > 0f) minOf(base.left - edge, screenW - edge - base.right) else padMax
+    val hole = base.inflate(room.coerceIn(padMin, padMax)).let { h ->
+        if (screenW <= 0f) h
+        else if (step.round) {
+            val rad = minOf(h.width / 2f, h.center.x - edge, screenW - edge - h.center.x).coerceAtLeast(0f)
+            Rect(h.center.x - rad, h.center.y - rad, h.center.x + rad, h.center.y + rad)
+        } else Rect(maxOf(h.left, edge), h.top, minOf(h.right, screenW - edge), h.bottom)
+    }
     val shown by animateFloatAsState(1f, tween(250), label = "coach")
     fun next() { if (i >= steps.lastIndex) onDone() else i++ }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot(); screenW = it.size.width.toFloat() }
         .pointerInput(i) { detectTapGestures { next() } }) {
         // The dim, with the spotlight cut out of it.
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = shown }) {
