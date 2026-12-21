@@ -123,23 +123,25 @@ struct CoachTour: View {
     let style: String
     let onDone: () -> Void
     @State private var i = 0
+    /** The card's measured height: it grows with its text, so the buttons always sit inside it. */
+    @State private var cardH: CGFloat = 170
 
     private static let pads: Set<String> = ["trackpad", "touch"]
 
     /** The tour, in screen order: top bar, the middle, the keys, the bottom line, then Settings. nil styles: every style. */
     private static let steps: [(id: String, title: String, text: String, round: Bool, styles: Set<String>?)] = [
-        ("tv", "Your TV", "This is a demo TV for the tour. Afterwards, tap here to find and pair your own TV. The dot is green when it's connected, yellow while it connects.", false, nil),
-        ("power", "Power", "Turns the TV off (it asks first). When the TV is off, tap it to turn it back on, where the TV allows.", true, nil),
-        ("dial", "Move and select", "Tap the arrows or swipe across the dial to move, and tap OK to select. Double-tap OK to mute; hold it to talk to the TV.", true, ["dial"]),
-        ("dial", "Volume ring", "The thin ring round the dial is the volume: the coloured arc shows how loud the TV is (24 here). Run your finger round it to turn it up or down.", true, ["dial"]),
-        ("dial", "Swipe to move", "Slide your finger on the pad to move, one step at a time; tap it to select and hold it to talk. Slide two fingers up or down for volume, sideways for channels.", false, pads),
-        ("search", "Search and type", "Opens a search box: type with your iPhone's keyboard and the text goes to the TV. It also opens by itself when the TV asks for a password or a name.", true, nil),
-        ("voice", "Talk to your TV", "Tap and speak. Your TV's assistant searches and answers, so you don't need to type.", true, nil),
-        ("more", "More", "Everything else: subtitles and audio, the TV's menu and channels, inputs (HDMI), the sleep timer and all your apps.", true, nil),
-        ("keys", "Swipe for more keys", "Swipe these circles sideways for more keys (skip, sleep timer…), then your quick access apps. Drag an app onto another to move it.", false, ["dial", "trackpad"]),
-        ("keys", "Home, Back and volume", "Home and Play on the left, a big Back in the middle, and volume on the right (channels on live TV).", false, ["touch"]),
-        ("pills", "Pages", "Shows which page of circles you're on: tap it for the next one. What's playing shows on this line too.", false, nil),
-        ("tv", "Settings", "Tap your TV's name, then the gear, to change the remote: dial, trackpad or touch, colours, quick access apps, haptics and more. You can replay this tour from Settings › Help & feedback.", false, nil),
+        ("tv", "Your TV", "Tap to find and pair your TV. A green dot means it's connected.", false, nil),
+        ("power", "Power", "Turns the TV off, or back on.", true, nil),
+        ("dial", "Move and select", "Swipe or tap the arrows to move. Tap OK to select, hold it to talk.", true, ["dial"]),
+        ("dial", "Volume", "Run your finger round the ring to change the volume.", true, ["dial"]),
+        ("dial", "Swipe to move", "Slide to move, tap to select. Two fingers up or down for volume.", false, pads),
+        ("search", "Search", "Type on your iPhone and it goes to the TV.", true, nil),
+        ("voice", "Voice", "Tap and speak to search by voice.", true, nil),
+        ("more", "More", "Subtitles, inputs, sleep timer and all your apps.", true, nil),
+        ("keys", "More keys", "Swipe sideways for more keys and your apps.", false, ["dial", "trackpad"]),
+        ("keys", "Home, Back and volume", "The keys you use most, always in reach.", false, ["touch"]),
+        ("pills", "Pages", "Tap for the next page of keys.", false, nil),
+        ("tv", "Settings", "Tap your TV, then the gear, to change the remote's style, colours and apps.", false, nil),
     ]
 
     var body: some View {
@@ -148,12 +150,23 @@ struct CoachTour: View {
             if steps.isEmpty { Color.clear.onAppear(perform: onDone) } else {
                 let s = steps[min(i, steps.count - 1)]
                 let r = rects[s.id] ?? .zero
+                // The spotlight: the part with the same gap on every side (10 pt, less near the
+                // screen's edges), never closer than 8 pt to them, so the outline is never cut off.
                 let hole: CGRect = {
-                    if s.round { let rad = max(r.width, r.height) / 2 + 10; return CGRect(x: r.midX - rad, y: r.midY - rad, width: rad * 2, height: rad * 2) }
-                    return r.insetBy(dx: -10, dy: -10)
+                    let w = g.size.width, edge: CGFloat = 8
+                    let half = max(r.width, r.height) / 2
+                    let base = s.round ? CGRect(x: r.midX - half, y: r.midY - half, width: half * 2, height: half * 2) : r
+                    let pad = min(10, max(2, min(base.minX - edge, w - edge - base.maxX)))
+                    let h = base.insetBy(dx: -pad, dy: -pad)
+                    if s.round {
+                        let rad = max(0, min(h.width / 2, h.midX - edge, w - edge - h.midX))
+                        return CGRect(x: h.midX - rad, y: h.midY - rad, width: rad * 2, height: rad * 2)
+                    }
+                    let l = max(h.minX, edge), rr = min(h.maxX, w - edge)
+                    return CGRect(x: l, y: h.minY, width: max(0, rr - l), height: h.height)
                 }()
                 let corner = s.round ? hole.width / 2 : 24
-                let below = hole.maxY + 220 < g.size.height
+                let below = hole.maxY + 16 + cardH + 8 < g.size.height
                 ZStack(alignment: .topLeading) {
                     // The dim, with the spotlight cut out (even-odd fill; reaching past the safe area).
                     Path { p in
@@ -165,7 +178,7 @@ struct CoachTour: View {
                         .frame(width: hole.width, height: hole.height).position(x: hole.midX, y: hole.midY)
                     card(s.title, s.text, number: min(i, steps.count - 1) + 1, of: steps.count, last: i >= steps.count - 1)
                         .frame(width: g.size.width - 40)
-                        .position(x: g.size.width / 2, y: below ? hole.maxY + 16 + 95 : hole.minY - 16 - 95)
+                        .position(x: g.size.width / 2, y: below ? hole.maxY + 16 + cardH / 2 : max(cardH / 2 + 8, hole.minY - 16 - cardH / 2))
                         .id(i)
                         .transition(.opacity)
                 }
@@ -200,9 +213,17 @@ struct CoachTour: View {
             .padding(.top, 14)
         }
         .padding(20)
-        .frame(height: 190, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { p in Color.clear.preference(key: CardHeightKey.self, value: p.size.height) })
+        .onPreferenceChange(CardHeightKey.self) { if $0 > 0 { cardH = $0 } }
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.sheet))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(T.line, lineWidth: 1))
         .accessibilityElement(children: .contain)
     }
+}
+
+/** The tour card's height, measured so it can sit just under (or over) the spotlight. */
+private struct CardHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
