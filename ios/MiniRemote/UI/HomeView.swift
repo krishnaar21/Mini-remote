@@ -129,11 +129,7 @@ struct HomeView: View {
         ZStack(alignment: .topLeading) {
             Group {
                 if touchStyle {
-                    // The pad fills its side, so its row of keys sits here, over the big ones.
-                    VStack(spacing: 22) {
-                        touchRow(width: KEYROW_W, size: TouchKeys.small(KEYROW_W), captions: true)
-                        TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
-                    }
+                    TouchGrid(vm: vm, width: KEYROW_W, right: l.right, openKeys: openKeys, openMore: openMore, openApps: { openApps(false) })
                 } else {
                     KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                 }
@@ -247,20 +243,20 @@ struct HomeView: View {
     }
 
     /** Touch style: Mute, Input, Apps, Search and More in a row under the pad. */
-    private func touchRow(width: CGFloat, size: CGFloat, captions: Bool = false) -> some View {
+    private func touchRow(width: CGFloat, size: CGFloat) -> some View {
         HStack(spacing: 0) {
             GlassKey(symbol: vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: vm.muted ? "Unmute" : "Mute", size: size, icon: 17,
-                     enabled: vm.can(.mute), onDisabled: { vm.explain(.mute) }) { vm.press(.mute) }.captioned(vm.muted ? "Unmute" : "Mute", captions, on: vm.can(.mute))
+                     enabled: vm.can(.mute), onDisabled: { vm.explain(.mute) }) { vm.press(.mute) }
             Spacer(minLength: 0)
             GlassKey(symbol: "rectangle.portrait.and.arrow.right", label: "Input", size: size, icon: 17,
-                     enabled: vm.can(.input), onDisabled: { vm.explain(.input) }) { vm.press(.input) }.captioned("Input", captions, on: vm.can(.input))
+                     enabled: vm.can(.input), onDisabled: { vm.explain(.input) }) { vm.press(.input) }
             Spacer(minLength: 0)
-            GlassKey(symbol: "square.grid.2x2", label: "All apps", size: size, icon: 18) { openApps(false) }.captioned("Apps", captions)
+            GlassKey(symbol: "square.grid.2x2", label: "All apps", size: size, icon: 18) { openApps(false) }
             Spacer(minLength: 0)
             GlassKey(symbol: "magnifyingglass", label: "Search", size: size, icon: 19,
-                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search").captioned("Search", captions, on: vm.can(.home))
+                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search")
             Spacer(minLength: 0)
-            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore).coach("more").captioned("More", captions)
+            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore).coach("more")
         }
         .frame(width: width)
     }
@@ -462,6 +458,101 @@ struct TouchKeys: View {
             }
         }
         .frame(width: width)
+    }
+}
+
+/**
+ * The Touch style's keys in landscape: a full grid of four columns and three rows, all named, as
+ * wide as the line above it. Back is a wide pill in the bottom corner under the free thumb, and
+ * volume (channels on live TV) a tall one at the other end, by the pad; left hand mirrors both.
+ */
+struct TouchGrid: View {
+    @ObservedObject var vm: RemoteModel
+    let width: CGFloat
+    let right: Bool
+    let openKeys: () -> Void
+    let openMore: () -> Void
+    let openApps: () -> Void
+
+    var body: some View {
+        let size = (width * 0.19).rounded()
+        let gap = (width - size * 4) / 3
+        let row: CGFloat = 14, name: CGFloat = 21
+        let live = vm.nowOn?.live == true || vm.boxMode
+        VStack(spacing: row) {
+            HStack(spacing: gap) {
+                key("magnifyingglass", "Search", size, .home, say: "Search", action: openKeys).coach("search")
+                key("mic.fill", "Voice", size, .home, say: "Voice assistant", active: vm.listening) { vm.openAssistant() }.coach("voice")
+                key("square.grid.2x2", "Apps", size, nil, say: "All apps", action: openApps)
+                key("ellipsis", "More", size, nil, say: "More: keys, inputs and apps", action: openMore).coach("more")
+            }
+            HStack(alignment: .top, spacing: gap) {
+                if !right { rocker(live, size, size * 2 + name + row) }
+                VStack(alignment: right ? .leading : .trailing, spacing: row) {
+                    HStack(spacing: gap) {
+                        // Dish TV mode: Menu and Guide where Home and Play are (Home would leave the box's input).
+                        if vm.boxMode {
+                            key("line.3.horizontal", "Menu", size, .menu) { vm.press(.menu) }
+                            key("list.bullet.rectangle", "Guide", size, .guide) { vm.press(.guide) }
+                        } else {
+                            key("tv", "Home", size, .home) { vm.press(.home) }
+                            key(vm.playing ? "pause.fill" : "play.fill", vm.playing ? "Pause" : "Play", size, .playPause) { vm.press(.playPause) }
+                        }
+                        key(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", size, .mute) { vm.press(.mute) }
+                    }
+                    HStack(spacing: gap) {
+                        if right { back(size, gap) }
+                        key("rectangle.portrait.and.arrow.right", "Input", size, .input) { vm.press(.input) }
+                        if !right { back(size, gap) }
+                    }
+                }
+                if right { rocker(live, size, size * 2 + name + row) }
+            }
+            .coach("keys")
+        }
+        .frame(width: width)
+    }
+
+    private func key(_ symbol: String, _ name: String, _ size: CGFloat, _ needs: RemoteKey?, say: String? = nil, active: Bool = false, action: @escaping () -> Void) -> some View {
+        let on = needs.map { vm.can($0) } ?? true
+        return GlassKey(symbol: symbol, label: say ?? name, size: size, icon: 20, active: active, enabled: on, onDisabled: { if let needs { vm.explain(needs) } }, action: action)
+            .captioned(name, true, on: on)
+    }
+
+    private func back(_ size: CGFloat, _ gap: CGFloat) -> some View {
+        let on = vm.can(.back)
+        return Button { if on { vm.press(.back) } else { vm.explain(.back) } } label: {
+            Image(systemName: "chevron.left").font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(T.ink.opacity(on ? 1 : 0.32))
+                .frame(width: size * 2 + gap, height: size).contentShape(Capsule())
+        }
+        .buttonStyle(KeyPill())
+        .accessibilityLabel("Back").accessibilityHint(on ? "" : "Not available right now")
+        .captioned("Back", true, on: on)
+    }
+
+    @ViewBuilder private func rocker(_ live: Bool, _ size: CGFloat, _ height: CGFloat) -> some View {
+        if live {
+            TouchRocker(word: "", upLabel: "Channel up", downLabel: "Channel down", width: size, height: height,
+                        enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) },
+                        onUp: { vm.press(.chUp) }, onDown: { vm.press(.chDown) })
+                .captioned("Channel", true, on: vm.can(.chUp))
+        } else {
+            TouchRocker(word: "", upLabel: "Volume up", downLabel: "Volume down", width: size, height: height,
+                        enabled: vm.can(.volUp), onDisabled: { vm.explain(.volUp) },
+                        onUp: { vm.press(.volUp, quiet: true) }, onDown: { vm.press(.volDown, quiet: true) })
+                .captioned("Volume", true, on: vm.can(.volUp))
+        }
+    }
+}
+
+/** A wide key's look: the round keys' fill, a little smaller while pressed. */
+private struct KeyPill: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Capsule().fill(configuration.isPressed ? T.container : T.key)).depth(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

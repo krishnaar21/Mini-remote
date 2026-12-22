@@ -242,7 +242,7 @@ extension ContentView {
     /** SHOT=<screen> opens one screen with a pretend TV, for the CI screenshot run. */
     func screenshot() {
         guard let s = ProcessInfo.processInfo.environment["SHOT"] else { return }
-        vm.screenshotDemo(trackpad: s == "trackpad", cards: false, live: s == "live")
+        vm.screenshotDemo(trackpad: s == "trackpad", cards: false, live: s == "live" || s == "touchlive")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             switch s {
             case "more": showMore = true
@@ -251,7 +251,8 @@ extension ContentView {
             case "sleep": showSleep = true
             case "homeicons": showIcons = true
             case "depth": var st = vm.settings; st.depth = true; vm.update(st)
-            case "touch": var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
+            case "touchtour": var st = vm.settings; st.controlStyle = "touch"; st.toured = false; vm.update(st)
+            case "touch", "touchlive": var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
             case "touchdepth": var st = vm.settings; st.controlStyle = "touch"; st.depth = true; vm.update(st)
             case "welcome": var st = vm.settings; st.onboarded = false; vm.update(st)
             case "tour": var st = vm.settings; st.toured = false; vm.update(st)
