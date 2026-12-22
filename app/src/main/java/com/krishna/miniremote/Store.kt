@@ -8,7 +8,7 @@ class Store(ctx: Context) {
 
     /** Saved TVs (with their pairing tokens and pins), encrypted with [Vault]. Older plain copies are moved over. */
     fun loadDevices(): List<Device> {
-        p.getString("devices_v", null)?.let { return Device.listFromJson(Vault.open(it)) }
+        p.getString("devices_v", null)?.let { sealed -> Vault.open(sealed)?.let { return Device.listFromJson(it) } }
         val legacy = p.getString("devices", null) ?: return emptyList()
         val l = Device.listFromJson(legacy)
         saveDevices(l)
@@ -16,9 +16,13 @@ class Store(ctx: Context) {
     }
     fun saveDevices(l: List<Device>) {
         val e = p.edit().remove("devices")
-        runCatching { Vault.seal(Device.listToJson(l)) }
-            .onSuccess { e.putString("devices_v", it) }
-            .onFailure { e.putString("devices", Device.listToJson(l)) } // no Keystore: still app-private
+        // The Keystore can fail for a moment on some phones, so try twice.
+        val sealed = runCatching { Vault.seal(Device.listToJson(l)) }.recoverCatching { Vault.seal(Device.listToJson(l)) }
+        sealed.onSuccess { e.putString("devices_v", it) }
+            // No working Keystore: keep the TVs but never write a pairing token unencrypted (the TV asks
+            // to allow this phone again). The pin stays: it's a public fingerprint, and dropping it
+            // would stop the app noticing an impostor.
+            .onFailure { e.remove("devices_v").putString("devices", Device.listToJson(l.map { d -> d.copy(token = null) })) }
         e.apply()
     }
 

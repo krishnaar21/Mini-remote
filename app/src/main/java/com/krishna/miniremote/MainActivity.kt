@@ -34,7 +34,11 @@ class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
 
     private fun handle(intent: android.content.Intent?) {
-        when (intent?.action) {
+        // Commands (open an app, turn on the TV, install an update) only count when sent straight to
+        // this activity, which only this app can do. Another app can open the launcher entry, but
+        // whatever it puts in that intent is ignored.
+        val ours = intent?.component?.className == MainActivity::class.java.name
+        if (ours) when (intent?.action) {
             Outside.ACTION_LAUNCH -> { intent.getStringExtra(Outside.EXTRA_SHORTCUT)?.let { vm.launchWhenReady(it) }; intent.action = null }
             Outside.ACTION_WAKE -> { vm.wake(); intent.action = null }
         }
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
                 com.krishna.miniremote.ui.Shot.name = s
             }
         }
-        if (intent?.getBooleanExtra(Updater.EXTRA_INSTALL, false) == true) {
+        if (ours && intent?.getBooleanExtra(Updater.EXTRA_INSTALL, false) == true) {
             intent.removeExtra(Updater.EXTRA_INSTALL)
             vm.installFromNotification()
         }

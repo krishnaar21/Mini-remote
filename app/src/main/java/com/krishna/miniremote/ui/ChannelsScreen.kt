@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -69,6 +68,7 @@ import com.krishna.miniremote.Shortcut
 import com.krishna.miniremote.ShortcutKind
 import com.krishna.miniremote.net.HostValidator
 import com.krishna.miniremote.net.Net
+import com.krishna.miniremote.net.bytesUpTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -671,9 +671,7 @@ private fun TvIcon(url: String, modifier: Modifier, fallback: @Composable () -> 
                 val host = android.net.Uri.parse(url).host.orEmpty()
                 if (!HostValidator.isPrivateIPv4(host)) return@runCatching null
                 Net.plain.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                    val bytes = if (r.isSuccessful) r.body?.bytes() else null
-                    if (bytes == null || bytes.size > 2_000_000) null
-                    else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    (if (r.isSuccessful) r.bytesUpTo(2_000_000) else null)?.let(Logos::decodeImage)?.asImageBitmap()
                 }
             }.getOrNull()
         }?.also { icons.put(url, it) }

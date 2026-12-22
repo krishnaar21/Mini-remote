@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.LruCache
 import com.caverock.androidsvg.SVG
+import com.krishna.miniremote.net.bytesUpTo
+import com.krishna.miniremote.net.textUpTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -36,9 +38,17 @@ object Logos {
     private fun fetchPng(c: OkHttpClient, url: String): ByteArray? = runCatching {
         c.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android) MiniRemote").build()).execute().use { r ->
             if (!r.isSuccessful || r.request.url.scheme != "https") null
-            else r.body?.bytes()?.takeIf { it.size in 200..400_000 }
+            else r.bytesUpTo(400_000)?.takeIf { it.size >= 200 }
         }
     }.getOrNull()
+
+    /** Decodes a picture from the network, unless it's absurdly large (a small file can unpack to gigabytes). */
+    fun decodeImage(b: ByteArray): Bitmap? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)
+        if (o.outWidth !in 1..2048 || o.outHeight !in 1..2048) return null
+        return android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
+    }
 
     /** Simple Icons slug for an app name ("Prime Video" -> "primevideo"). */
     fun slugFor(name: String): String = name.lowercase().filter { it.isLetterOrDigit() }
@@ -54,11 +64,12 @@ object Logos {
         val svgText = if (file.exists()) file.readText() else runCatching {
             // Fetched in white; the colour is applied when drawing.
             http.newCall(Request.Builder().url("https://$HOST/$slug/ffffff").build()).execute().use { r ->
-                if (!r.isSuccessful) null else r.body?.string()?.takeIf { it.length < 100_000 && it.contains("<svg") }
+                if (!r.isSuccessful) null else r.textUpTo(100_000)?.takeIf { it.length < 100_000 && it.contains("<svg") }
             }
         }.getOrNull()?.also { file.writeText(it) }
         if (svgText == null) { synchronized(misses) { misses += slug }; return@withContext null }
         runCatching {
+            SVG.setInternalEntitiesEnabled(false) // no entity expansion: a hostile file could blow up memory
             val svg = SVG.getFromString(svgText.replace("#ffffff", "#$hex").replace("#FFFFFF", "#$hex").replace("fill=\"white\"", "fill=\"#$hex\""))
             svg.documentWidth = px.toFloat(); svg.documentHeight = px.toFloat()
             val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -79,7 +90,7 @@ object Logos {
         if (key in misses) return@withContext null
         val dir = File(ctx.cacheDir, "logos").apply { mkdirs() }
         val file = File(dir, "site-$domain.png")
-        fun decode(b: ByteArray?) = b?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+        fun decode(b: ByteArray?) = b?.let(::decodeImage)
         var bmp = if (file.exists()) decode(file.readBytes()) else null
         if (bmp == null) {
             val www = if (domain.count { it == '.' } == 1) "www.$domain" else domain
@@ -125,12 +136,12 @@ object Logos {
     private fun storeIcon(ctx: Context, pkg: String): Bitmap? {
         val (id, word) = appStore[pkg] ?: return null
         val file = File(File(ctx.cacheDir, "logos").apply { mkdirs() }, "ios-$id.png")
-        fun decode(b: ByteArray?) = b?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+        fun decode(b: ByteArray?) = b?.let(::decodeImage)
         if (file.exists()) decode(file.readBytes())?.let { return it }
         for (country in listOf("in", "us")) {
             val json = runCatching {
                 site.newCall(Request.Builder().url("https://itunes.apple.com/lookup?id=$id&country=$country").build()).execute().use { r ->
-                    if (!r.isSuccessful) null else r.body?.string()?.take(200_000)
+                    if (!r.isSuccessful) null else r.textUpTo(200_000)
                 }
             }.getOrNull() ?: continue
             val item = runCatching { org.json.JSONObject(json).getJSONArray("results").optJSONObject(0) }.getOrNull() ?: continue
@@ -157,13 +168,13 @@ object Logos {
         if (key in misses) return@withContext null
         val dir = File(ctx.cacheDir, "logos").apply { mkdirs() }
         val file = File(dir, "play-$pkg.png")
-        fun decode(b: ByteArray?) = b?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+        fun decode(b: ByteArray?) = b?.let(::decodeImage)
         var bmp = if (file.exists()) decode(file.readBytes()) else null
         if (bmp == null) {
             val html = runCatching {
                 site.newCall(Request.Builder().url("https://play.google.com/store/apps/details?id=$pkg&hl=en")
                     .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36").build()).execute().use { r ->
-                    if (!r.isSuccessful) null else r.body?.string()?.take(600_000)
+                    if (!r.isSuccessful) null else r.textUpTo(600_000)
                 }
             }.getOrNull()
             // The listing's og:image is the app icon on play-lh.googleusercontent.com; ask for 256 px.

@@ -1,6 +1,6 @@
 # Mini Remote: Privacy Policy
 
-_Last updated: 17 November 2026_
+_Last updated: 22 December 2026_
 
 Mini Remote is a TV remote control app. It has no accounts, ads, analytics or tracking, and the developer receives none of your data.
 
@@ -8,17 +8,24 @@ Mini Remote is a TV remote control app. It has no accounts, ads, analytics or tr
 - The TVs you add: name, brand, local network (IP) address. Each TV's pairing token and security-certificate fingerprint are encrypted with a key held in the phone's secure hardware (Android Keystore).
 - An Android / Google TV pairing identity (a private key that stays inside the Android Keystore).
 - Your quick access items, TV channels, added apps and settings.
+- Your name and email, only if an older version saved them or a backup you restore has them. They are never sent anywhere.
 - Cached files: a downloaded app update, and app logos (when enabled).
+- A troubleshooting log, only if you record one in Settings. It holds your TVs' names and local addresses, the keys you pressed and errors. It never holds what you typed or your pairing keys, and it leaves the phone only if you share it.
 
 Nothing is backed up to the cloud or copied to a new phone. Use **Settings › Privacy & data › Erase all data** to delete it all, or uninstall the app.
 
 ## Network connections
 - **Your TVs**, on your home Wi-Fi only. The app refuses public internet addresses for TV control and scans only your phone's local Wi-Fi subnet when you search for TVs.
 - **GitHub** (github.com), to check for and download app updates, when Automatic updates is on.
-- **Google Play** (the app's public listing, by its Android package name, for its real icon), **Simple Icons** (cdn.simpleicons.org), the **apps' own websites** (their app icon, e.g. netflix.com/apple-touch-icon.png) and **Google's favicon service** (www.google.com/s2/favicons), to download app logos, when App logos is on. Only the app's name or website (for example "netflix" or "hotstar.com") is requested.
+- **Google Play** (the app's public listing, by its Android package name, for its real icon), **Simple Icons** (cdn.simpleicons.org), the **apps' own websites** (their app icon, e.g. netflix.com/apple-touch-icon.png), **Google's favicon service** (www.google.com/s2/favicons) and **Apple's App Store** (itunes.apple.com), to download app logos, when App logos is on. Only the app's name or website (for example "netflix" or "hotstar.com") is requested.
 
 ## Voice search
-The microphone is used only while you tap the mic in the Search panel, and it stops when you finish speaking or tap it again. Android's speech recognizer turns speech into text, on the phone where possible (otherwise through your phone's speech service, for example Google's). Mini Remote receives only the text and types it on your TV. No audio is saved.
+The microphone is used only while you tap the mic in the Search panel, and it stops when you finish speaking or tap it again. Android's speech recognizer turns speech into text, on the phone where possible (otherwise through your phone's speech service, for example Google's). Mini Remote receives only the text and types it on your TV.
+
+On Android / Google TV, the Assistant screen works like the mic on the TV's own remote: while it listens, your voice is sent over the encrypted connection to your TV, and the TV's Google Assistant handles it. No audio is saved by Mini Remote.
+
+## Older TVs
+Pairing with Samsung, LG and Android / Google TVs is encrypted, and the app refuses a TV whose certificate changes. Roku TVs and LG TVs from before about 2018 only accept unencrypted commands, so someone already on your Wi-Fi could see key presses and text sent to those TVs. Avoid typing passwords on them from any remote app.
 
 ## Permissions
 - **Internet, network state, Wi-Fi state:** find and control TVs on your network; check for updates.

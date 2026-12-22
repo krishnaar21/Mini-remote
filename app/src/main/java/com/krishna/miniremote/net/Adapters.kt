@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -204,7 +205,7 @@ class RokuAdapter(private val host: String) : RemoteAdapter {
 
     private suspend fun get(path: String): String = withContext(Dispatchers.IO) {
         val r = Request.Builder().url("http://$host:8060/$path").build()
-        Net.plain.newCall(r).execute().use { res -> if (!res.isSuccessful) error("Roku error ${res.code}"); res.body?.string().orEmpty() }
+        Net.plain.newCall(r).execute().use { res -> if (!res.isSuccessful) error("Roku error ${res.code}"); res.textUpTo().orEmpty() }
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -305,7 +306,7 @@ class SamsungAdapter(
     override suspend fun macAddress(): String? = withContext(Dispatchers.IO) {
         runCatching {
             Net.plain.newCall(Request.Builder().url("http://$host:8001/api/v2/").build()).execute().use { r ->
-                if (!r.isSuccessful) null else JSONObject(r.body?.string().orEmpty()).optJSONObject("device")?.optString("wifiMac")?.takeIf { it.isNotEmpty() }
+                if (!r.isSuccessful) null else JSONObject(r.textUpTo().orEmpty()).optJSONObject("device")?.optString("wifiMac")?.takeIf { it.isNotEmpty() }
             }
         }.getOrNull()
     }
@@ -315,7 +316,7 @@ class SamsungAdapter(
         runCatching {
             Net.plain.newCall(Request.Builder().url("http://$host:8001/api/v2/").build()).execute().use { r ->
                 if (!r.isSuccessful) null
-                else when (JSONObject(r.body?.string().orEmpty()).optJSONObject("device")?.optString("PowerState")?.lowercase()) {
+                else when (JSONObject(r.textUpTo().orEmpty()).optJSONObject("device")?.optString("PowerState")?.lowercase()) {
                     "on" -> true
                     "standby" -> false
                     else -> null
@@ -346,7 +347,7 @@ class SamsungAdapter(
             val req = Request.Builder().url("http://$host:9197/upnp/control/RenderingControl1")
                 .header("SOAPACTION", "\"urn:schemas-upnp-org:service:RenderingControl:1#$action\"")
                 .post(body.toRequestBody("text/xml; charset=\"utf-8\"".toMediaType())).build()
-            Net.plain.newCall(req).execute().use { r -> if (!r.isSuccessful) null else Regex("<$tag>([^<]*)</$tag>").find(r.body?.string().orEmpty())?.groupValues?.get(1) }
+            Net.plain.newCall(req).execute().use { r -> if (!r.isSuccessful) null else Regex("<$tag>([^<]*)</$tag>").find(r.textUpTo().orEmpty())?.groupValues?.get(1) }
         }.getOrNull()
         val v = ask("GetVolume", "CurrentVolume")?.trim()?.toIntOrNull() ?: return@withContext null
         val m = ask("GetMute", "CurrentMute")?.trim()
@@ -671,8 +672,13 @@ class LgAdapter(
             .optJSONObject("payload")?.optString("socketPath").orEmpty()
         if (path.isEmpty()) error("TV refused the input channel")
         val up = CompletableDeferred<Unit>()
-        val client = if (path.startsWith("wss")) secure else Net.plain
-        val s = client.newWebSocket(Request.Builder().url(path).build(), object : WebSocketListener() {
+        val tlsPath = path.startsWith("wss://")
+        val client = if (tlsPath) secure else Net.plain
+        // Every key press goes down this socket, so it must lead to this TV: keep the port and path
+        // the TV gave, but never another address.
+        val url = path.replaceFirst(if (tlsPath) "wss://" else "ws://", if (tlsPath) "https://" else "http://").toHttpUrlOrNull()
+            ?.newBuilder()?.host(host)?.build() ?: error("TV refused the input channel")
+        val s = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { up.complete(Unit) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 up.completeExceptionally(t); pointer = null
@@ -733,7 +739,7 @@ class LgAdapter(
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").ifEmpty { return@mapNotNull null }
-            val icon = o.optString("largeIcon").ifEmpty { o.optString("icon") }.takeIf { it.startsWith("http") }
+            val icon = o.optString("largeIcon").ifEmpty { o.optString("icon") }.takeIf { it.toHttpUrlOrNull()?.host == host } // only from the TV itself
             // Some launch points (preinstalled partner apps, bookmarks) only open with their own params.
             o.optJSONObject("params")?.takeIf { it.length() > 0 }?.let { launchParams[id] = it }
             TvApp(id, o.optString("title").ifEmpty { id }, icon)

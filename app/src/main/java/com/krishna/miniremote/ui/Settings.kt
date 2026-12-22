@@ -255,7 +255,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
         if (manage != null) { SetRow(Ico.TV, SetTint.blue, "TVs", "${vm.devices.size}", onClick = manage); SetLine() }
         SetRow(Ico.BACKUP, SetTint.green, "Backup & restore") { open = "backup" }
         if (com.krishna.miniremote.BuildConfig.SELF_UPDATE) { SetLine()
-        SetRow(Ico.REFRESH, SetTint.orange, "Updates", when (vm.update) { is RemoteVM.Update.Ready, is RemoteVM.Update.Manual -> "Ready"; else -> if (s.autoUpdate) "Auto" else "Off" }) { open = "updates" } }
+        SetRow(Ico.REFRESH, SetTint.orange, "Updates", when (vm.update) { is RemoteVM.Update.Ready -> "Ready"; else -> if (s.autoUpdate) "Auto" else "Off" }) { open = "updates" } }
         if (openPrivacy != null) { SetLine(); SetRow(Ico.SHIELD, SetTint.grey, "Privacy & data", onClick = openPrivacy) }
         SetLine()
         SetRow(Ico.ALERT, SetTint.grey, "Help & feedback") { open = "support" }
@@ -376,7 +376,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                 SetLine()
                 val u = vm.update
                 SetRow(Ico.BACKUP, SetTint.blue,
-                    when (u) { is RemoteVM.Update.Ready -> "Install update"; is RemoteVM.Update.Manual -> "Get update"; else -> "Check now" },
+                    when (u) { is RemoteVM.Update.Ready -> "Install update"; else -> "Check now" },
                     sub = when (u) {
                         RemoteVM.Update.Idle -> "Latest build on GitHub"
                         RemoteVM.Update.Checking -> "Checking…"
@@ -384,12 +384,10 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                         is RemoteVM.Update.Downloading -> "Downloading ${u.info.name}… ${(u.progress * 100).toInt()}%"
                         is RemoteVM.Update.Ready -> "Version ${u.info.name} is downloaded"
                         is RemoteVM.Update.Failed -> u.message
-                        is RemoteVM.Update.Manual -> "Version ${u.info.name} needs a reinstall"
                     },
                 ) {
                     when (u) {
                         is RemoteVM.Update.Ready -> vm.installUpdate()
-                        is RemoteVM.Update.Manual -> vm.openReleasePage()
                         is RemoteVM.Update.Checking, is RemoteVM.Update.Downloading -> {}
                         else -> vm.checkForUpdate(manual = true)
                     }
