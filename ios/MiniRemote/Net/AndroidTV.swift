@@ -49,8 +49,8 @@ struct Pb {
             switch tag & 7 {
             case 0: v = try varint()
             case 2:
-                let n = Int(try varint())
-                guard n >= 0, i + n <= b.count else { throw UserFacing("Bad message from the TV") }
+                // Int(exactly:): a plain Int() of a huge length would crash the app.
+                guard let n = Int(exactly: try varint()), n <= b.count - i else { throw UserFacing("Bad message from the TV") }
                 v = Data(b[i..<(i + n)]); i += n
             case 1: guard i + 8 <= b.count else { throw UserFacing("Bad message from the TV") }; i += 8; v = UInt64(0)
             case 5: guard i + 4 <= b.count else { throw UserFacing("Bad message from the TV") }; i += 4; v = UInt64(0)
@@ -454,8 +454,8 @@ final class AndroidTvAdapter: RemoteAdapter {
                         self?.power = on; self?.onPower?(on)
                     } else if let v = sub(m, 50) {
                         // RemoteSetVolumeLevel: max (6), level (7), muted (8), sent whenever it changes.
-                        let mx = Int(long(v, 6) ?? 0)
-                        if mx > 0 { self?.onVolume?(TvVolume(level: Int(long(v, 7) ?? 0), max: mx, muted: (long(v, 8) ?? 0) != 0)) }
+                        let mx = Int(clamping: long(v, 6) ?? 0)
+                        if mx > 0 { self?.onVolume?(TvVolume(level: Int(clamping: long(v, 7) ?? 0), max: mx, muted: (long(v, 8) ?? 0) != 0)) }
                     }
                     // RemoteError (3) is about one message (e.g. a key the TV lacks): not fatal.
                 }

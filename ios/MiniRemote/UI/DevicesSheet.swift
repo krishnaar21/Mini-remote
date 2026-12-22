@@ -805,7 +805,7 @@ private struct PrivacyPage: View {
         Page {
             Card {
                 InfoBlock("Stored on this phone", "Your TVs' names and addresses and their pairing keys, in the Keychain (this device only, never synced or backed up), plus quick access, channels and settings."); RowDivider()
-                InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. Nothing else goes online."); RowDivider()
+                InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the App Store, the apps' own websites or Google's favicon service; only the app's name or website is asked for."); RowDivider()
                 InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. No audio is saved."); RowDivider()
                 InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos.")
             }

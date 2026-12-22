@@ -24,6 +24,10 @@ final class Trace: ObservableObject {
     @Published private(set) var recording = false
     @Published private(set) var since = Date()
     @Published private(set) var size = 0
+    /** Hides pairing keys: iOS puts the full address in network errors, and Samsung's has the token in it. */
+    private static func clean(_ s: String) -> String {
+        s.replacingOccurrences(of: "(token|client-key)(=|%3D|\"\\s*:\\s*\")[^&\\s\"',}>)]+", with: "$1$2[hidden]", options: [.regularExpression, .caseInsensitive])
+    }
     /** Read off the main thread by log(). */
     private var on = false
 
@@ -67,7 +71,7 @@ final class Trace: ObservableObject {
     func export(started: Date) -> URL? {
         return q.sync { () -> URL? in
             guard var text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty else { return nil }
-            if let sys = Self.systemLog(since: started) { text += "\n\n===== System log (this app only) =====\n" + sys }
+            if let sys = Self.systemLog(since: started) { text += "\n\n===== System log (this app only) =====\n" + Self.clean(sys) }
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmm"
             let share = dir.appendingPathComponent("share", isDirectory: true)
             try? FileManager.default.removeItem(at: share)
@@ -95,7 +99,7 @@ final class Trace: ObservableObject {
     func error(_ tag: String, _ what: String, _ e: Error) {
         guard on else { return }
         let ns = e as NSError
-        log(tag, "\(what): \(String(describing: type(of: e))) \(String(describing: e).prefix(300)) (\(ns.domain) \(ns.code))")
+        log(tag, "\(what): \(String(describing: type(of: e))) \(Self.clean(String(describing: e)).prefix(300)) (\(ns.domain) \(ns.code))")
     }
 
     private func writeNow(_ line: String) {
