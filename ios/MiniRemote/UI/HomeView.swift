@@ -399,9 +399,11 @@ struct HomeView: View {
  * the line between them gets shorter. The dial is centred between the column and the keys.
  */
 struct SideLayout {
-    /** The TV and power circles, and the gap from the safe edge to the keys. */
+    /** The TV and power circles. */
     static let corner: CGFloat = 52
-    static let end: CGFloat = 16
+    /** The gaps from the keys to the dial, and from the dial to the column outside it. */
+    static let gap: CGFloat = 20
+    static let out: CGFloat = 10
     /** Between rows of apps, and the height of three of them, which the two rows of named keys share. */
     static let row: CGFloat = 24
     static var keys: CGFloat { KEY * 3 + row * 2 }
@@ -418,8 +420,23 @@ struct SideLayout {
         self.right = right
         size = CGSize(width: w, height: h)
         // Square-cornered iPhones (no side safe area): closer to the edge.
-        inset = safe.leading == 0 && h < 500 ? 16 : 36
-        keysLeft = right ? safe.leading + Self.end : w - safe.trailing - Self.end - KEYROW_W
+        inset = Self.inset(safe, h)
+        keysLeft = right ? safe.leading + Self.end(safe.leading) : w - safe.trailing - Self.end(safe.trailing) - KEYROW_W
+    }
+
+    private static func inset(_ safe: EdgeInsets, _ h: CGFloat) -> CGFloat { safe.leading == 0 && h < 500 ? 16 : 36 }
+    /** From the safe edge to the keys. */
+    private static func end(_ safe: CGFloat) -> CGFloat { safe == 0 ? 16 : 8 }
+
+    /**
+     * The circle size for a screen on its side. The dial and the keys share its width, so both grow with it:
+     * the dial takes up to 84% of the height, but no more than its share, and the four circles get the rest.
+     */
+    static func keyFor(size inner: CGSize, safe: EdgeInsets) -> CGFloat {
+        let w = inner.width + safe.leading + safe.trailing, h = inner.height + safe.top + safe.bottom
+        let free = w - safe.leading - end(safe.leading) - inset(safe, h) - corner - gap - out - 3 * Layout.gap
+        let ring = min(h * 0.84, free * 0.53, 460)
+        return min(110, max(64, (free - ring) / 4)).rounded(.down)
     }
 
     var keysMiddle: CGFloat { size.height / 2 }
@@ -433,15 +450,15 @@ struct SideLayout {
 
     /** The space between the column and the keys. */
     var pad: CGRect {
-        let from = right ? keysLeft + KEYROW_W + 24 : margin + 14, to = right ? size.width - margin - 14 : keysLeft - 24
+        let from = right ? keysLeft + KEYROW_W + Self.gap : margin + Self.out, to = right ? size.width - margin - Self.out : keysLeft - Self.gap
         return CGRect(x: from, y: 28, width: max(120, to - from), height: size.height - 56)
     }
-    /** The trackpad: 82% of that space, so it doesn't outweigh the keys. */
-    var trackpad: CGSize { CGSize(width: pad.width * 0.82, height: pad.height * 0.82) }
+    /** The trackpad: a little smaller than the dial with its ring, so it doesn't outweigh the keys. */
+    var trackpad: CGSize { CGSize(width: radius * 1.8, height: radius * 1.8) }
     var centre: CGPoint { CGPoint(x: pad.midX, y: pad.midY) }
     /** The volume ring's radius. */
-    var radius: CGFloat { min(170, min(pad.width, pad.height) / 2) }
-    var numbers: CGRect { pad.insetBy(dx: max(0, (pad.width - 300) / 2), dy: max(0, (pad.height - 300) / 2)) }
+    var radius: CGFloat { min(230, size.height * 0.42, pad.width / 2) }
+    var numbers: CGRect { CGRect(x: centre.x - radius * 0.88, y: centre.y - radius * 0.88, width: radius * 1.76, height: radius * 1.76) }
 }
 
 extension View {
@@ -450,7 +467,7 @@ extension View {
         if show {
             VStack(spacing: 6) {
                 self
-                Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(T.dim).opacity(on ? 1 : 0.5)
+                Text(text).font(.system(size: min(14, max(12, KEY * 0.15)), weight: .medium)).foregroundStyle(T.dim).opacity(on ? 1 : 0.5)
                     .lineLimit(1).fixedSize().frame(width: 0, height: 15).accessibilityHidden(true)
             }
         } else { self }

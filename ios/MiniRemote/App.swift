@@ -130,12 +130,14 @@ struct ContentView: View {
             }
         }
         .sheetBackdrop(covered)
-        // The screen's short side sets the circle size; the remote is rebuilt once when it changes.
+        // The screen sets the circle size; the remote is rebuilt once when it changes.
         // Measured without the keyboard, which would make a landscape screen look half as tall.
         .background {
             Color.clear
-                .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: { side in
-                    let k = Layout.keyFor(side: side)
+                .onGeometryChange(for: CGFloat.self) { g in
+                    g.size.width > g.size.height ? SideLayout.keyFor(size: g.size, safe: g.safeAreaInsets)
+                        : Layout.keyFor(side: g.size.width)
+                } action: { k in
                     if k != keySize { keySize = k }
                 }
                 .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { wide = $0 }
