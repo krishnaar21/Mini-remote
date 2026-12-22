@@ -319,6 +319,32 @@ extension Logos {
     }
 }
 
+/** The TV's own app list: a TV with four apps on its screen (24-unit grid, same drawing as Android). */
+struct TvAppsIcon: View {
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        let k = size / 24
+        ZStack {
+            RoundedRectangle(cornerRadius: 4.6 * k, style: .continuous)
+                .stroke(color, lineWidth: 1.53 * k)
+                .frame(width: 19 * k, height: 13 * k)
+                .position(x: 12 * k, y: 10.5 * k)
+            Capsule().fill(color)
+                .frame(width: 9.53 * k, height: 1.53 * k)
+                .position(x: 12 * k, y: 20.5 * k)
+            ForEach(0..<4, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 0.77 * k).fill(color)
+                    .frame(width: 2.83 * k, height: 2.83 * k)
+                    .position(x: (i % 2 == 0 ? 9.55 : 14.45) * k, y: (i < 2 ? 8.05 : 12.95) * k)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 /**
  * A quick access app as a tile (circle on Home, rounded square in More): its official icon,
  * edges extended to fill the tile; or the icon as a plate on the app's colour; or initials.
@@ -353,6 +379,8 @@ struct AppTile: View {
                     if let image { Image(uiImage: image).resizable().scaledToFit().frame(width: size * (edge == nil ? 0.74 : 0.64), height: size * (edge == nil ? 0.74 : 0.64))
                         .clipShape(RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)) }
                 }
+            case nil where s.kind == .app && Catalog.isTvAppList(s.name):
+                TvAppsIcon(size: size * 0.46, color: .white)
             case nil:
                 Text(s.kind == .channel ? s.value : String(s.name.prefix(2)).uppercased())
                     .font(.system(size: size * 0.26, weight: .bold, design: s.kind == .channel ? .monospaced : .default))

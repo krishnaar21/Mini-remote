@@ -245,7 +245,8 @@ private struct QuickTile: View {
                 RoundedRectangle(cornerRadius: 20).fill(bg)
                 let short = Text(s.kind == .channel ? s.value : String(s.name.prefix(2)).uppercased())
                     .font(.system(size: 20, weight: .bold, design: s.kind == .channel ? .monospaced : .default)).foregroundStyle(ink)
-                if let icon { TvIcon(url: icon) { short }.padding(8) }
+                if s.kind == .app && Catalog.isTvAppList(s.name) { TvAppsIcon(size: 34, color: ink) }
+                else if let icon { TvIcon(url: icon) { short }.padding(8) }
                 else { SiteLogo(site: cat.flatMap { Logos.sites[$0.key] }) { short }.padding(cat == nil ? 0 : 10) }
             }
             .frame(width: 70, height: 70)
@@ -292,7 +293,8 @@ private struct AppSheet: View {
                 HStack(spacing: 16) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 16).fill(entry.bg)
-                        if let icon = entry.icon { TvIcon(url: icon) { initials }.padding(6) } else { initials }
+                        if Catalog.isTvAppList(entry.name) { TvAppsIcon(size: 32, color: entry.ink) }
+                        else if let icon = entry.icon { TvIcon(url: icon) { initials }.padding(6) } else { initials }
                     }
                     .frame(width: 64, height: 64)
                     VStack(alignment: .leading, spacing: 2) {

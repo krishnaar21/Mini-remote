@@ -217,7 +217,11 @@ enum Catalog {
     private static let tiles: [String: (UInt32, UInt32)] = [
         "applemusic": (0xFA2D48, 0xFFFFFF), "youtubekids": (0xFF0000, 0xFFFFFF),
         "twitch": (0x9146FF, 0xFFFFFF), "crunchyroll": (0xF47521, 0xFFFFFF),
+        "apps": (0x5B5BD6, 0xFFFFFF), "myapps": (0x5B5BD6, 0xFFFFFF), "applist": (0x5B5BD6, 0xFFFFFF),
     ]
+
+    /** Whether a TV app is the TV's own app list (LG lists it as an app called "Apps"): it gets a drawn icon. */
+    static func isTvAppList(_ title: String) -> Bool { ["apps", "myapps", "applist"].contains(norm(title)) }
 
     /** Tile colours for an app by name: its catalog colours, or a known brand's. */
     static func tile(_ title: String) -> (bg: UInt32, ink: UInt32)? {
