@@ -81,6 +81,9 @@ struct ContentView: View {
         let covered: Bool = isCovered
         ZStack(alignment: .bottom) {
             T.screen.ignoresSafeArea()
+                // The window behind everything matches too: iOS shows it above the page when a
+                // full-height sheet pushes the page back (see WindowBackground).
+                .background(WindowBackground(color: UIColor(hex: Look.p.screen)))
             HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage,
                      openDevices: { showDevices = true }, openKeys: { keysVoice = false; showKeys = true },
                      openMore: { showMore = true }, openApps: { pick in apps = pick }, openSleep: { showSleep = true })
