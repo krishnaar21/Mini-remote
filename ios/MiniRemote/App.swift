@@ -99,7 +99,8 @@ struct ContentView: View {
                 .padding(.bottom, 44)
                 .animation(.easeOut(duration: 0.2), value: vm.toast)
 
-            foot
+            // Under the keyboard too, so it doesn't climb over the pad while typing in Search.
+            foot.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
         }
         .sheetBackdrop(covered)
         // The screen's short side sets the circle size; the remote is rebuilt once when it changes.
