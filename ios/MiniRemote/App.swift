@@ -173,13 +173,14 @@ struct ContentView: View {
             .animation(.easeOut(duration: 0.2), value: vm.toast)
     }
 
-    /** Landscape: a line over the keys, as wide as they are and centred on the TV circle in the other corner. */
+    /** Landscape: a line over the keys, as wide as they are and level with the TV circle in the other corner. */
     private func topLine(_ line: some View) -> some View {
         GeometryReader { g in
+            let right = vm.settings.hand != "left"
             line.frame(height: SideLayout.corner)
-                .padding(.trailing, SideLayout.end)
-                .padding(.top, SideLayout(size: g.size, safe: g.safeAreaInsets).inset - g.safeAreaInsets.top)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, SideLayout.end)
+                .padding(.top, SideLayout(size: g.size, safe: g.safeAreaInsets, right: right).inset - g.safeAreaInsets.top)
+                .frame(maxWidth: .infinity, alignment: right ? .leading : .trailing)
         }
         .ignoresSafeArea(.keyboard)
     }
@@ -253,6 +254,7 @@ extension ContentView {
             case "touchdepth": var st = vm.settings; st.controlStyle = "touch"; st.depth = true; vm.update(st)
             case "welcome": var st = vm.settings; st.onboarded = false; vm.update(st)
             case "tour": var st = vm.settings; st.toured = false; vm.update(st)
+            case "lefthand": var st = vm.settings; st.hand = "left"; vm.update(st)
             case "page2": keyPage = 1
             case "page3": keyPage = 2
             case "light": var st = vm.settings; st.theme = "light"; vm.update(st)

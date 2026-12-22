@@ -504,6 +504,8 @@ private struct SettingsPage: View {
             row("square.grid.2x2", "Quick access", s.appsIn == "more" ? "More sheet" : "Home page") { open = "apps" }
             SLine()
             row("hand.tap", "Gestures") { path.append(.gestures) }
+            SLine()
+            row("rectangle.landscape.rotate", "Landscape layout", s.hand == "left" ? "Left hand" : "Right hand") { open = "hand" }
         }
         let tv = SCard {
             row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" }
@@ -523,10 +525,9 @@ private struct SettingsPage: View {
         ScrollView {
             VStack(spacing: 18) {
                 if side {
-                    pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data"); SCard { backup; SLine(); privacy; SLine(); log } }
+                    pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
                     pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look }
-                    SHead(text: "Help")
-                    pair { SCard { help } } _: { SCard { about } }
+                    SCard { about }.padding(.top, 14)
                 } else {
                     SHead(text: "Remote"); remote
                     SHead(text: "TV"); tv
@@ -628,6 +629,13 @@ private struct SettingsSheets: View {
                     choice("hand.draw", "Trackpad", "Swipe to move, tap to select", s.controlStyle == "trackpad") { set { $0.controlStyle = "trackpad" } }
                     SLine()
                     choice("hand.tap", "Touch", "Big swipe area, four keys", s.controlStyle == "touch") { set { $0.controlStyle = "touch" } }
+                }
+            case "hand":
+                SheetTitle(title: "Landscape layout", sub: "The hand you move and select with.").padding(.top, 28)
+                SCard {
+                    choice("rectangle.righthalf.inset.filled", "Right hand", "Dial right, keys left", s.hand != "left") { set { $0.hand = "right" } }
+                    SLine()
+                    choice("rectangle.lefthalf.inset.filled", "Left hand", "Dial left, keys right", s.hand == "left") { set { $0.hand = "left" } }
                 }
             case "apps":
                 SheetTitle(title: "Quick access", sub: "Where your apps sit.").padding(.top, 28)

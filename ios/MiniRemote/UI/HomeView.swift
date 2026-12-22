@@ -121,15 +121,15 @@ struct HomeView: View {
     private func layout(_ g: GeometryProxy) -> SideLayout {
         var e = g.safeAreaInsets
         if e.bottom >= 60, tall > 0 { e.bottom = tall - g.size.height - e.top }
-        return SideLayout(size: g.size, safe: e)
+        return SideLayout(size: g.size, safe: e, right: vm.settings.hand != "left")
     }
 
-    /** Landscape (and iPad): the TV and power in the left corners, the pad between them and the keys on the right. */
+    /** Landscape (and iPad): the TV and power in the corners on the dial's side (Settings › Landscape layout), the keys on the other. */
     private func sideways(_ l: SideLayout) -> some View {
         ZStack(alignment: .topLeading) {
             Group {
                 if touchStyle {
-                    // The pad fills the left side, so its row of keys sits here, over the big ones.
+                    // The pad fills its side, so its row of keys sits here, over the big ones.
                     VStack(spacing: 22) {
                         touchRow(width: KEYROW_W, size: TouchKeys.small(KEYROW_W), captions: true)
                         TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
@@ -147,8 +147,8 @@ struct HomeView: View {
             case .trackpad: trackpad(width: l.trackpad.width, height: l.trackpad.height).coach("dial").position(l.centre)
             case .numpad: Numpad(vm: vm).frame(width: l.numbers.width, height: l.numbers.height).position(x: l.numbers.midX, y: l.numbers.midY)
             }
-            tvCircle.padding(l.inset)
-            powerKey.padding(l.inset).frame(maxHeight: .infinity, alignment: .bottom)
+            tvCircle.padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .topTrailing : .topLeading)
+            powerKey.padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .bottomTrailing : .bottomLeading)
         }
         .frame(width: l.size.width, height: l.size.height)
         .offset(x: -l.safe.leading, y: -l.safe.top)
@@ -321,12 +321,13 @@ struct HomeView: View {
 
 /**
  * Where everything goes in landscape, measured from the screen's real edges (not the safe area).
- * The TV and the power key are circles in the left corners, as far from the side as from the top or
+ * Right hand (the usual): the dial on the right, the keys on the left; left hand is its mirror image.
+ * The TV and the power key are circles in the corners on the dial's side, as far from the side as from the top or
  * bottom, so they follow the iPhone's rounded corners. The dial (or trackpad, or numbers) is
  * centred between them and the keys, with the same gap on both sides.
  */
 struct SideLayout {
-    /** The TV and power circles, and the gap from the right safe edge to the last key. */
+    /** The TV and power circles, and the gap from the safe edge to the keys. */
     static let corner: CGFloat = 52
     static let end: CGFloat = 16
     /** The height of three rows of apps, which the two rows of named keys share. */
@@ -336,20 +337,23 @@ struct SideLayout {
     let safe: EdgeInsets
     let inset: CGFloat
     let keysLeft: CGFloat
+    let right: Bool
 
-    init(size inner: CGSize, safe: EdgeInsets) {
+    init(size inner: CGSize, safe: EdgeInsets, right: Bool) {
         let w = inner.width + safe.leading + safe.trailing, h = inner.height + safe.top + safe.bottom
         self.safe = safe
+        self.right = right
         size = CGSize(width: w, height: h)
         // Square-cornered iPhones (no side safe area): closer to the edge.
         inset = safe.leading == 0 && h < 500 ? 16 : 32
-        keysLeft = w - safe.trailing - Self.end - KEYROW_W
+        keysLeft = right ? safe.leading + Self.end : w - safe.trailing - Self.end - KEYROW_W
     }
 
     /** The space between the corner circles and the keys, level with the circles' top and bottom. */
     var pad: CGRect {
-        let x = inset + Self.corner + 24
-        return CGRect(x: x, y: inset, width: max(120, keysLeft - 24 - x), height: size.height - inset * 2)
+        let circles = inset + Self.corner + 24, keys = keysLeft + (right ? KEYROW_W + 24 : -24)
+        let from = right ? keys : circles, to = right ? size.width - circles : keys
+        return CGRect(x: from, y: inset, width: max(120, to - from), height: size.height - inset * 2)
     }
     /** The trackpad: 85% of that space, so it doesn't outweigh the keys. */
     var trackpad: CGSize { CGSize(width: pad.width * 0.85, height: pad.height * 0.85) }

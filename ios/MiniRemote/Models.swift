@@ -79,6 +79,8 @@ struct Settings: Codable, Equatable {
     var keepAwake = true
     /** "dial" or "trackpad". */
     var controlStyle = "dial"
+    /** In landscape, the thumb that works the dial: "right" (dial on the right, keys on the left) or "left". */
+    var hand = "right"
     /** Home layout: "strip" (Black) or "cards". */
     var layout = "strip"
     /** Open the typing sheet by itself when the TV focuses a text box (Android TV). */
@@ -111,6 +113,7 @@ extension Settings {
         scrubStep = try c.decodeIfPresent(Double.self, forKey: .scrubStep) ?? scrubStep
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? keepAwake
         controlStyle = try c.decodeIfPresent(String.self, forKey: .controlStyle) ?? controlStyle
+        hand = try c.decodeIfPresent(String.self, forKey: .hand) ?? hand
         let l = try c.decodeIfPresent(String.self, forKey: .layout) ?? layout
         layout = ["strip", "cards"].contains(l) ? l : "strip"
         autoKeyboard = try c.decodeIfPresent(Bool.self, forKey: .autoKeyboard) ?? autoKeyboard
