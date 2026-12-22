@@ -1,6 +1,7 @@
 package com.krishna.miniremote.net
 
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateException
@@ -30,6 +31,20 @@ object HostValidator {
         if (o.any { it > 255 }) return null
         return o.joinToString(".")
     }
+}
+
+/**
+ * The reply's text, reading at most [max] bytes: a device on the network (or a hijacked site) can't
+ * fill the phone's memory with an endless answer. Longer replies are cut there.
+ */
+fun Response.textUpTo(max: Long = 2_000_000): String? = body?.source()?.let { s ->
+    s.request(max)
+    s.buffer.readUtf8(minOf(s.buffer.size, max))
+}
+
+/** The reply's bytes, or null when there are more than [max]. */
+fun Response.bytesUpTo(max: Long): ByteArray? = body?.source()?.let { s ->
+    if (s.request(max + 1)) null else s.buffer.readByteArray()
 }
 
 object Net {

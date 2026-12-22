@@ -323,9 +323,9 @@ fun AppShell(vm: RemoteVM) {
                     ToastChip(if (inWell) null else vm.toast, action = vm.toastAction, accent = accent,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp, start = 24.dp, end = 24.dp))
                     when (val u = vm.update) {
-                        is RemoteVM.Update.Downloading, is RemoteVM.Update.Ready, is RemoteVM.Update.Manual ->
+                        is RemoteVM.Update.Downloading, is RemoteVM.Update.Ready ->
                             Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
-                                UpdatePill(u, accent, onInstall = { if (u is RemoteVM.Update.Manual) vm.openReleasePage() else vm.installUpdate() }, onDismiss = { vm.dismissUpdate() })
+                                UpdatePill(u, accent, onInstall = { vm.installUpdate() }, onDismiss = { vm.dismissUpdate() })
                             }
                         else -> if (com.krishna.miniremote.Trace.recording) Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
                             LogPill(onStop = { vm.stopLogAndShare() })
@@ -489,10 +489,9 @@ fun ToastChip(text: String?, modifier: Modifier = Modifier, action: RemoteVM.Toa
 /** "Update 0.2.N ready · Install" (or download progress), with a close button. */
 @Composable
 private fun UpdatePill(u: RemoteVM.Update, accent: Color, onInstall: () -> Unit, onDismiss: () -> Unit) {
-    val ready: Any? = (u as? RemoteVM.Update.Ready) ?: (u as? RemoteVM.Update.Manual)
+    val ready = u as? RemoteVM.Update.Ready
     val text = when (u) {
         is RemoteVM.Update.Ready -> "Update ${u.info.name} ready · Install"
-        is RemoteVM.Update.Manual -> "${u.info.name} available · Download"
         is RemoteVM.Update.Downloading -> "Downloading update ${(u.progress * 100).toInt()}%"
         else -> ""
     }

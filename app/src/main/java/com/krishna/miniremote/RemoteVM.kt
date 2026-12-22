@@ -134,8 +134,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         data class Downloading(val info: Updater.Info, val progress: Float) : Update
         data class Ready(val info: Updater.Info, val apk: java.io.File) : Update
         data class Failed(val message: String) : Update
-        /** Newer build, but signed with a different key: get it from the release page instead. */
-        data class Manual(val info: Updater.Info) : Update
     }
     var update by mutableStateOf<Update>(Update.Idle); private set
     private var updateJob: Job? = null
@@ -148,7 +146,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     /** Checks again when the app comes back, at most every 30 minutes (auto updates only). */
     fun maybeCheckForUpdate() {
         val u = update
-        if (!settings.autoUpdate || u is Update.Ready || u is Update.Downloading || u is Update.Manual) return
+        if (!settings.autoUpdate || u is Update.Ready || u is Update.Downloading) return
         if (System.currentTimeMillis() - lastCheck > 30 * 60_000L) checkForUpdate()
     }
 
@@ -170,12 +168,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                     // Only repaint every 2% so the download doesn't flood the UI thread.
                     if (p - last >= 0.02f || p >= 1f) { last = p; update = Update.Downloading(info, p) }
                 }
-                if (!Updater.sameSigner(ctx, apk)) {
-                    // Android would reject it over this app; point to the release page instead.
-                    Updater.notify(ctx, "Mini Remote ${info.name} is available", "Tap to download it. It needs a reinstall this time.",
-                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Updater.RELEASE_PAGE)))
-                    return@runCatching Update.Manual(info)
-                }
+                withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.verify(ctx, apk, info) }
                 Updater.notify(ctx, "Update ${info.name} is ready", "Tap to install the new Mini Remote.",
                     android.content.Intent(ctx, MainActivity::class.java).putExtra(Updater.EXTRA_INSTALL, true)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
@@ -259,12 +252,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     }
 
     fun discardLog() { Trace.discard(getApplication()); say("Log deleted") }
-
-    /** Opens the GitHub release page (for builds that can't install over this one). */
-    fun openReleasePage() {
-        val ctx = getApplication<Application>()
-        runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Updater.RELEASE_PAGE)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
 
     init {
         if (settings.autoUpdate) checkForUpdate()
@@ -1151,6 +1138,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         settings = Settings(); applyFeel(settings)
         runCatching { java.io.File(getApplication<Application>().cacheDir, "updates").deleteRecursively() }
         Logos.clear(getApplication())
+        Trace.discard(getApplication())
         say("All data erased")
     }
 
@@ -1554,7 +1542,10 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             theme = j.optString("theme", d.theme).takeIf { it in setOf("auto", "dark", "light", "navy") } ?: d.theme,
         )
         update(next)
-        o.optJSONArray("shortcuts")?.let { saveShortcuts(Shortcut.listFromJson(it.toString()).take(60)) }
+        o.optJSONArray("shortcuts")?.let {
+            // No icon links from a file: the app would fetch whatever address they name.
+            saveShortcuts(Shortcut.listFromJson(it.toString()).take(60).map { s -> s.copy(icon = null) })
+        }
         say("Profile loaded")
         o.optString("appIcon").ifEmpty { "dial" }
     }.getOrElse { say("That file isn't a Mini Remote profile"); null }

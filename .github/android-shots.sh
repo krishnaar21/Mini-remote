@@ -30,7 +30,7 @@ for s in home depth flat welcome tour page2 page3 more moreapps depthmore sleep 
   a shell am force-stop $PKG
   a shell pm clear $PKG >/dev/null
   a shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-  a shell am start -n $PKG/.MainActivity -e shot "$s" >/dev/null
+  a shell am start -n $PKG/.IconPebble -e shot "$s" >/dev/null
   # The software-rendered emulator is slow: wait for a first frame, then for the screen to open.
   for _ in $(seq 1 30); do a shell dumpsys window | grep -q "mCurrentFocus.*$PKG/" && break; sleep 1; done
   sleep 14

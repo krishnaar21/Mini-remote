@@ -102,7 +102,7 @@ object Discovery {
     }.getOrDefault(false)
 
     private fun get(url: String): String? = runCatching {
-        Net.probe.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body?.string() else null }
+        Net.probe.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.textUpTo() else null }
     }.getOrNull()
 
     private fun open(host: String, port: Int): Boolean = runCatching {

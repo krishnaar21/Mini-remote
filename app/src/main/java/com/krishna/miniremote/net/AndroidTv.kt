@@ -79,7 +79,7 @@ internal class Pb {
                     0 -> varint()
                     2 -> {
                         val n = varint().toInt()
-                        require(n >= 0 && i + n <= b.size) { "Bad message" }
+                        require(n >= 0 && n <= b.size - i) { "Bad message" }
                         b.copyOfRange(i, i + n).also { i += n }
                     }
                     1 -> { require(i + 8 <= b.size) { "Bad message" }; i += 8; 0L }

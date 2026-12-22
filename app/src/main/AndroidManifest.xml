@@ -33,9 +33,12 @@
         android:label="Mini Remote"
         android:networkSecurityConfig="@xml/network_security"
         android:theme="@style/Theme.MiniRemote">
+        <!-- Not exported: other apps can only open it through the launcher entry below, and
+             MainActivity ignores commands that arrive that way. Our own shortcuts, tile and
+             notifications open it directly. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">

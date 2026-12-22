@@ -33,6 +33,10 @@ android {
 
     buildTypes {
         debug {
+            // This is the APK people download, so it must not be debuggable: on a debuggable app,
+            // anyone with a USB cable can read its private files and use its keys. Only the
+            // emulator screenshot run turns it on (-Pshots), and that build is never published.
+            isDebuggable = providers.gradleProperty("shots").isPresent
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
             // Sideloaded builds update themselves from the GitHub release.
             buildConfigField("boolean", "SELF_UPDATE", "true")

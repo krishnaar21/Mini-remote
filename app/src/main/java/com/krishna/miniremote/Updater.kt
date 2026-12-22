@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import com.krishna.miniremote.net.textUpTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -21,7 +22,8 @@ import java.util.concurrent.TimeUnit
  * In-app updates from the repo's `latest-build` release. CI publishes `version.json`
  * ({versionCode, versionName, sha256}) next to MiniRemote.apk.
  *
- * Safety: HTTPS only, the APK must match the published SHA-256, and Android itself refuses
+ * Safety: HTTPS only, the APK must match the published SHA-256 and be this app signed with this
+ * app's key ([verify]), and Android itself refuses
  * to install it over this app unless it carries the same signing key. The user always
  * confirms the install in Android's own dialog.
  */
@@ -32,7 +34,9 @@ object Updater {
     data class Info(val code: Long, val name: String, val sha256: String)
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+            .followSslRedirects(false) // never from HTTPS down to HTTP
+            .build()
     }
 
     fun installedCode(ctx: Context): Long = runCatching {
@@ -44,7 +48,7 @@ object Updater {
         val req = Request.Builder().url(BASE + "version.json").header("Cache-Control", "no-cache").build()
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) return@withContext null
-            val body = r.body?.string()?.take(4096) ?: return@withContext null
+            val body = r.textUpTo(4096) ?: return@withContext null
             val j = JSONObject(body)
             val info = Info(j.getLong("versionCode"), j.optString("versionName", ""), j.getString("sha256").lowercase())
             require(info.sha256.matches(Regex("[0-9a-f]{64}"))) { "Bad checksum in version.json" }
@@ -94,11 +98,24 @@ object Updater {
     }
 
     /**
+     * Refuses anything but a newer build of this very app, signed with its key, and deletes it. The
+     * package name matters most: Android checks the key only when an APK updates an installed app,
+     * so one with another name would install as a new app, whoever signed it.
+     */
+    fun verify(ctx: Context, apk: File, info: Info) {
+        val a = ctx.packageManager.getPackageArchiveInfo(apk.path, 0)
+        val ok = a != null && a.packageName == ctx.packageName &&
+            PackageInfoCompat.getLongVersionCode(a) == info.code && info.code > installedCode(ctx) && sameSigner(ctx, apk)
+        if (!ok) { apk.delete(); error("That update isn't a genuine Mini Remote build, so it was deleted") }
+    }
+
+    /**
      * Whether [apk] is signed with the same key as this installed app. Android refuses to install
-     * an update signed differently, so there's no point offering it. Unknown means yes.
+     * an update signed differently. Unknown means yes: some Android versions can't read a file's
+     * signer, and Android itself still checks it, since [verify] has matched the package name.
      */
     @Suppress("DEPRECATION")
-    fun sameSigner(ctx: Context, apk: File): Boolean = runCatching {
+    private fun sameSigner(ctx: Context, apk: File): Boolean = runCatching {
         val pm = ctx.packageManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val info = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)?.signingInfo
@@ -113,7 +130,6 @@ object Updater {
         }
     }.getOrDefault(true)
 
-    const val RELEASE_PAGE = "https://github.com/krishnaar21/mini-remote/releases/tag/latest-build"
     const val EXTRA_INSTALL = "com.krishna.miniremote.INSTALL_UPDATE"
     private const val CHANNEL = "updates"
 

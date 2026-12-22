@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- Roku, Samsung and older LG TVs only speak plain HTTP / ws on the home network, and Android
+         can't express "local addresses only" here. HostValidator keeps TV traffic to those. -->
     <base-config cleartextTrafficPermitted="true" />
+    <!-- Everything the app fetches from the internet: HTTPS or nothing. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">simpleicons.org</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">googleusercontent.com</domain>
+        <domain includeSubdomains="true">gstatic.com</domain>
+        <domain includeSubdomains="true">apple.com</domain>
+        <domain includeSubdomains="true">mzstatic.com</domain>
+    </domain-config>
 </network-security-config>
