@@ -110,11 +110,16 @@ struct ContentView: View {
         }
         .sheetBackdrop(covered)
         // The screen's short side sets the circle size; the remote is rebuilt once when it changes.
-        .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: { side in
-            let k = Layout.keyFor(side: side)
-            if k != keySize { keySize = k }
+        // Measured without the keyboard, which would make a landscape screen look half as tall.
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: { side in
+                    let k = Layout.keyFor(side: side)
+                    if k != keySize { keySize = k }
+                }
+                .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { wide = $0 }
+                .ignoresSafeArea(.keyboard)
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { wide = $0 }
         // Fewer pages on its side: stay on the last one rather than on one that's gone.
         .onChange(of: pages) { _, n in if (keyPage ?? 0) >= n { keyPage = n - 1 } }
         .overlayPreferenceValue(CoachKey.self) { anchors in tour(anchors) }

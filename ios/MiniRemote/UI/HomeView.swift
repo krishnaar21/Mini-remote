@@ -29,6 +29,8 @@ struct HomeView: View {
     var openSleep: () -> Void = {}
 
     @State private var pad = PadState()
+    /** The screen's height with no keyboard up (landscape). */
+    @State private var tall: CGFloat = 0
     /** The power sheet offers Turn on (the TV is off: not connected, or in standby and says so) rather than Turn off. */
     @State private var powerOn = false
     @State private var pendingOk: Task<Void, Never>?
@@ -74,7 +76,8 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { g in
             if g.size.width > g.size.height {
-                sideways(SideLayout(size: g.size, safe: g.safeAreaInsets))
+                sideways(layout(g))
+                    .onChange(of: g.safeAreaInsets.bottom < 60 ? g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom : 0, initial: true) { _, h in if h > 0 { tall = h } }
             } else {
                 VStack(spacing: 0) {
                     topBar.frame(width: KEYROW_W).padding(.top, 30)
@@ -112,6 +115,14 @@ struct HomeView: View {
     }
 
     /* ----------------------------------------------------------- landscape */
+
+    /** The screen's size and edges. The keyboard counts as an edge while it's up, and the remote
+        mustn't move for it: then the height is the one from before. */
+    private func layout(_ g: GeometryProxy) -> SideLayout {
+        var e = g.safeAreaInsets
+        if e.bottom >= 60, tall > 0 { e.bottom = tall - g.size.height - e.top }
+        return SideLayout(size: g.size, safe: e)
+    }
 
     /** Landscape (and iPad): the TV and power in the left corners, the pad between them and the keys on the right. */
     private func sideways(_ l: SideLayout) -> some View {

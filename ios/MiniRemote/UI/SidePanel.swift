@@ -17,7 +17,10 @@ private struct InPanelKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     /** This content was opened with the iPhone on its side, in the side panel (not a system sheet). */
     var inPanel: Bool { get { self[InPanelKey.self] } set { self[InPanelKey.self] = newValue } }
+    /** How far the side panel's content is kept from each side of the panel, before its own margin. */
+    var panelMargin: CGFloat { get { self[PanelMarginKey.self] } set { self[PanelMarginKey.self] = newValue } }
 }
+private struct PanelMarginKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 
 /** Set by a sheet whose content needs the whole width on its side (Settings, Apps). */
 struct PanelWideKey: PreferenceKey {
@@ -28,8 +31,12 @@ struct PanelWideKey: PreferenceKey {
 private struct PanelOn: Identifiable { let id = "on" }
 
 enum Panel {
-    /** The panel's width beside the dial, inside the safe area. */
-    static func width(_ screen: CGFloat) -> CGFloat { min(400, max(330, screen * 0.46)) }
+    /** The panel's width beside the dial, out to the screen's edge. */
+    static func width(_ screen: CGFloat) -> CGFloat { min(470, max(370, screen * 0.485)) }
+    /** The margin sheets have of their own. */
+    static let own: CGFloat = 24
+    /** Where a title bar starts: its close button ends 15 pt further into the strip than the panel's margin. */
+    static func barInset(_ margin: CGFloat) -> CGFloat { max(0, margin - 15) }
     static let slideIn: Animation = .spring(response: 0.36, dampingFraction: 0.92)
     static let slideOut: Animation = .easeIn(duration: 0.2)
 }
@@ -119,15 +126,18 @@ private struct PanelFrame: ViewModifier {
         // Turned upright while something is typed here: a card at the foot instead.
         let side = vertical == .compact
         let narrow = side && !wide
-        let w = Panel.width(screen.width)
+        let w = Panel.width(screen.width + insets.leading + insets.trailing) - insets.trailing
+        // The strip beside the camera is kept clear on the right (whichever side the camera is on),
+        // and the same on the left, so everything is centred in the panel. The sheet's own margin counts towards it.
+        let margin = narrow ? max(0, insets.trailing - Panel.own) : 0
         content
             .onPreferenceChange(PanelWideKey.self) { wide = $0 }
+            .environment(\.panelMargin, margin)
+            .padding(.leading, margin).padding(.trailing, narrow ? margin - insets.trailing : 0)
             .frame(maxWidth: narrow ? w : .infinity, maxHeight: side ? .infinity : screen.height * 0.75)
             .background { T.sheet.ignoresSafeArea() }
             .clipShape(PanelShape(on: narrow, insets: insets))
             .overlay(alignment: .leading) { if narrow { handle } }
-            // The content's own margin sits in the strip beside the camera, so the sides look even.
-            .padding(.trailing, narrow ? -16 : 0)
             .offset(x: side ? (state.open ? drag : (narrow ? w : screen.width + insets.leading) + insets.trailing + 24) : 0,
                     y: side || state.open ? 0 : screen.height)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side ? .trailing : .bottom)
@@ -164,7 +174,20 @@ private struct PanelFrame: ViewModifier {
     }
 }
 
+/**
+ * For a sheet with a title bar. The system keeps its close button and pages clear of the camera
+ * strip on the right only, so the bar starts further in on the left by the same amount, which
+ * centres its title; pages add the rest of the margin themselves (see Page).
+ */
+private struct PanelBar: ViewModifier {
+    @Environment(\.panelMargin) private var margin
+    func body(content: Content) -> some View {
+        content.padding(.leading, margin > 0 ? Panel.barInset(margin) - margin : 0).padding(.trailing, -margin)
+    }
+}
+
 extension View {
+    func panelBar() -> some View { modifier(PanelBar()) }
     /** A sheet upright; a panel from the right on its side. */
     func panel<Item: Identifiable, C: View>(item: Binding<Item?>, onDismiss: @escaping () -> Void = {}, @ViewBuilder content: @escaping (Item) -> C) -> some View {
         modifier(PanelPresenter(item: item, onDismiss: onDismiss, sheet: content))
