@@ -140,7 +140,7 @@ struct HomeView: View {
             .position(x: l.keysLeft + KEYROW_W / 2, y: l.keysMiddle)
             // After the keys, so a page fading out passes under it.
             switch deck {
-            case .dial: dial(size: l.radius * 2 - RING_BAND * 2).position(l.centre)
+            case .dial: dial(size: l.radius * 2 - RING_BAND * 2, track: true).position(l.centre)
             case .trackpad: trackpad(width: l.trackpad.width, height: l.trackpad.height).coach("dial").position(l.centre)
             case .numpad: Numpad(vm: vm).frame(width: l.numbers.width, height: l.numbers.height).position(x: l.numbers.midX, y: l.numbers.midY)
             }
@@ -150,14 +150,15 @@ struct HomeView: View {
         .offset(x: -l.safe.leading, y: -l.safe.top)
     }
 
-    /** The TV and power stay out of the way while a TV is connected: a small handle in the corner,
-        tapped or swiped in from, brings them out for a few seconds. Without a TV, and in the tour, they stay. */
+    /** The TV and power stay out of the way: a small handle in the corner, tapped or swiped in from,
+        brings them out for a few seconds. The same with or without a connection; only in the tour, which points at them, they stay. */
     static func cornersOut(_ vm: RemoteModel, _ peek: Bool) -> Bool {
-        peeking(vm, peek) || vm.link != .ready || (vm.settings.onboarded && !vm.settings.toured)
+        peek || touring(vm)
     }
 
     /** Brought out by hand, so they can be put away again. */
-    static func peeking(_ vm: RemoteModel, _ peek: Bool) -> Bool { peek && vm.link == .ready }
+    static func peeking(_ vm: RemoteModel, _ peek: Bool) -> Bool { peek && !touring(vm) }
+    static func touring(_ vm: RemoteModel) -> Bool { vm.settings.onboarded && !vm.settings.toured }
 
     private func corners(_ l: SideLayout) -> some View {
         let out = Self.cornersOut(vm, peek)
@@ -347,13 +348,14 @@ struct HomeView: View {
     }
 
     /** The dial inside its volume ring; the ring shows (and turns) only while a TV is connected. */
-    private func dial(size s: CGFloat) -> some View {
+    /** track: the empty ring stays round the dial without a connection, so the dial keeps its size (landscape). */
+    private func dial(size s: CGFloat, track: Bool = false) -> some View {
         let outer = s + RING_BAND * 2
         let center: String? = pad.turning ? (volText ?? "Volume") : nil
         return ZStack {
             VolumeRing(size: outer, accent: accent, level: vm.tvVolume.map { $0.muted ? 0 : Double($0.level) / Double(max(1, $0.max)) },
                        value: volText, pad: pad)
-                .opacity(connected ? 1 : 0)
+                .opacity(connected ? 1 : track ? 0.6 : 0)
                 .animation(.easeOut(duration: 0.3), value: connected)
             DialFace(size: s, pad: pad, toast: center,
                      toastSymbol: center != nil ? (vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill") : nil,
@@ -439,7 +441,7 @@ struct SideLayout {
     var centre: CGPoint { CGPoint(x: pad.midX, y: pad.midY) }
     /** The volume ring's radius. */
     var radius: CGFloat { min(170, min(pad.width, pad.height) / 2) }
-    var numbers: CGRect { pad.insetBy(dx: max(0, (pad.width - 300) / 2), dy: max(0, (pad.height - 380) / 2)) }
+    var numbers: CGRect { pad.insetBy(dx: max(0, (pad.width - 300) / 2), dy: max(0, (pad.height - 300) / 2)) }
 }
 
 extension View {

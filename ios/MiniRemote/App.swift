@@ -108,7 +108,9 @@ struct ContentView: View {
                         // In the middle of the column; swipes over it reach the column under it.
                         line.frame(width: r.height, height: 40).rotationEffect(.degrees(90)).frame(width: r.width, height: r.height)
                             .position(x: r.midX, y: r.midY).allowsHitTesting(false)
-                        // At its end, or above the power key when that stays out (no TV, or the tour).
+                            // The tour moves the pills up, over this place.
+                            .opacity(out ? 0 : 1)
+                        // At its end, or above the power key when that stays out (the tour).
                         if vm.settings.controlStyle != "touch" {
                             let long = CGFloat(pages) * 12 + 26
                             pills.fixedSize().rotationEffect(.degrees(90)).frame(width: 40, height: long)
@@ -142,6 +144,9 @@ struct ContentView: View {
         // Fewer pages on its side: stay on the last one rather than on one that's gone.
         .onChange(of: pages) { _, n in if (keyPage ?? 0) >= n { keyPage = n - 1 } }
         .overlayPreferenceValue(CoachKey.self) { anchors in tour(anchors) }
+        // A pretend TV for as long as the tour is up, so the remote shows as it does when connected.
+        // Not on the tour appearing and going: when it's rebuilt, the old one goes after the new one appears.
+        .onChange(of: touring, initial: true) { _, on in if on { vm.startDemo() } else { vm.endDemo() } }
         .id(themeId)
         .fullScreenCover(isPresented: Binding(get: { !vm.settings.onboarded }, set: { _ in })) {
             OnboardingView(accent: accent) { var s = vm.settings; s.onboarded = true; vm.update(s) }
@@ -265,9 +270,6 @@ struct ContentView: View {
                     vm.endDemo()
                     if vm.active == nil { showDevices = true }
                 }
-                // A pretend TV for the tour, so the remote shows as it does when connected.
-                .onAppear { vm.startDemo() }
-                .onDisappear { vm.endDemo() }
             }
         }
     }
@@ -290,6 +292,15 @@ extension ContentView {
             case "homeicons": showIcons = true
             case "depth": var st = vm.settings; st.depth = true; vm.update(st)
             // An app is playing, then live TV comes on by itself.
+            // Other states of the remote: SHOT=off (can't reach the TV), offtouch, offpad, connecting, notv, numbers, twopages, longname.
+            case "off", "offtouch", "offpad", "connecting", "notv", "twopages", "longname":
+                var st = vm.settings
+                if s == "offtouch" { st.controlStyle = "touch" }
+                if s == "offpad" { st.controlStyle = "trackpad" }
+                if s == "off" || s == "twopages" { st.appsIn = "more" }
+                vm.update(st)
+                vm.screenshotState(s)
+            case "numbers": numpad = true
             case "touchswitch":
                 var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { vm.screenshotDemo(trackpad: false, cards: false, live: true); vm.update(st) }

@@ -1134,6 +1134,18 @@ extension RemoteModel {
 #if DEBUG
 // Screenshot mode (Debug builds only): a pretend TV that's connected, a few apps, nothing saved.
 extension RemoteModel {
+    /** The pretend TV in another state: out of reach, connecting, none at all, or with a very long title. */
+    func screenshotState(_ state: String) {
+        if state == "twopages" { return }
+        if state == "longname" {
+            nowOn = NowOn(name: "The Lord of the Rings: The Rings of Power", live: false, positionMs: 1_204_000, durationMs: 2_710_000)
+            return
+        }
+        link = state == "connecting" ? .connecting : state == "notv" ? .idle : .error
+        tvVolume = nil; nowOn = nil
+        if state == "notv" { devices = []; activeId = nil }
+    }
+
     func screenshotDemo(trackpad: Bool, cards: Bool, live: Bool = false) {
         devices = [
             Device(id: "demo", name: "Living Room TV", host: "192.168.1.20", brand: .ANDROID_TV),
