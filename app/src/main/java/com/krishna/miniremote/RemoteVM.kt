@@ -312,6 +312,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                         else -> a.typeText(op)
                     }
                     txCount++
+                    typeWarned = false // the next failure gets its own message
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     Trace.error("text", "Typing failed", e)
                     if (!typeWarned) { typeWarned = true; say(if (e is UserFacing) e.message ?: "Couldn't type" else "Couldn't type") }

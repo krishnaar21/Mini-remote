@@ -327,7 +327,7 @@ class AndroidTvAdapter(
                         // counters our edits must carry (app_info.counter, text_field_status.counter_field).
                         m[20] != null -> m.sub(20)?.let { k ->
                             k.sub(1)?.let { info ->
-                                info.text(12)?.takeIf { it.isNotEmpty() }?.let { currentApp = it }
+                                info.text(12)?.takeIf { it.isNotEmpty() }?.let { if (it != currentApp && System.currentTimeMillis() - fieldAt > 1500) fieldAt = 0L; currentApp = it }
                                 if (!fromBatch) info.long(1)?.let { imeCounter = it }
                             }
                             if (!fromBatch) k.sub(2)?.long(1)?.let { fieldCounter = it }
@@ -522,7 +522,12 @@ class AndroidTvAdapter(
 
     override suspend fun backspace() { ourEditAt = System.currentTimeMillis(); key(67) }
     /** Enter: the TV's keyboard runs the search. */
-    override suspend fun submit() { ourEditAt = System.currentTimeMillis(); key(66) }
+    override suspend fun submit() {
+        // No text box since this app came up (or for a long while): Enter would open whatever is
+        // selected instead (YouTube plays the first video), so don't press it.
+        if (fieldAt == 0L || System.currentTimeMillis() - fieldAt > 10 * 60_000L) throw UserFacing("Open a search box on the TV first")
+        ourEditAt = System.currentTimeMillis(); key(66)
+    }
     /** To the end of the box (Move end), then delete everything: what we typed and what was there. */
     override suspend fun clearBox(known: Int) {
         ourEditAt = System.currentTimeMillis()
