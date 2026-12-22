@@ -1,0 +1,170 @@
+From abdfe4766d59d5732b7179d32196d84ea69207b7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 17:16:40 +0000
+Subject: [PATCH] iOS: security audit fixes
+
+- LG's key-press channel and app icons can only lead to the TV itself.
+- A malformed message from a TV can't crash the app.
+- The troubleshooting log hides pairing tokens (iOS puts the full
+  address, with Samsung's token, in network errors).
+- Backups can't plant icon addresses. Erase all data also deletes logs
+  and downloaded logos.
+- Privacy page says where app logos come from.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6deMHfCDnuqm8BzwcaQ
+---
+ ios/MiniRemote/Net/Adapters.swift    | 11 ++++++++---
+ ios/MiniRemote/Net/AndroidTV.swift   |  8 ++++----
+ ios/MiniRemote/RemoteModel.swift     |  7 ++++++-
+ ios/MiniRemote/Trace.swift           |  8 ++++++--
+ ios/MiniRemote/UI/DevicesSheet.swift |  2 +-
+ ios/MiniRemote/UI/Logos.swift        |  3 +++
+ 6 files changed, 28 insertions(+), 11 deletions(-)
+
+diff --git a/ios/MiniRemote/Net/Adapters.swift b/ios/MiniRemote/Net/Adapters.swift
+index 0d082a3..4b387ff 100644
+--- a/ios/MiniRemote/Net/Adapters.swift
++++ b/ios/MiniRemote/Net/Adapters.swift
+@@ -488,11 +488,16 @@ final class LgAdapter: RemoteAdapter {
+     private func ensurePointer() async throws -> WS {
+         if let p = pointer { return p }
+         let r = try await request("ssap://com.webos.service.networkinput/getPointerInputSocket")
+-        guard let path = (r["payload"] as? [String: Any])?["socketPath"] as? String, let u = URL(string: path) else {
++        guard let path = (r["payload"] as? [String: Any])?["socketPath"] as? String, var at = URLComponents(string: path),
++              at.scheme == "ws" || at.scheme == "wss" else {
+             throw UserFacing("The TV refused the input channel")
+         }
++        // Every key press goes down this socket, so it must lead to this TV: keep the port and path
++        // the TV gave, but never another address.
++        at.host = host
++        guard let u = at.url else { throw UserFacing("The TV refused the input channel") }
+         let up = Once<Void>()
+-        let s = WS(u, pin: path.hasPrefix("wss") ? pin : nil)
++        let s = WS(u, pin: at.scheme == "wss" ? pin : nil)
+         s.delegate.onOpen = { up.succeed(()) }
+         s.onFail = { [weak self] e in up.fail(e); self?.pointer = nil }
+         s.start()
+@@ -606,7 +611,7 @@ final class LgAdapter: RemoteAdapter {
+             let large = o["largeIcon"] as? String ?? ""
+             let icon = large.isEmpty ? (o["icon"] as? String ?? "") : large
+             let title = o["title"] as? String ?? id
+-            return TvApp(id: id, name: title.isEmpty ? id : title, icon: icon.hasPrefix("http") ? icon : nil)
++            return TvApp(id: id, name: title.isEmpty ? id : title, icon: icon.hasPrefix("http") && URL(string: icon)?.host == host ? icon : nil) // only from the TV itself
+         }
+     }
+     func launchApp(_ id: String) async throws {
+diff --git a/ios/MiniRemote/Net/AndroidTV.swift b/ios/MiniRemote/Net/AndroidTV.swift
+index f9613b2..787a8cc 100644
+--- a/ios/MiniRemote/Net/AndroidTV.swift
++++ b/ios/MiniRemote/Net/AndroidTV.swift
+@@ -49,8 +49,8 @@ struct Pb {
+             switch tag & 7 {
+             case 0: v = try varint()
+             case 2:
+-                let n = Int(try varint())
+-                guard n >= 0, i + n <= b.count else { throw UserFacing("Bad message from the TV") }
++                // Int(exactly:): a plain Int() of a huge length would crash the app.
++                guard let n = Int(exactly: try varint()), n <= b.count - i else { throw UserFacing("Bad message from the TV") }
+                 v = Data(b[i..<(i + n)]); i += n
+             case 1: guard i + 8 <= b.count else { throw UserFacing("Bad message from the TV") }; i += 8; v = UInt64(0)
+             case 5: guard i + 4 <= b.count else { throw UserFacing("Bad message from the TV") }; i += 4; v = UInt64(0)
+@@ -454,8 +454,8 @@ final class AndroidTvAdapter: RemoteAdapter {
+                         self?.power = on; self?.onPower?(on)
+                     } else if let v = sub(m, 50) {
+                         // RemoteSetVolumeLevel: max (6), level (7), muted (8), sent whenever it changes.
+-                        let mx = Int(long(v, 6) ?? 0)
+-                        if mx > 0 { self?.onVolume?(TvVolume(level: Int(long(v, 7) ?? 0), max: mx, muted: (long(v, 8) ?? 0) != 0)) }
++                        let mx = Int(clamping: long(v, 6) ?? 0)
++                        if mx > 0 { self?.onVolume?(TvVolume(level: Int(clamping: long(v, 7) ?? 0), max: mx, muted: (long(v, 8) ?? 0) != 0)) }
+                     }
+                     // RemoteError (3) is about one message (e.g. a key the TV lacks): not fatal.
+                 }
+diff --git a/ios/MiniRemote/RemoteModel.swift b/ios/MiniRemote/RemoteModel.swift
+index ec39b71..604d30e 100644
+--- a/ios/MiniRemote/RemoteModel.swift
++++ b/ios/MiniRemote/RemoteModel.swift
+@@ -855,6 +855,8 @@ final class RemoteModel: ObservableObject {
+         store.clearAll()
+         shortcuts = []
+         settings = Settings(); applyFeel()
++        Trace.shared.discard()
++        Logos.clear()
+         say("All data erased")
+     }
+ }
+@@ -1248,7 +1250,10 @@ extension RemoteModel {
+         struct Profile: Decodable { let settings: Settings?; let shortcuts: [Shortcut]? }
+         guard let p = try? JSONDecoder().decode(Profile.self, from: data), p.settings != nil || p.shortcuts != nil else { say("That isn't a Mini Remote backup"); return }
+         if let s = p.settings { update(s) }
+-        if let l = p.shortcuts { replaceShortcuts(l) }
++        if let l = p.shortcuts {
++            // No icon links from a file: the app would fetch whatever address they name.
++            replaceShortcuts(l.prefix(60).map { var s = $0; s.icon = nil; return s })
++        }
+         feel.fire(.success); say("Backup restored")
+     }
+ 
+diff --git a/ios/MiniRemote/Trace.swift b/ios/MiniRemote/Trace.swift
+index d5cb578..a66ef35 100644
+--- a/ios/MiniRemote/Trace.swift
++++ b/ios/MiniRemote/Trace.swift
+@@ -24,6 +24,10 @@ final class Trace: ObservableObject {
+     @Published private(set) var recording = false
+     @Published private(set) var since = Date()
+     @Published private(set) var size = 0
++    /** Hides pairing keys: iOS puts the full address in network errors, and Samsung's has the token in it. */
++    private static func clean(_ s: String) -> String {
++        s.replacingOccurrences(of: "(token|client-key)(=|%3D|\"\\s*:\\s*\")[^&\\s\"',}>)]+", with: "$1$2[hidden]", options: [.regularExpression, .caseInsensitive])
++    }
+     /** Read off the main thread by log(). */
+     private var on = false
+ 
+@@ -67,7 +71,7 @@ final class Trace: ObservableObject {
+     func export(started: Date) -> URL? {
+         return q.sync { () -> URL? in
+             guard var text = try? String(contentsOf: file, encoding: .utf8), !text.isEmpty else { return nil }
+-            if let sys = Self.systemLog(since: started) { text += "\n\n===== System log (this app only) =====\n" + sys }
++            if let sys = Self.systemLog(since: started) { text += "\n\n===== System log (this app only) =====\n" + Self.clean(sys) }
+             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmm"
+             let share = dir.appendingPathComponent("share", isDirectory: true)
+             try? FileManager.default.removeItem(at: share)
+@@ -95,7 +99,7 @@ final class Trace: ObservableObject {
+     func error(_ tag: String, _ what: String, _ e: Error) {
+         guard on else { return }
+         let ns = e as NSError
+-        log(tag, "\(what): \(String(describing: type(of: e))) \(String(describing: e).prefix(300)) (\(ns.domain) \(ns.code))")
++        log(tag, "\(what): \(String(describing: type(of: e))) \(Self.clean(String(describing: e)).prefix(300)) (\(ns.domain) \(ns.code))")
+     }
+ 
+     private func writeNow(_ line: String) {
+diff --git a/ios/MiniRemote/UI/DevicesSheet.swift b/ios/MiniRemote/UI/DevicesSheet.swift
+index 7f7d4b3..de8c5c0 100644
+--- a/ios/MiniRemote/UI/DevicesSheet.swift
++++ b/ios/MiniRemote/UI/DevicesSheet.swift
+@@ -776,7 +776,7 @@ private struct PrivacyPage: View {
+         Page {
+             Card {
+                 InfoBlock("Stored on this phone", "Your TVs' names and addresses and their pairing keys, in the Keychain (this device only, never synced or backed up), plus quick access, channels and settings."); RowDivider()
+-                InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. Nothing else goes online."); RowDivider()
++                InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the App Store, the apps' own websites or Google's favicon service; only the app's name or website is asked for."); RowDivider()
+                 InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. No audio is saved."); RowDivider()
+                 InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos.")
+             }
+diff --git a/ios/MiniRemote/UI/Logos.swift b/ios/MiniRemote/UI/Logos.swift
+index d804ff1..6107387 100644
+--- a/ios/MiniRemote/UI/Logos.swift
++++ b/ios/MiniRemote/UI/Logos.swift
+@@ -22,6 +22,9 @@ enum Logos {
+         return d
+     }
+ 
++    /** Removes downloaded logos (with "Erase all data"). */
++    static func clear() { try? FileManager.default.removeItem(at: dir); mem.removeAllObjects() }
++
+     static func icon(site: String) async -> UIImage? {
+         guard !site.isEmpty, site.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else { return nil }
+         if let m = mem.object(forKey: site as NSString) { return m }
+-- 
+2.43.0
+
