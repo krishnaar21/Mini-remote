@@ -251,6 +251,10 @@ extension ContentView {
             case "sleep": showSleep = true
             case "homeicons": showIcons = true
             case "depth": var st = vm.settings; st.depth = true; vm.update(st)
+            // An app is playing, then live TV comes on by itself.
+            case "touchswitch":
+                var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { vm.screenshotDemo(trackpad: false, cards: false, live: true); vm.update(st) }
             case "touchtour": var st = vm.settings; st.controlStyle = "touch"; st.toured = false; vm.update(st)
             case "touch", "touchlive": var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
             case "touchdepth": var st = vm.settings; st.controlStyle = "touch"; st.depth = true; vm.update(st)

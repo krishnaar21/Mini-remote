@@ -129,7 +129,7 @@ struct HomeView: View {
         ZStack(alignment: .topLeading) {
             Group {
                 if touchStyle {
-                    TouchGrid(vm: vm, width: KEYROW_W, right: l.right, openKeys: openKeys, openMore: openMore, openApps: { openApps(false) })
+                    TouchGrid(vm: vm, width: KEYROW_W, openKeys: openKeys, openMore: openMore)
                 } else {
                     KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                 }
@@ -462,97 +462,81 @@ struct TouchKeys: View {
 }
 
 /**
- * The Touch style's keys in landscape: a full grid of four columns and three rows, all named, as
- * wide as the line above it. Back is a wide pill in the bottom corner under the free thumb, and
- * volume (channels on live TV) a tall one at the other end, by the pad; left hand mirrors both.
+ * The Touch style's keys in landscape, the same on both sides of a big round Back: volume (with
+ * mute) and playback in tall pills, and four named circles on top. While the TV shows live TV
+ * (or a Dish TV box) the playback pill turns into channels, with the guide in the middle.
  */
 struct TouchGrid: View {
     @ObservedObject var vm: RemoteModel
     let width: CGFloat
-    let right: Bool
     let openKeys: () -> Void
     let openMore: () -> Void
-    let openApps: () -> Void
 
     var body: some View {
         let size = (width * 0.19).rounded()
         let gap = (width - size * 4) / 3
-        let row: CGFloat = 14, name: CGFloat = 21
+        let row: CGFloat = 14
+        // As tall as two circles and the name between them.
+        let big = size * 2 + 21 + row
         let live = vm.nowOn?.live == true || vm.boxMode
         VStack(spacing: row) {
             HStack(spacing: gap) {
-                key("magnifyingglass", "Search", size, .home, say: "Search", action: openKeys).coach("search")
-                key("mic.fill", "Voice", size, .home, say: "Voice assistant", active: vm.listening) { vm.openAssistant() }.coach("voice")
-                key("square.grid.2x2", "Apps", size, nil, say: "All apps", action: openApps)
-                key("ellipsis", "More", size, nil, say: "More: keys, inputs and apps", action: openMore).coach("more")
+                // Dish TV mode: Menu instead of Home, which would leave the box's input.
+                if vm.boxMode { key("line.3.horizontal", "Menu", size, .menu) { vm.press(.menu) } } else { home(size) }
+                search(size); voice(size); more(size)
             }
-            HStack(alignment: .top, spacing: gap) {
-                if !right { rocker(live, size, size * 2 + name + row) }
-                VStack(alignment: right ? .leading : .trailing, spacing: row) {
-                    HStack(spacing: gap) {
-                        // Dish TV mode: Menu and Guide where Home and Play are (Home would leave the box's input).
-                        if vm.boxMode {
-                            key("line.3.horizontal", "Menu", size, .menu) { vm.press(.menu) }
-                            key("list.bullet.rectangle", "Guide", size, .guide) { vm.press(.guide) }
-                        } else {
-                            key("tv", "Home", size, .home) { vm.press(.home) }
-                            key(vm.playing ? "pause.fill" : "play.fill", vm.playing ? "Pause" : "Play", size, .playPause) { vm.press(.playPause) }
-                        }
-                        key(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", size, .mute) { vm.press(.mute) }
-                    }
-                    HStack(spacing: gap) {
-                        if right { back(size, gap) }
-                        key("rectangle.portrait.and.arrow.right", "Input", size, .input) { vm.press(.input) }
-                        if !right { back(size, gap) }
-                    }
+            HStack(alignment: .top, spacing: 0) {
+                tall(size, big, "Volume", [("plus", "Volume up", .volUp), (vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute), ("minus", "Volume down", .volDown)])
+                Spacer(minLength: 0)
+                bigBack(big)
+                Spacer(minLength: 0)
+                if live {
+                    tall(size, big, "Channel", [("chevron.up", "Channel up", .chUp), ("list.bullet.rectangle", "Guide", .guide), ("chevron.down", "Channel down", .chDown)])
+                } else {
+                    tall(size, big, "Playback", [("goforward.10", "Forward", .fastForward), (vm.playing ? "pause.fill" : "play.fill", vm.playing ? "Pause" : "Play", .playPause), ("gobackward.10", "Rewind", .rewind)])
                 }
-                if right { rocker(live, size, size * 2 + name + row) }
             }
             .coach("keys")
         }
         .frame(width: width)
+        .animation(.easeOut(duration: 0.2), value: live)
+    }
+
+    private func search(_ size: CGFloat) -> some View { key("magnifyingglass", "Search", size, .home, action: openKeys).coach("search") }
+    private func voice(_ size: CGFloat) -> some View { key("mic.fill", "Voice", size, .home, say: "Voice assistant", active: vm.listening) { vm.openAssistant() }.coach("voice") }
+    private func more(_ size: CGFloat) -> some View { key("ellipsis", "More", size, nil, say: "More: keys, inputs and apps", action: openMore).coach("more") }
+    private func home(_ size: CGFloat) -> some View { key("tv", "Home", size, .home) { vm.press(.home) } }
+
+    private func bigBack(_ big: CGFloat) -> some View {
+        GlassKey(symbol: "chevron.left", label: "Back", size: big, icon: 28, enabled: vm.can(.back), onDisabled: { vm.explain(.back) }) { vm.press(.back) }
+            .captioned("Back", true, on: vm.can(.back))
+    }
+
+    /** A tall pill of three keys. Volume and channels repeat while held; the middle one doesn't. */
+    private func tall(_ w: CGFloat, _ h: CGFloat, _ name: String, _ keys: [(String, String, RemoteKey)]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(0..<keys.count, id: \.self) { i in
+                let (symbol, label, k) = keys[i]
+                let on = vm.can(k)
+                let press = { if on { vm.press(k, quiet: k == .volUp || k == .volDown) } else { vm.explain(k) } }
+                let icon = Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(T.ink.opacity(on ? 1 : 0.32))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                if [.volUp, .volDown, .chUp, .chDown].contains(k) {
+                    RepeatKey(action: press) { icon }.accessibilityLabel(label)
+                } else {
+                    Button(action: press) { icon }.buttonStyle(Pressable()).accessibilityLabel(label)
+                }
+            }
+        }
+        .padding(.vertical, 5).frame(width: w, height: h)
+        .background(Capsule().fill(T.key)).clipShape(Capsule()).depth(Capsule())
+        .captioned(name, true, on: keys.contains { vm.can($0.2) })
     }
 
     private func key(_ symbol: String, _ name: String, _ size: CGFloat, _ needs: RemoteKey?, say: String? = nil, active: Bool = false, action: @escaping () -> Void) -> some View {
         let on = needs.map { vm.can($0) } ?? true
         return GlassKey(symbol: symbol, label: say ?? name, size: size, icon: 20, active: active, enabled: on, onDisabled: { if let needs { vm.explain(needs) } }, action: action)
             .captioned(name, true, on: on)
-    }
-
-    private func back(_ size: CGFloat, _ gap: CGFloat) -> some View {
-        let on = vm.can(.back)
-        return Button { if on { vm.press(.back) } else { vm.explain(.back) } } label: {
-            Image(systemName: "chevron.left").font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(T.ink.opacity(on ? 1 : 0.32))
-                .frame(width: size * 2 + gap, height: size).contentShape(Capsule())
-        }
-        .buttonStyle(KeyPill())
-        .accessibilityLabel("Back").accessibilityHint(on ? "" : "Not available right now")
-        .captioned("Back", true, on: on)
-    }
-
-    @ViewBuilder private func rocker(_ live: Bool, _ size: CGFloat, _ height: CGFloat) -> some View {
-        if live {
-            TouchRocker(word: "", upLabel: "Channel up", downLabel: "Channel down", width: size, height: height,
-                        enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) },
-                        onUp: { vm.press(.chUp) }, onDown: { vm.press(.chDown) })
-                .captioned("Channel", true, on: vm.can(.chUp))
-        } else {
-            TouchRocker(word: "", upLabel: "Volume up", downLabel: "Volume down", width: size, height: height,
-                        enabled: vm.can(.volUp), onDisabled: { vm.explain(.volUp) },
-                        onUp: { vm.press(.volUp, quiet: true) }, onDown: { vm.press(.volDown, quiet: true) })
-                .captioned("Volume", true, on: vm.can(.volUp))
-        }
-    }
-}
-
-/** A wide key's look: the round keys' fill, a little smaller while pressed. */
-private struct KeyPill: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Capsule().fill(configuration.isPressed ? T.container : T.key)).depth(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
