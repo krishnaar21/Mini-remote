@@ -422,7 +422,11 @@ final class AndroidTvAdapter: RemoteAdapter {
                     } else if let k = sub(m, 20) {
                         // RemoteImeKeyInject: the app in front (app_info.app_package); counters only until a batch edit gives them.
                         if let info = sub(k, 1) {
-                            if let app = text(info, 12), !app.isEmpty { self?.currentApp = app }
+                            if let app = text(info, 12), !app.isEmpty {
+                                // A new app in front: its earlier text box is gone.
+                                if app != self?.currentApp, Date().timeIntervalSince(self?.fieldAt ?? .distantPast) > 1.5 { self?.fieldAt = .distantPast }
+                                self?.currentApp = app
+                            }
                             if self?.fromBatch == false, let c = long(info, 1) { self?.imeCounter = c }
                         }
                         if self?.fromBatch == false, let f = sub(k, 2).flatMap({ long($0, 1) }) { self?.fieldCounter = f }
@@ -515,7 +519,12 @@ final class AndroidTvAdapter: RemoteAdapter {
 
     func backspace() async throws { ourEditAt = Date(); try await key(67) }
     /** Enter: the TV's keyboard runs the search. */
-    func submit() async throws { ourEditAt = Date(); try await key(66) }
+    func submit() async throws {
+        // No text box since this app came up (or for a long while): Enter would open whatever is
+        // selected instead (YouTube plays the first video), so don't press it.
+        if Date().timeIntervalSince(fieldAt) > 600 { throw UserFacing("Open a search box on the TV first") }
+        ourEditAt = Date(); try await key(66)
+    }
     /** To the end of the box (Move end), then delete everything. */
     func clearBox(_ known: Int) async throws {
         ourEditAt = Date()

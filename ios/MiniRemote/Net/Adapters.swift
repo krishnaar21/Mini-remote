@@ -57,7 +57,8 @@ extension RemoteAdapter {
     func launchApp(_ id: String) async throws { throw UserFacing("Opening apps isn't supported on this TV yet", unsupported: true) }
     func openStore(_ id: String) async throws { throw UserFacing("Install and remove apps from the TV's app store", unsupported: true) }
     func nowOn() async throws -> NowOn { throw UserFacing("This TV can't say what's on screen", unsupported: true) }
-    func submit() async throws { try await send(.ok) }
+    /** No default Enter: pressing OK instead opened whatever was selected when no box had the text (the first video in YouTube). */
+    func submit() async throws { throw UserFacing("Typing isn't supported on this TV yet", unsupported: true) }
     func clearBox(_ known: Int) async throws { for _ in 0..<known { try await backspace() } }
 
     /** Types the number's digits; the TV switches after a moment. */
@@ -404,6 +405,14 @@ final class LgAdapter: RemoteAdapter {
             let id = j["id"] as? String ?? ""
             if id == "vol" { if let v = self.parseVolume(j["payload"] as? [String: Any]) { self.onVolume?(v) }; return }
             // Power state, sent again whenever it changes. Refused (no permission, older webOS): stays unknown.
+            if id == "kbd" {
+                // Whether a text box has focus. Refused (older webOS): stays unknown, and typing works as before.
+                if type != "error", let w = (j["payload"] as? [String: Any])?["currentWidget"] as? [String: Any] {
+                    let f = w["focus"] as? Bool ?? false
+                    self.lock.withLock { self.boxFocused = f }
+                }
+                return
+            }
             if id == "pwr" {
                 if type != "error", let on = self.parsePower(j["payload"] as? [String: Any]) { self.power = on; self.onPower?(on) }
                 return
@@ -455,6 +464,7 @@ final class LgAdapter: RemoteAdapter {
         // Keep the volume in step: the TV sends it again whenever it changes.
         try? await s.send(jsonString(["type": "subscribe", "id": "vol", "uri": "ssap://audio/getVolume"]))
         try? await s.send(jsonString(["type": "subscribe", "id": "pwr", "uri": "ssap://com.webos.service.tvpower/power/getPowerState"]))
+        try? await s.send(jsonString(["type": "subscribe", "id": "kbd", "uri": "ssap://com.webos.service.ime/registerRemoteKeyboard"]))
     }
 
     @discardableResult
@@ -536,6 +546,7 @@ final class LgAdapter: RemoteAdapter {
      * so what's said or typed on the iPhone lands in its box. Quietly does nothing if there is none.
      */
     func openSearch() async {
+        if lock.withLock({ boxFocused }) == true { return }
         var id = lock.withLock { searchApp }
         if id == nil {
             let r = try? await request("ssap://com.webos.applicationManager/listLaunchPoints")
@@ -551,8 +562,41 @@ final class LgAdapter: RemoteAdapter {
         _ = try? await request("ssap://system.launcher/launch", ["id": id])
     }
 
-    func typeText(_ text: String) async throws { try await request("ssap://com.webos.service.ime/insertText", ["text": text, "replace": 0]) }
-    func backspace() async throws { try await request("ssap://com.webos.service.ime/deleteCharacters", ["count": 1]) }
+    /** A text box on the TV has focus (from registerRemoteKeyboard); nil until the TV says. */
+    private var boxFocused: Bool?
+    /** When opening Search last gave no text box: typing gives up at once for a while. */
+    private var noBoxAt: Date = .distantPast
+
+    /**
+     * Makes sure a text box has focus before typing. None (e.g. YouTube's home screen): open LG's
+     * Search app and wait for its box. Still none: say so, rather than let the text (and the Enter
+     * after it) land on whatever is selected.
+     */
+    private func needBox() async throws {
+        guard lock.withLock({ boxFocused }) == false else { return }
+        if Date().timeIntervalSince(noBoxAt) < 8 { throw UserFacing("Open a search box on the TV first") }
+        await openSearch()
+        for _ in 0..<20 {
+            if lock.withLock({ boxFocused }) == true { return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        noBoxAt = Date()
+        throw UserFacing("Open a search box on the TV first")
+    }
+
+    func typeText(_ text: String) async throws {
+        try await needBox()
+        try await request("ssap://com.webos.service.ime/insertText", ["text": text, "replace": 0])
+    }
+    func backspace() async throws {
+        if lock.withLock({ boxFocused }) == false { return }
+        try await request("ssap://com.webos.service.ime/deleteCharacters", ["count": 1])
+    }
+    /** Enter in the TV's keyboard: runs the search. Never the OK key, which opens what's selected. */
+    func submit() async throws {
+        if lock.withLock({ boxFocused }) == false { throw UserFacing("Open a search box on the TV first") }
+        try await request("ssap://com.webos.service.ime/sendEnterKey")
+    }
 
     func listApps() async throws -> [TvApp] {
         let r = try await request("ssap://com.webos.applicationManager/listLaunchPoints")
@@ -622,7 +666,7 @@ final class LgAdapter: RemoteAdapter {
         alive = false
         pointer?.close(); pointer = nil
         ws?.close(); ws = nil
-        lock.lock(); let p = pending; pending = [:]; lock.unlock()
+        lock.lock(); let p = pending; pending = [:]; boxFocused = nil; lock.unlock()
         p.values.forEach { $0.fail(UserFacing("Disconnected")) }
     }
 }
