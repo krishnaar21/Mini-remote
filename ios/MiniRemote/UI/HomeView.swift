@@ -564,7 +564,7 @@ struct KeyPages: View {
         // Whatever happened while the screen settled, the dots end up on the page in view.
         .onScrollPhaseChange { _, phase in still = phase == .idle }
         .task(id: [showing, page ?? -1, still ? 1 : 0]) {
-            guard wide, still, page != showing else { return }
+            guard still, page != showing else { return }
             try? await Task.sleep(nanoseconds: 500_000_000)
             if !Task.isCancelled { page = showing }
         }
