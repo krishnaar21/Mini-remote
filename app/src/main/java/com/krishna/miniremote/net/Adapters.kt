@@ -110,8 +110,11 @@ interface RemoteAdapter {
     suspend fun send(key: RemoteKey)
     suspend fun typeText(text: String) { throw Unsupported("Typing isn't supported on this TV yet") }
     suspend fun backspace() { throw Unsupported("Typing isn't supported on this TV yet") }
-    /** Runs the search typed in the TV's box (Enter); by default the OK key. */
-    suspend fun submit() { send(RemoteKey.OK) }
+    /**
+     * Runs the search typed in the TV's box (Enter). There's no default: pressing OK instead
+     * opened whatever was selected when no box had the text (the first video in YouTube).
+     */
+    suspend fun submit() { throw Unsupported("Typing isn't supported on this TV yet") }
     /** Empties the TV's text box, including what was there before we typed. */
     suspend fun clearBox(known: Int) { repeat(known) { backspace() } }
 
@@ -555,6 +558,17 @@ class LgAdapter(
             val type = j.optString("type")
             if (j.optString("id") == "vol") { parseVolume(j.optJSONObject("payload"))?.let { v -> onVolume?.invoke(v) }; return }
             // Power state, sent again whenever it changes. Refused (no permission, older webOS): stays unknown.
+            if (j.optString("id") == "kbd") {
+                // Refused (older webOS): stays unknown, and typing works as before.
+                if (type != "error") j.optJSONObject("payload")?.optJSONObject("currentWidget")?.let { w ->
+                    val f = w.optBoolean("focus", false)
+                    val was = boxFocused
+                    boxFocused = f
+                    if (f) boxWait?.complete(Unit)
+                    if (f && was != true) onKeyboard?.invoke()
+                }
+                return
+            }
             if (j.optString("id") == "pwr") {
                 if (type != "error") parsePower(j.optJSONObject("payload"))?.let { on -> power = on; onPower?.invoke(on) }
                 return
@@ -602,6 +616,8 @@ class LgAdapter(
         // Keep the volume in step: the TV sends it again whenever it changes.
         s.send(JSONObject().put("type", "subscribe").put("id", "vol").put("uri", "ssap://audio/getVolume").toString())
         s.send(JSONObject().put("type", "subscribe").put("id", "pwr").put("uri", "ssap://com.webos.service.tvpower/power/getPowerState").toString())
+        // Whether a text box has focus (the TV's on-screen keyboard is up), sent again whenever it changes.
+        s.send(JSONObject().put("type", "subscribe").put("id", "kbd").put("uri", "ssap://com.webos.service.ime/registerRemoteKeyboard").toString())
     }
 
     override suspend fun connect() {
@@ -783,6 +799,7 @@ class LgAdapter(
      * so what's typed or said on the phone lands in its box. Quietly does nothing if there is none.
      */
     override suspend fun openSearch() {
+        if (boxFocused == true) return
         val id = searchApp ?: runCatching {
             val arr = request("ssap://com.webos.applicationManager/listLaunchPoints")
                 .optJSONObject("payload")?.optJSONArray("launchPoints") ?: JSONArray()
@@ -796,12 +813,42 @@ class LgAdapter(
         runCatching { request("ssap://system.launcher/launch", JSONObject().put("id", id)) }
     }
 
+    /** A text box on the TV has focus (from registerRemoteKeyboard); null until the TV says. */
+    @Volatile private var boxFocused: Boolean? = null
+    @Volatile private var boxWait: CompletableDeferred<Unit>? = null
+    /** When opening Search last failed to give a text box: typing gives up at once for a while. */
+    @Volatile private var noBoxAt = 0L
+    override var onKeyboard: (() -> Unit)? = null
+
+    /**
+     * Makes sure a text box has focus before typing into it. None (e.g. YouTube's home screen):
+     * open LG's Search app and wait for its box. Still none: say so, rather than let the text
+     * (and the Enter after it) land on whatever is selected.
+     */
+    private suspend fun needBox() {
+        if (boxFocused != false) return
+        if (System.currentTimeMillis() - noBoxAt < 8_000) throw UserFacing("Open a search box on the TV first")
+        val w = CompletableDeferred<Unit>().also { boxWait = it }
+        openSearch()
+        val ok = withTimeoutOrNull(4_000) { w.await() } != null
+        boxWait = null
+        if (!ok && boxFocused != true) { noBoxAt = System.currentTimeMillis(); throw UserFacing("Open a search box on the TV first") }
+    }
+
     override suspend fun typeText(text: String) {
+        needBox()
         request("ssap://com.webos.service.ime/insertText", JSONObject().put("text", text).put("replace", 0))
     }
 
     override suspend fun backspace() {
+        if (boxFocused == false) return
         request("ssap://com.webos.service.ime/deleteCharacters", JSONObject().put("count", 1))
+    }
+
+    /** Enter in the TV's keyboard: runs the search. Never the OK key, which opens what's selected. */
+    override suspend fun submit() {
+        if (boxFocused == false) throw UserFacing("Open a search box on the TV first")
+        request("ssap://com.webos.service.ime/sendEnterKey")
     }
 
     override fun close() {
@@ -809,6 +856,7 @@ class LgAdapter(
         pointer?.close(1000, null); pointer = null
         ws?.close(1000, null); ws = null
         pending.clear()
+        boxFocused = null
         closing = false
     }
 }
