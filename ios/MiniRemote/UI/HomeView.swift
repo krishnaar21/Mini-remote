@@ -31,6 +31,8 @@ struct HomeView: View {
     @State private var pad = PadState()
     /** The screen's height with no keyboard up (landscape). */
     @State private var tall: CGFloat = 0
+    /** Landscape: the TV and power were brought out from behind their handle. */
+    @State private var peek = false
     /** The power sheet offers Turn on (the TV is off: not connected, or in standby and says so) rather than Turn off. */
     @State private var powerOn = false
     @State private var pendingOk: Task<Void, Never>?
@@ -141,11 +143,60 @@ struct HomeView: View {
             case .trackpad: trackpad(width: l.trackpad.width, height: l.trackpad.height).coach("dial").position(l.centre)
             case .numpad: Numpad(vm: vm).frame(width: l.numbers.width, height: l.numbers.height).position(x: l.numbers.midX, y: l.numbers.midY)
             }
-            tvCircle.padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .topTrailing : .topLeading)
-            powerKey.padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .bottomTrailing : .bottomLeading)
+            corners(l)
         }
         .frame(width: l.size.width, height: l.size.height)
         .offset(x: -l.safe.leading, y: -l.safe.top)
+    }
+
+    /** The TV and power stay out of the way while a TV is connected: a small handle in the corner,
+        tapped or swiped in from, brings them out for a few seconds. Without a TV, and in the tour, they stay. */
+    private func corners(_ l: SideLayout) -> some View {
+        let out = peek || !connected || (vm.settings.onboarded && !vm.settings.toured)
+        let edge: UnitPoint = l.right ? .trailing : .leading
+        return ZStack {
+            // The strip outside the dial: swipe in to show them, back out to hide them.
+            Color.clear.frame(width: l.margin).contentShape(Rectangle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .trailing : .leading)
+                .accessibilityHidden(true)
+            Group {
+                if out {
+                    tvCircle.transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else {
+                    handle(l).transition(.opacity)
+                }
+            }
+            .frame(width: SideLayout.corner, height: SideLayout.corner)
+            .padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .topTrailing : .topLeading)
+            if out {
+                powerKey.transition(.scale(scale: 0.6, anchor: edge).combined(with: .opacity))
+                    .padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .bottomTrailing : .bottomLeading)
+            }
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { v in
+            let inward = v.translation.width * (l.right ? -1 : 1)
+            if abs(inward) > 24, abs(inward) > abs(v.translation.height) { show(inward > 0) }
+        })
+        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: out)
+        .task(id: peek) {
+            guard peek, !UIAccessibility.isVoiceOverRunning else { return }
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if !Task.isCancelled { peek = false }
+        }
+    }
+
+    private func show(_ on: Bool) { if peek != on { vm.feel.fire(.tick); peek = on } }
+
+    /** What's left of the TV and power while they're away: a small arrow, with the connection dot. */
+    private func handle(_ l: SideLayout) -> some View {
+        Button { show(true) } label: {
+            Image(systemName: l.right ? "chevron.left" : "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.dim)
+                .frame(width: 32, height: 32).background(Circle().fill(T.key))
+                .overlay(alignment: .topTrailing) { if let c = statusColour { Circle().fill(c).frame(width: 7, height: 7) } }
+                .frame(width: SideLayout.corner, height: SideLayout.corner).contentShape(Rectangle())
+        }
+        .buttonStyle(Pressable())
+        .accessibilityLabel("Show TV and power")
     }
 
     /* ---------------------------------------------------------------- top */
@@ -316,16 +367,18 @@ struct HomeView: View {
 /**
  * Where everything goes in landscape, measured from the screen's real edges (not the safe area).
  * Right hand (the usual): the dial on the right, the keys on the left; left hand is its mirror image.
- * The TV and the power key are circles in the corners on the dial's side, as far from the side as from the top or
- * bottom, so they follow the iPhone's rounded corners. The dial (or trackpad, or numbers) is
- * centred between them and the keys, with the same gap on both sides.
+ * Between the two stands a line with what's playing and the page pills, turned on its side. Keys,
+ * line and dial share the screen's middle. The TV and the power key are circles in the corners on
+ * the dial's side, as far from the side as from the top or bottom, so they follow the iPhone's
+ * rounded corners; they stay hidden until asked for, so the dial has that side to itself.
  */
 struct SideLayout {
     /** The TV and power circles, and the gap from the safe edge to the keys. */
     static let corner: CGFloat = 52
     static let end: CGFloat = 16
-    /** The height of three rows of apps, which the two rows of named keys share. */
-    static var keys: CGFloat { KEY * 3 + 28 }
+    /** Between rows of apps, and the height of three of them, which the two rows of named keys share. */
+    static let row: CGFloat = 24
+    static var keys: CGFloat { KEY * 3 + row * 2 }
 
     let size: CGSize
     let safe: EdgeInsets
@@ -343,20 +396,22 @@ struct SideLayout {
         keysLeft = right ? safe.leading + Self.end : w - safe.trailing - Self.end - KEYROW_W
     }
 
-    /** The keys' middle: as much room between the text line and the keys as between the keys and the screen's bottom edge. */
-    var keysMiddle: CGFloat { (inset + Self.corner / 2 + 9 + size.height) / 2 }
+    var keysMiddle: CGFloat { size.height / 2 }
+    /** The middle of the standing line, beside the keys. */
+    var line: CGPoint { CGPoint(x: right ? keysLeft + KEYROW_W + 26 : keysLeft - 26, y: size.height / 2) }
+    /** The strip outside the dial. */
+    var margin: CGFloat { max(16, right ? safe.trailing : safe.leading) }
 
-    /** The space between the corner circles and the keys, level with the circles' top and bottom. */
+    /** The space between the standing line and the strip at the screen's edge. */
     var pad: CGRect {
-        let circles = inset + Self.corner + 24, keys = keysLeft + (right ? KEYROW_W + 24 : -24)
-        let from = right ? keys : circles, to = right ? size.width - circles : keys
-        return CGRect(x: from, y: inset, width: max(120, to - from), height: size.height - inset * 2)
+        let from = right ? line.x + 22 : margin, to = right ? size.width - margin : line.x - 22
+        return CGRect(x: from, y: 28, width: max(120, to - from), height: size.height - 56)
     }
-    /** The trackpad: 85% of that space, so it doesn't outweigh the keys. */
-    var trackpad: CGSize { CGSize(width: pad.width * 0.85, height: pad.height * 0.85) }
+    /** The trackpad: 82% of that space, so it doesn't outweigh the keys. */
+    var trackpad: CGSize { CGSize(width: pad.width * 0.82, height: pad.height * 0.82) }
     var centre: CGPoint { CGPoint(x: pad.midX, y: pad.midY) }
     /** The volume ring's radius. */
-    var radius: CGFloat { min(176, min(pad.width, pad.height) / 2) }
+    var radius: CGFloat { min(170, min(pad.width, pad.height) / 2) }
     var numbers: CGRect { pad.insetBy(dx: max(0, (pad.width - 300) / 2), dy: max(0, (pad.height - 380) / 2)) }
 }
 
@@ -475,7 +530,7 @@ struct TouchGrid: View {
     var body: some View {
         let size = (width * 0.19).rounded()
         let gap = (width - size * 4) / 3
-        let row: CGFloat = 14
+        let row: CGFloat = 20
         // As tall as two circles and the name between them.
         let big = size * 2 + 21 + row
         let live = vm.nowOn?.live == true || vm.boxMode
@@ -665,7 +720,7 @@ struct KeyPages: View {
     }
 
     /** Between the two rows of keys: a little more on its side, where each key has its name under it. */
-    private var rows: CGFloat { wide ? 32 : 14 }
+    private var rows: CGFloat { wide ? 44 : 14 }
 
     private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false, short: String? = nil) -> some View {
         GlassKey(symbol: sym, label: label, size: KEY, icon: icon, enabled: vm.can(key), onDisabled: { vm.explain(key) }) { vm.press(key, quiet: quiet) }
@@ -821,7 +876,7 @@ struct AppsPage: View {
         let pinned = vm.shortcuts.filter(\.pinned)
         let cells = wide ? Self.wideCells(pinned.count, part) : Self.cells(pinned.count, part)
         let ready = vm.active != nil && vm.link == .ready
-        VStack(spacing: 14) {
+        VStack(spacing: wide ? SideLayout.row : 14) {
             ForEach(0..<(cells.count / 4), id: \.self) { r in
                 HStack(spacing: 14) {
                     ForEach(0..<4, id: \.self) { c in

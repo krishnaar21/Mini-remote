@@ -95,10 +95,12 @@ struct ContentView: View {
                 .ignoresSafeArea(.keyboard)
 
             if wide {
-                // On its side: what's playing and the page pills run along the top, over the keys and
-                // level with the TV. A message takes that line's place, so it never covers a key.
-                topLine(foot.opacity(vm.toast != nil && vm.toastKey == nil ? 0 : 1))
-                topLine(chip(from: .top).frame(width: KEYROW_W))
+                // On its side: what's playing and the page pills stand between the keys and the dial,
+                // reading down, the first page on top. A message still reads across, above the keys.
+                landscape { l in
+                    foot.frame(height: 40).rotationEffect(.degrees(90)).frame(width: 40, height: SideLayout.keys).position(l.line)
+                    chip(from: .top).frame(width: KEYROW_W, height: 44).position(x: l.keysLeft + KEYROW_W / 2, y: 28)
+                }
             } else {
                 // Bottom centre, just above the foot line.
                 chip(from: .bottom).padding(.bottom, 44)
@@ -174,19 +176,18 @@ struct ContentView: View {
             .animation(.easeOut(duration: 0.2), value: vm.toast)
     }
 
-    /** Landscape: a line over the keys, as wide as they are and level with the TV circle in the other corner. */
-    private func topLine(_ line: some View) -> some View {
+    /** Places things by the landscape layout's own measures, from the screen's real edges. */
+    private func landscape<V: View>(@ViewBuilder _ content: @escaping (SideLayout) -> V) -> some View {
         GeometryReader { g in
-            let right = vm.settings.hand != "left"
-            line.frame(height: SideLayout.corner)
-                .padding(.horizontal, SideLayout.end)
-                .padding(.top, SideLayout(size: g.size, safe: g.safeAreaInsets, right: right).inset - g.safeAreaInsets.top)
-                .frame(maxWidth: .infinity, alignment: right ? .leading : .trailing)
+            let l = SideLayout(size: g.size, safe: g.safeAreaInsets, right: vm.settings.hand != "left")
+            ZStack { content(l) }
+                .frame(width: l.size.width, height: l.size.height)
+                .offset(x: -l.safe.leading, y: -l.safe.top)
         }
         .ignoresSafeArea(.keyboard)
     }
 
-    /** What's playing, scrolling, or the key just pressed; the page pills on the right. At the foot, or on top in landscape. */
+    /** What's playing, scrolling, or the key just pressed; the page pills on the right. At the foot, or standing beside the keys in landscape. */
     private var foot: some View {
         HStack(spacing: 8) {
             let keyName = vm.toastKey != nil ? vm.toast : nil
@@ -196,6 +197,8 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     Image(systemName: keyName != nil ? (vm.toastKey.flatMap { keySymbol($0, muted: vm.muted, playing: vm.playing) } ?? "circle.fill") : (vm.nowLine != nil ? "play.fill" : "tv"))
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(keyName != nil ? T.ink : T.dim)
+                        // The line reads downwards in landscape; its icon stays upright, so an arrow points the right way.
+                        .rotationEffect(.degrees(wide ? -90 : 0))
                     Marquee(text: line, color: keyName != nil ? T.ink : T.dim).frame(height: 18)
                 }
                 .transition(.opacity)
@@ -213,8 +216,8 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
-        // As wide as the rows of circles: the text starts at the first, the pills end at the last.
-        .frame(width: KEYROW_W)
+        // As long as the rows of circles: the text starts at the first, the pills end at the last.
+        .frame(width: wide ? SideLayout.keys : KEYROW_W)
         .padding(.bottom, wide ? 0 : 4)
     }
 
