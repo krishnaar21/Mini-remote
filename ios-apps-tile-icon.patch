@@ -1,0 +1,104 @@
+From cec0dca60c8f6d9b6caee97e4c3d8e8d4289e264 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 12:09:46 +0000
+Subject: [PATCH] iOS: the TV's "Apps" tile gets its own icon instead of the
+ letters AP
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6ddfuZWGo94bGaPjaoB
+---
+ ios/MiniRemote/Models.swift      |  4 ++++
+ ios/MiniRemote/UI/AppsView.swift |  6 ++++--
+ ios/MiniRemote/UI/Logos.swift    | 28 ++++++++++++++++++++++++++++
+ 3 files changed, 36 insertions(+), 2 deletions(-)
+
+diff --git a/ios/MiniRemote/Models.swift b/ios/MiniRemote/Models.swift
+index b409677..c35d708 100644
+--- a/ios/MiniRemote/Models.swift
++++ b/ios/MiniRemote/Models.swift
+@@ -208,8 +208,12 @@ enum Catalog {
+     private static let tiles: [String: (UInt32, UInt32)] = [
+         "applemusic": (0xFA2D48, 0xFFFFFF), "youtubekids": (0xFF0000, 0xFFFFFF),
+         "twitch": (0x9146FF, 0xFFFFFF), "crunchyroll": (0xF47521, 0xFFFFFF),
++        "apps": (0x5B5BD6, 0xFFFFFF), "myapps": (0x5B5BD6, 0xFFFFFF), "applist": (0x5B5BD6, 0xFFFFFF),
+     ]
+ 
++    /** Whether a TV app is the TV's own app list (LG lists it as an app called "Apps"): it gets a drawn icon. */
++    static func isTvAppList(_ title: String) -> Bool { ["apps", "myapps", "applist"].contains(norm(title)) }
++
+     /** Tile colours for an app by name: its catalog colours, or a known brand's. */
+     static func tile(_ title: String) -> (bg: UInt32, ink: UInt32)? {
+         if let c = byName(title) { return (c.bg, c.ink) }
+diff --git a/ios/MiniRemote/UI/AppsView.swift b/ios/MiniRemote/UI/AppsView.swift
+index 7401445..9e2183d 100644
+--- a/ios/MiniRemote/UI/AppsView.swift
++++ b/ios/MiniRemote/UI/AppsView.swift
+@@ -245,7 +245,8 @@ private struct QuickTile: View {
+                 RoundedRectangle(cornerRadius: 20).fill(bg)
+                 let short = Text(s.kind == .channel ? s.value : String(s.name.prefix(2)).uppercased())
+                     .font(.system(size: 20, weight: .bold, design: s.kind == .channel ? .monospaced : .default)).foregroundStyle(ink)
+-                if let icon { TvIcon(url: icon) { short }.padding(8) }
++                if s.kind == .app && Catalog.isTvAppList(s.name) { TvAppsIcon(size: 34, color: ink) }
++                else if let icon { TvIcon(url: icon) { short }.padding(8) }
+                 else { SiteLogo(site: cat.flatMap { Logos.sites[$0.key] }) { short }.padding(cat == nil ? 0 : 10) }
+             }
+             .frame(width: 70, height: 70)
+@@ -292,7 +293,8 @@ private struct AppSheet: View {
+                 HStack(spacing: 16) {
+                     ZStack {
+                         RoundedRectangle(cornerRadius: 16).fill(entry.bg)
+-                        if let icon = entry.icon { TvIcon(url: icon) { initials }.padding(6) } else { initials }
++                        if Catalog.isTvAppList(entry.name) { TvAppsIcon(size: 32, color: entry.ink) }
++                        else if let icon = entry.icon { TvIcon(url: icon) { initials }.padding(6) } else { initials }
+                     }
+                     .frame(width: 64, height: 64)
+                     VStack(alignment: .leading, spacing: 2) {
+diff --git a/ios/MiniRemote/UI/Logos.swift b/ios/MiniRemote/UI/Logos.swift
+index fb32df0..d804ff1 100644
+--- a/ios/MiniRemote/UI/Logos.swift
++++ b/ios/MiniRemote/UI/Logos.swift
+@@ -312,6 +312,32 @@ extension Logos {
+     }
+ }
+ 
++/** The TV's own app list: a TV with four apps on its screen (24-unit grid, same drawing as Android). */
++struct TvAppsIcon: View {
++    let size: CGFloat
++    let color: Color
++
++    var body: some View {
++        let k = size / 24
++        ZStack {
++            RoundedRectangle(cornerRadius: 4.6 * k, style: .continuous)
++                .stroke(color, lineWidth: 1.53 * k)
++                .frame(width: 19 * k, height: 13 * k)
++                .position(x: 12 * k, y: 10.5 * k)
++            Capsule().fill(color)
++                .frame(width: 9.53 * k, height: 1.53 * k)
++                .position(x: 12 * k, y: 20.5 * k)
++            ForEach(0..<4, id: \.self) { i in
++                RoundedRectangle(cornerRadius: 0.77 * k).fill(color)
++                    .frame(width: 2.83 * k, height: 2.83 * k)
++                    .position(x: (i % 2 == 0 ? 9.55 : 14.45) * k, y: (i < 2 ? 8.05 : 12.95) * k)
++            }
++        }
++        .frame(width: size, height: size)
++        .accessibilityHidden(true)
++    }
++}
++
+ /**
+  * A quick access app as a tile (circle on Home, rounded square in More): its official icon,
+  * edges extended to fill the tile; or the icon as a plate on the app's colour; or initials.
+@@ -346,6 +372,8 @@ struct AppTile: View {
+                     if let image { Image(uiImage: image).resizable().scaledToFit().frame(width: size * (edge == nil ? 0.74 : 0.64), height: size * (edge == nil ? 0.74 : 0.64))
+                         .clipShape(RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)) }
+                 }
++            case nil where s.kind == .app && Catalog.isTvAppList(s.name):
++                TvAppsIcon(size: size * 0.46, color: .white)
+             case nil:
+                 Text(s.kind == .channel ? s.value : String(s.name.prefix(2)).uppercased())
+                     .font(.system(size: size * 0.26, weight: .bold, design: s.kind == .channel ? .monospaced : .default))
+-- 
+2.43.0
+

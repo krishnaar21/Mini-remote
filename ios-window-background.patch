@@ -1,0 +1,77 @@
+From 2600374743820c7faa68a0962ba8804b49c3363d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 16:07:40 +0000
+Subject: [PATCH] iOS: window background follows the theme, so no plain strip
+ shows behind the status bar under a full-height sheet
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YMz6de85R6zbibtDt1UDpR
+---
+ ios/MiniRemote/App.swift                 |  3 ++
+ ios/MiniRemote/UI/WindowBackground.swift | 40 ++++++++++++++++++++++++
+ 2 files changed, 43 insertions(+)
+ create mode 100644 ios/MiniRemote/UI/WindowBackground.swift
+
+diff --git a/ios/MiniRemote/App.swift b/ios/MiniRemote/App.swift
+index c88e72e..2c184fc 100644
+--- a/ios/MiniRemote/App.swift
++++ b/ios/MiniRemote/App.swift
+@@ -46,6 +46,9 @@ struct ContentView: View {
+         let covered = showDevices || showKeys || showMore || showSleep || vm.assistant || apps != nil || (!showDevices && vm.pairPrompt != nil)
+         ZStack(alignment: .bottom) {
+             T.screen.ignoresSafeArea()
++                // The window behind everything matches too: iOS shows it above the page when a
++                // full-height sheet pushes the page back (see WindowBackground).
++                .background(WindowBackground(color: UIColor(hex: Look.p.screen)))
+             HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage,
+                      openDevices: { showDevices = true }, openKeys: { keysVoice = false; showKeys = true },
+                      openMore: { showMore = true }, openApps: { pick in apps = pick }, openSleep: { showSleep = true })
+diff --git a/ios/MiniRemote/UI/WindowBackground.swift b/ios/MiniRemote/UI/WindowBackground.swift
+new file mode 100644
+index 0000000..3a7ffa8
+--- /dev/null
++++ b/ios/MiniRemote/UI/WindowBackground.swift
+@@ -0,0 +1,40 @@
++import SwiftUI
++import UIKit
++
++/**
++ * Paints the app's window in the theme's screen colour. When a full-height sheet opens, iOS
++ * shrinks the page behind it and pushes it down, and the gap above it (behind the status bar)
++ * shows the window itself. Left at the system default, that gap is a plain strip that doesn't
++ * match the theme; this keeps it the same colour as the page, in every theme and at every point
++ * of a drag. It draws nothing itself and takes no touches.
++ */
++struct WindowBackground: UIViewRepresentable {
++    let color: UIColor
++
++    final class Probe: UIView {
++        var color: UIColor = .black { didSet { apply() } }
++        override func didMoveToWindow() { super.didMoveToWindow(); apply() }
++        private func apply() {
++            guard let w = window else { return }
++            w.backgroundColor = color
++            // The root view controller's view sits between the window and SwiftUI on some iOS versions.
++            w.rootViewController?.view.backgroundColor = color
++        }
++    }
++
++    func makeUIView(context: Context) -> Probe {
++        let v = Probe()
++        v.isUserInteractionEnabled = false
++        v.isHidden = true
++        v.color = color
++        return v
++    }
++
++    func updateUIView(_ v: Probe, context: Context) { v.color = color }
++}
++
++extension UIColor {
++    convenience init(hex: UInt32) {
++        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
++    }
++}
+-- 
+2.43.0
+
