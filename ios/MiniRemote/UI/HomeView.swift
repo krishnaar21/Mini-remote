@@ -138,9 +138,7 @@ struct HomeView: View {
                     KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                 }
             }
-            // Under the line with the text and page pills; the last row ends level with the power key.
-            .frame(height: SideLayout.keys, alignment: .bottom)
-            .position(x: l.keysLeft + KEYROW_W / 2, y: l.size.height - l.inset - SideLayout.keys / 2)
+            .position(x: l.keysLeft + KEYROW_W / 2, y: l.keysMiddle)
             // After the keys, so a page fading out passes under it.
             switch deck {
             case .dial: dial(size: l.radius * 2 - RING_BAND * 2).position(l.centre)
@@ -349,6 +347,9 @@ struct SideLayout {
         keysLeft = right ? safe.leading + Self.end : w - safe.trailing - Self.end - KEYROW_W
     }
 
+    /** The keys' middle: as much room between the text line and the keys as between the keys and the screen's bottom edge. */
+    var keysMiddle: CGFloat { (inset + Self.corner / 2 + 9 + size.height) / 2 }
+
     /** The space between the corner circles and the keys, level with the circles' top and bottom. */
     var pad: CGRect {
         let circles = inset + Self.corner + 24, keys = keysLeft + (right ? KEYROW_W + 24 : -24)
@@ -539,8 +540,7 @@ struct KeyPages: View {
                     }
                     // Room above and below the keys for their shadows: a scroll view clips to its
                     // frame, which cut the shadows off square and left a grey band behind the rows.
-                    .padding(.bottom, wide ? SHADOW_ROOM : 0)
-                    .frame(width: KEYROW_W + side * 2, height: pageHeight, alignment: wide ? .bottom : .center)
+                    .frame(width: KEYROW_W + side * 2, height: pageHeight)
                     .modifier(PageBlend(wide: wide))
                     // Those faded pages lie partly under the one showing: only it takes touches.
                     .allowsHitTesting(!wide || i == showing)
