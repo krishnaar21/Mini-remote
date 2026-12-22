@@ -157,23 +157,25 @@ struct CoachTour: View {
             if steps.isEmpty { Color.clear.onAppear(perform: onDone) } else {
                 let s = steps[min(i, steps.count - 1)]
                 let r = rects[s.id] ?? .zero
+                // The TV is a pill upright and a circle on its side.
+                let round = s.round || (s.id == "tv" && abs(r.width - r.height) < 1)
                 // The spotlight: the part with the same gap on every side (10 pt, less near the
                 // screen's edges), never closer than 8 pt to them, so the outline is never cut off.
                 let hole: CGRect = {
                     // The screen's own edges: in landscape the TV and power sit outside the safe area.
                     let lo = 8 - g.safeAreaInsets.leading, hi = g.size.width + g.safeAreaInsets.trailing - 8
                     let half = max(r.width, r.height) / 2
-                    let base = s.round ? CGRect(x: r.midX - half, y: r.midY - half, width: half * 2, height: half * 2) : r
+                    let base = round ? CGRect(x: r.midX - half, y: r.midY - half, width: half * 2, height: half * 2) : r
                     let pad = min(10, max(2, min(base.minX - lo, hi - base.maxX)))
                     let h = base.insetBy(dx: -pad, dy: -pad)
-                    if s.round {
+                    if round {
                         let rad = max(0, min(h.width / 2, h.midX - lo, hi - h.midX))
                         return CGRect(x: h.midX - rad, y: h.midY - rad, width: rad * 2, height: rad * 2)
                     }
                     let l = max(h.minX, lo), rr = min(h.maxX, hi)
                     return CGRect(x: l, y: h.minY, width: max(0, rr - l), height: h.height)
                 }()
-                let corner = s.round ? hole.width / 2 : 24
+                let corner = round ? hole.width / 2 : 24
                 let below = hole.maxY + 16 + cardH + 8 < g.size.height
                 // On its side there's no room over or under: the card goes on the other half.
                 let wide = g.size.width > g.size.height

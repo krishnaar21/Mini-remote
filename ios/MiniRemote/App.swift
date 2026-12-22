@@ -174,9 +174,11 @@ struct ContentView: View {
     private var foot: some View {
         HStack(spacing: 8) {
             let keyName = vm.toastKey != nil ? vm.toast : nil
-            if let line = keyName ?? vm.nowLine {
+            // On its side the TV is a circle with no name: say it here while nothing is playing.
+            let tvName = wide ? vm.active?.name : nil
+            if let line = keyName ?? vm.nowLine ?? tvName {
                 HStack(spacing: 8) {
-                    Image(systemName: keyName != nil ? (vm.toastKey.flatMap { keySymbol($0, muted: vm.muted, playing: vm.playing) } ?? "circle.fill") : "play.fill")
+                    Image(systemName: keyName != nil ? (vm.toastKey.flatMap { keySymbol($0, muted: vm.muted, playing: vm.playing) } ?? "circle.fill") : (vm.nowLine != nil ? "play.fill" : "tv"))
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(keyName != nil ? T.ink : T.dim)
                     Marquee(text: line, color: keyName != nil ? T.ink : T.dim).frame(height: 18)
                 }

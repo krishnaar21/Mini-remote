@@ -145,7 +145,7 @@ struct HomeView: View {
             case .trackpad: trackpad(width: l.pad.width, height: l.pad.height).coach("dial").position(x: l.pad.midX, y: l.pad.midY)
             case .numpad: Numpad(vm: vm).frame(width: l.numbers.width, height: l.numbers.height).position(x: l.numbers.midX, y: l.numbers.midY)
             }
-            tvKey(maxWidth: SideLayout.pill).padding(l.inset)
+            tvCircle.padding(l.inset)
             powerKey.padding(l.inset).frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(width: l.size.width, height: l.size.height)
@@ -161,7 +161,7 @@ struct HomeView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            tvKey(maxWidth: 236)
+            tvKey
             Spacer(minLength: 0)
             powerKey
         }
@@ -169,7 +169,7 @@ struct HomeView: View {
 
     /** The TV: its icon and name, with a small connection dot after the name. As tall as the power
         key; as wide as the name needs, within limits. */
-    private func tvKey(maxWidth: CGFloat) -> some View {
+    private var tvKey: some View {
         Button(action: openDevices) {
             HStack(spacing: 8) {
                 Image(systemName: "tv").font(.system(size: 16, weight: .medium)).foregroundStyle(T.ink)
@@ -179,7 +179,7 @@ struct HomeView: View {
                 Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.dim).padding(.leading, 2)
             }
             .padding(.leading, 18).padding(.trailing, 16)
-            .frame(minWidth: 150, maxWidth: maxWidth, minHeight: 52, maxHeight: 52, alignment: .leading)
+            .frame(minWidth: 150, maxWidth: 236, minHeight: 52, maxHeight: 52, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             // Same fill and depth as the round keys, so the top row matches the rest.
             .background(Capsule().fill(T.key))
@@ -190,9 +190,23 @@ struct HomeView: View {
         .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
     }
 
+    /** On its side: the TV as a circle, a pair with the power key, with the connection dot on its edge.
+        Its name is in the sheet it opens (and in the bottom line while nothing is playing). */
+    private var tvCircle: some View {
+        GlassKey(symbol: "tv", label: vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV", size: SideLayout.corner, icon: 19, action: openDevices)
+            .overlay {
+                if let c = statusColour {
+                    // At the circle's top right, with a ring of the background so it reads as its own mark.
+                    Circle().fill(c).frame(width: 9, height: 9).padding(3).background(Circle().fill(T.screen))
+                        .offset(x: SideLayout.corner * 0.354, y: -SideLayout.corner * 0.354).allowsHitTesting(false)
+                }
+            }
+            .coach("tv")
+    }
+
     /** Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off. */
     private var powerKey: some View {
-        GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
+        GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: SideLayout.corner, icon: 19) {
             if vm.active == nil { openDevices() } else { vm.powerTap { off in powerOn = off; askPower = true } }
         }
         .coach("power")
@@ -305,21 +319,19 @@ struct HomeView: View {
 
 /**
  * Where everything goes in landscape, measured from the screen's real edges (not the safe area).
- * The TV pill and the power key sit in the left corners, as far from the side as from the top or
- * bottom, so their round ends follow the iPhone's rounded corners. The dial is as big as fits
- * between them and the keys.
+ * The TV and the power key are circles in the left corners, as far from the side as from the top or
+ * bottom, so they follow the iPhone's rounded corners. The dial (or trackpad, or numbers) is
+ * centred between them and the keys, with the same gap on both sides.
  */
 struct SideLayout {
-    /** The TV pill's widest, and the gap from the right safe edge to the last circle. */
-    static let pill: CGFloat = 216
+    /** The TV and power circles, and the gap from the right safe edge to the last key. */
+    static let corner: CGFloat = 52
     static let end: CGFloat = 16
 
     let size: CGSize
     let safe: EdgeInsets
     let inset: CGFloat
     let keysLeft: CGFloat
-    private(set) var radius: CGFloat = 80
-    private(set) var centre: CGPoint = .zero
 
     init(size inner: CGSize, safe: EdgeInsets) {
         let w = inner.width + safe.leading + safe.trailing, h = inner.height + safe.top + safe.bottom
@@ -328,27 +340,17 @@ struct SideLayout {
         // Square-cornered iPhones (no side safe area): closer to the edge.
         inset = safe.leading == 0 && h < 500 ? 16 : 32
         keysLeft = w - safe.trailing - Self.end - KEYROW_W
-        // The biggest ring that clears the round ends of a full-width pill (and the power key below) by 12 pt.
-        let limit = keysLeft - 20, pillEnd = inset + Self.pill - 26, dy = h / 2 - inset - 26
-        for r in stride(from: min(176, h / 2 - 20), through: 80, by: -1) {
-            let need = r + 26 + 12
-            let least = max(safe.leading + r, need > dy ? pillEnd + (need * need - dy * dy).squareRoot() : 0)
-            if least <= limit - r { radius = r; centre = CGPoint(x: (least + limit - r) / 2, y: h / 2); return }
-        }
-        centre = CGPoint(x: limit - radius, y: h / 2)
     }
 
-    /** The trackpad: between the pill and the power key, clear of the camera. */
+    /** The space between the corner circles and the keys, level with the circles' top and bottom. */
     var pad: CGRect {
-        let x = safe.leading + Self.end, y = inset + 52 + 14
-        return CGRect(x: x, y: y, width: max(120, keysLeft - 24 - x), height: size.height - y * 2)
+        let x = inset + Self.corner + 24
+        return CGRect(x: x, y: inset, width: max(120, keysLeft - 24 - x), height: size.height - inset * 2)
     }
-
-    /** The number pad: beside the pill at full height, or where the trackpad goes if that's too narrow. */
-    var numbers: CGRect {
-        let x = inset + Self.pill + 12, w = keysLeft - 24 - x
-        return w < 190 ? pad : CGRect(x: x, y: inset, width: w, height: size.height - inset * 2)
-    }
+    var centre: CGPoint { CGPoint(x: pad.midX, y: pad.midY) }
+    /** The volume ring's radius. */
+    var radius: CGFloat { min(176, min(pad.width, pad.height) / 2) }
+    var numbers: CGRect { pad.insetBy(dx: max(0, (pad.width - 300) / 2), dy: max(0, (pad.height - 380) / 2)) }
 }
 
 extension View {
