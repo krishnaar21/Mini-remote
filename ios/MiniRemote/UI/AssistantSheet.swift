@@ -72,6 +72,6 @@ struct AssistantSheet: View {
         }
         .padding(.horizontal, 24).padding(.bottom, 24)
         .animation(.easeOut(duration: 0.2), value: on)
-        .fitSheet()
+        .fitSheet(center: true)
     }
 }

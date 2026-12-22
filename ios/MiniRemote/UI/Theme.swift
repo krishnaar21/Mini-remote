@@ -77,26 +77,42 @@ extension View {
      * clearly visible (like the design's scrim). No blur: the remote is dark keys on black, and
      * any blur strong enough to notice smeared it into a black page.
      */
-    func sheetBackdrop(_ on: Bool) -> some View {
+    func sheetBackdrop(_ on: Bool) -> some View { modifier(Backdrop(on: on)) }
+
+    /** A short grabber pill at the top of a sheet (the system one is wide). On its side the panel has its own. */
+    func grabber() -> some View { modifier(Grabber()) }
+}
+
+private struct Backdrop: ViewModifier {
+    let on: Bool
+    @Environment(\.verticalSizeClass) private var vertical
+    func body(content: Content) -> some View {
         // Fades in as a sheet opens; goes at once when it closes (a swiped sheet only reports
-        // closing once it's already gone, so any fade-out there reads as lag).
-        self.overlay {
+        // closing once it's already gone, so any fade-out there reads as lag). On its side the
+        // panel has no system dim: this is all of it, and it fades out as the panel slides away.
+        let side = vertical == .compact
+        content.overlay {
             if on {
-                Color.black.opacity(Look.p.light ? 0.04 : 0.08)
+                Color.black.opacity(side ? (Look.p.light ? 0.2 : 0.45) : (Look.p.light ? 0.04 : 0.08))
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
-                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .identity))
+                    .transition(side ? .opacity.animation(.easeOut(duration: 0.2))
+                                : .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .identity))
             }
         }
     }
+}
 
-    /** A short grabber pill at the top of a sheet (the system one is wide). */
-    func grabber() -> some View {
-        self
+private struct Grabber: ViewModifier {
+    @Environment(\.inPanel) private var inPanel
+    func body(content: Content) -> some View {
+        content
             .presentationDragIndicator(.hidden)
             .overlay(alignment: .top) {
-                Capsule().fill(T.sub.opacity(0.55)).frame(width: 30, height: 4).padding(.top, 7)
-                    .allowsHitTesting(false).accessibilityHidden(true)
+                if !inPanel {
+                    Capsule().fill(T.sub.opacity(0.55)).frame(width: 30, height: 4).padding(.top, 7)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
     }
 }

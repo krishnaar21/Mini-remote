@@ -10,24 +10,28 @@ struct FitSheet: ViewModifier {
     @State private var h: CGFloat
     /** Measured heights, kept so a sheet opens straight at its size instead of resizing as it appears. */
     private static var known: [String: CGFloat] = [:]
-    init(key: String) { self.key = key; _h = State(initialValue: FitSheet.known[key] ?? 320) }
+    /** Short messages (Turn off?, the sleep timer) sit in the middle of the side panel; lists start at its top. */
+    let center: Bool
+    @Environment(\.verticalSizeClass) private var vertical
+    init(key: String, center: Bool) { self.key = key; self.center = center; _h = State(initialValue: FitSheet.known[key] ?? 320) }
     func body(content: Content) -> some View {
         ScrollView {
             content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { v in
-                guard abs(v - h) > 0.5 else { return }
+                // On its side the panel is full height: keep the height measured upright.
+                guard vertical != .compact, abs(v - h) > 0.5 else { return }
                 h = v; FitSheet.known[key] = v
             }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(center && vertical == .compact ? .center : .top, for: .alignment)
         .background(T.sheet)
-        .presentationDetents([.height(max(180, h + 12))])
+        .panelDetent(.height(max(180, h + 12)))
         .grabber()
-        .presentationBackground(T.sheet)
     }
 }
 
 extension View {
-    func fitSheet(file: String = #fileID, line: Int = #line) -> some View { modifier(FitSheet(key: "\(file):\(line)")) }
+    func fitSheet(center: Bool = false, file: String = #fileID, line: Int = #line) -> some View { modifier(FitSheet(key: "\(file):\(line)", center: center)) }
 }
 
 /** A rounded group of rows on a sheet (as on Android). */
@@ -51,6 +55,7 @@ struct SRow: View {
     var tile: Color? = nil
     var trailing: String? = "chevron.right"
     var trailingTint: Color = T.sub
+    @Environment(\.verticalSizeClass) private var vertical
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -65,7 +70,7 @@ struct SRow: View {
                 if let value { Text(value).font(.system(size: 14)).foregroundStyle(T.sub).lineLimit(1) }
                 if let trailing { Image(systemName: trailing).font(.system(size: 13, weight: .semibold)).foregroundStyle(trailingTint) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 15).frame(minHeight: 72)
+            .padding(.horizontal, 16).padding(.vertical, vertical == .compact ? 9 : 15).frame(minHeight: vertical == .compact ? 58 : 72)
             .contentShape(Rectangle())
         }
         .buttonStyle(Pressable())
@@ -79,6 +84,7 @@ struct SToggle: View {
     var sub: String? = nil
     let accent: Color
     @Binding var on: Bool
+    @Environment(\.verticalSizeClass) private var vertical
     var body: some View {
         Toggle(isOn: $on) {
             HStack(spacing: 14) {
@@ -91,7 +97,7 @@ struct SToggle: View {
             }
         }
         .tint(accent)
-        .padding(.horizontal, 16).padding(.vertical, 15).frame(minHeight: 72)
+        .padding(.horizontal, 16).padding(.vertical, vertical == .compact ? 9 : 15).frame(minHeight: vertical == .compact ? 58 : 72)
     }
 }
 
@@ -141,6 +147,7 @@ struct MoreSheet: View {
     @ObservedObject var vm: RemoteModel
     let accent: Color
     var openApps: (Bool) -> Void = { _ in }
+    @Environment(\.inPanel) private var inPanel
 
     private var what: String? {
         switch vm.screen {
@@ -177,6 +184,8 @@ struct MoreSheet: View {
                 }
                 .padding(.top, 22)
 
+                // In the side panel the arrows come before the inputs, so they show without scrolling.
+                if inPanel { NavPad(vm: vm).padding(.top, 20) }
                 if !vm.inputs.isEmpty {
                     SectionTitle(text: "Inputs")
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) {
@@ -199,7 +208,7 @@ struct MoreSheet: View {
                     }
                 }
                 // Move around the TV and select without going back.
-                NavPad(vm: vm).padding(.top, 24)
+                if !inPanel { NavPad(vm: vm).padding(.top, 24) }
             }
             .padding(.horizontal, 24).padding(.bottom, 20)
         .fitSheet()
@@ -317,6 +326,6 @@ struct SleepSheet: View {
             .padding(.top, 16)
         }
         .padding(.horizontal, 24).padding(.bottom, 24)
-        .fitSheet()
+        .fitSheet(center: true)
     }
 }

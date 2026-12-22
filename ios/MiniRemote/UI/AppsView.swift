@@ -51,6 +51,7 @@ struct AppsView: View {
     @State private var details: AppEntry?
     @State private var adding: ShortcutKind?
     @State private var options: Shortcut?
+    @Environment(\.verticalSizeClass) private var vertical
 
     private var ready: Bool { vm.active != nil && vm.link == .ready }
     private func needTv() -> Bool { if !ready { openDevices(); return true }; return false }
@@ -152,16 +153,16 @@ struct AppsView: View {
         }
         .background(T.sheet)
         .sheetBackdrop(details != nil || adding != nil || options != nil)
-        .sheet(item: $details) { e in
+        .panel(item: $details) { e in
             AppSheet(entry: e, accent: accent, onOpen: { if !needTv() { e.open() } },
                      onStore: { if !needTv(), let id = e.storeId { vm.openStore(e.name, id) } })
         }
-        .sheet(item: $adding) { k in AddSheet(vm: vm, accent: accent, start: k) }
-        .sheet(item: $options) { s in QuickOptions(vm: vm, s: s) }
+        .panel(item: $adding) { k in AddSheet(vm: vm, accent: accent, start: k) }
+        .panel(item: $options) { s in QuickOptions(vm: vm, s: s) }
     }
 
     private func grid(_ items: [AppEntry], tap custom: ((AppEntry) -> Void)? = nil) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: vertical == .compact ? 4 : 2), spacing: 12) {
             ForEach(items) { e in
                 Tile(e: e)
                     .onTapGesture { if let custom { custom(e) } else { tap(e) } }
@@ -322,7 +323,7 @@ private struct AppSheet: View {
             .padding(24).padding(.top, 8)
             .sheetBackdrop(confirm)
         .fitSheet()
-        .sheet(isPresented: $confirm) {
+        .panel(isPresented: $confirm) {
             let install = entry.installed == false
             ConfirmSheet(title: install ? "Install \(entry.name)?" : "Uninstall \(entry.name)?",
                          text: install ? "Its page opens in the TV's app store. Choose Install there with the TV's remote."
@@ -374,6 +375,7 @@ private struct AddSheet: View {
             .padding(24).padding(.top, 8)
         .onAppear { kind = start }
         .fitSheet()
+        .holdsPanel()
     }
 
     private func field(_ label: String, _ text: Binding<String>, _ placeholder: String) -> some View {

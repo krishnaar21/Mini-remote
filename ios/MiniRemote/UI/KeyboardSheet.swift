@@ -69,6 +69,7 @@ struct KeyboardSheet: View {
             }
             .padding(.horizontal, 24).padding(.bottom, 24)
         .fitSheet()
+        .holdsPanel()
         .onAppear {
             if openSearch { vm.openTvSearch() }
             // Spoken words go into the box, are typed on the TV, and searched: no extra tap.

@@ -9,6 +9,7 @@ struct DevicesSheet: View {
     @ObservedObject var vm: RemoteModel
     let accent: Color
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var vertical
     /** Pages to open straight away (screenshots). */
     var start: [Route] = []
     @State private var path: [Route] = []
@@ -18,6 +19,8 @@ struct DevicesSheet: View {
     /** A page has a sheet open over it: the whole TV sheet (title bar too) blurs behind it. */
     @State private var covered = false
     private static var known: [String: CGFloat] = [:]
+    /** The pages showing, so the sheet opens on the same one when the iPhone is turned. */
+    static var resume: [Route] = []
 
     /** The bar with the title and buttons, the grabber above it, and room at the foot. */
     private let chrome: CGFloat = 96
@@ -69,15 +72,17 @@ struct DevicesSheet: View {
                 }
         }
         .environment(\.pageHeight) { key, h in
-            guard abs((heights[key] ?? -1) - h) > 0.5 else { return }
+            // On its side the panel is full height: keep the heights measured upright.
+            guard vertical != .compact, abs((heights[key] ?? -1) - h) > 0.5 else { return }
             heights[key] = h; DevicesSheet.known[key] = h
         }
+        .onChange(of: path) { _, p in DevicesSheet.resume = p }
         .environment(\.coverSheet) { covered = $0 }
         .sheetBackdrop(covered)
         .tint(T.ink)
         .background(T.sheet)
-        .presentationBackground(T.sheet)
-        .presentationDetents([detent])
+        .panelDetent(detent)
+        .panelWide(path.contains(.settings))
         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: detent)
         .grabber()
     }
@@ -103,11 +108,14 @@ private struct Page<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.pageKey) private var key
     @Environment(\.pageHeight) private var report
+    @Environment(\.verticalSizeClass) private var vertical
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content() }
                 .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 32)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { report(key, $0) }
+                // On its side, long text keeps a comfortable line length.
+                .frame(maxWidth: vertical == .compact ? 640 : nil).frame(maxWidth: vertical == .compact ? .infinity : nil)
         }
         .scrollBounceBehavior(.basedOnSize)
         .focusEffectDisabled()
@@ -383,6 +391,7 @@ private struct ManualPage: View {
             Text("Find it on the TV under Settings › Network, in the Wi-Fi or connection details. The TV must be on.")
                 .font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 18)
         }
+        .holdsPanel(!ip.isEmpty)
         .navigationTitle("Enter an address").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -434,6 +443,7 @@ private struct PairPage: View {
             .navigationTitle(vm.pairPrompt != nil ? "Enter the code" : (active && vm.link == .ready ? "Connected" : "Connect \(shortName(d.name, d.brand.label))"))
             .navigationBarTitleDisplayMode(.inline)
             .onDisappear { if vm.pairPrompt != nil { vm.answerCode(nil) } }
+            .holdsPanel(vm.pairPrompt != nil || vm.link == .connecting)
         }
     }
 }
@@ -457,6 +467,7 @@ private struct SettingsPage: View {
     let accent: Color
     @Binding var path: [Route]
     @State private var open: String?
+    @Environment(\.verticalSizeClass) private var vertical
 
     private func set(_ change: (inout Settings) -> Void) { var s = vm.settings; change(&s); vm.update(s) }
     private func b(_ get: @escaping (Settings) -> Bool, _ put: @escaping (inout Settings, Bool) -> Void) -> Binding<Bool> {
@@ -472,8 +483,12 @@ private struct SettingsPage: View {
         let apps = vm.shortcuts.filter(\.pinned).count
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let feel = [s.haptics ? "Haptics" : nil, s.sound ? "Sound" : nil].compactMap { $0 }.joined(separator: ", ")
+        // Upright: one long list. On its side: two columns, so nearly everything shows at once.
+        let side = vertical == .compact
+        let columns = side ? AnyLayout(HStackLayout(alignment: .top, spacing: 20)) : AnyLayout(VStackLayout(spacing: 18))
         ScrollView {
-            VStack(spacing: 18) {
+            columns {
+                VStack(spacing: 18) {
                 SHead(text: "Remote")
                 SCard {
                     row(s.controlStyle == "dial" ? "circle.circle" : (s.controlStyle == "touch" ? "hand.tap" : "hand.draw"), "Control", s.controlStyle == "touch" ? "Touch" : (s.controlStyle == "trackpad" ? "Trackpad" : "Dial")) { open = "control" }
@@ -494,6 +509,8 @@ private struct SettingsPage: View {
                     SLine()
                     SToggle(symbol: "sun.max", title: "Keep screen on", sub: "While the remote is open", accent: accent, on: b({ $0.keepAwake }, { $0.keepAwake = $1 }))
                 }
+                }
+                VStack(spacing: 18) {
                 SHead(text: "Data & help")
                 SCard {
                     row("externaldrive", "Backup & restore") { open = "backup" }
@@ -508,8 +525,9 @@ private struct SettingsPage: View {
                 }
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
+                }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
+            .padding(.horizontal, 20).padding(.top, side ? 0 : 8).padding(.bottom, 32)
         }
         .background(T.sheet.ignoresSafeArea())
         .focusEffectDisabled()
@@ -518,7 +536,7 @@ private struct SettingsPage: View {
         .task { if let o = Shot.openSetting { Shot.openSetting = nil; try? await Task.sleep(nanoseconds: 700_000_000); open = o } }
         #endif
         .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-        .sheet(item: Binding(get: { open.map { Opened(id: $0) } }, set: { open = $0?.id })) { o in
+        .panel(item: Binding(get: { open.map { Opened(id: $0) } }, set: { open = $0?.id })) { o in
             SettingsSheets(vm: vm, accent: accent, which: o.id, openLicenses: { open = nil; path.append(.licenses) })
         }
     }
@@ -746,6 +764,7 @@ private struct SettingsSheets: View {
         .padding(.horizontal, 24).padding(.bottom, 32)
         .tint(T.ink)
         .fitSheet()
+        .holdsPanel(which == "backup")
         .onAppear { name = vm.settings.profileName; email = vm.settings.profileEmail }
         .fileExporter(isPresented: $exporting, document: ProfileFile(data: vm.exportProfile()), contentType: .json,
                       defaultFilename: "Mini Remote\(vm.settings.profileName.isEmpty ? "" : " - " + vm.settings.profileName)") { r in
@@ -786,7 +805,7 @@ private struct PrivacyPage: View {
         }
         .coversSheet(ask != nil)
         .navigationTitle("Privacy & data").navigationBarTitleDisplayMode(.inline)
-        .sheet(item: Binding(get: { ask.map { Ask(id: $0) } }, set: { ask = $0?.id })) { a in
+        .panel(item: Binding(get: { ask.map { Ask(id: $0) } }, set: { ask = $0?.id })) { a in
             if a.id == "tvs" {
                 ConfirmSheet(title: "Forget all TVs?", text: "Removes every TV and its pairing keys. You'll pair each TV again to use it.", action: "Forget all TVs") { vm.forgetAllTvs() }
             } else {

@@ -21,19 +21,29 @@ private let RING = [Move(demo: .ring, title: "Volume ring", text: "Black layout:
 /** Gestures sheet: one finger, two fingers, and the ring. */
 struct GesturesPage: View {
     let accent: Color
+    @Environment(\.verticalSizeClass) private var vertical
     var body: some View {
+        // On its side: two columns.
+        let columns = vertical == .compact ? AnyLayout(HStackLayout(alignment: .top, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SectionTitle(text: "One finger")
-                Card { rows(ONE) }
-                SectionTitle(text: "Two fingers")
-                Card { rows(TWO) }
-                SectionTitle(text: "Ring")
-                Card { rows(RING) }
+                columns {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionTitle(text: "One finger")
+                        Card { rows(ONE) }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionTitle(text: "Two fingers")
+                        Card { rows(TWO) }
+                        SectionTitle(text: "Ring")
+                        Card { rows(RING) }
+                    }
+                }
                 Text("Gestures work the same on the dial and the trackpad.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
             }
             .padding(.horizontal, 24).padding(.bottom, 32)
         }
+        .background(T.sheet.ignoresSafeArea())
         .navigationTitle("Gestures").navigationBarTitleDisplayMode(.inline)
     }
 

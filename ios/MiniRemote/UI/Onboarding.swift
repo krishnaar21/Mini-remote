@@ -10,6 +10,7 @@ struct OnboardingView: View {
     let accent: Color
     let onDone: () -> Void
     @State private var page = 0
+    @Environment(\.verticalSizeClass) private var vertical
 
     private let slides: [(String, String, String)] = [
         ("Your TV remote, on your iPhone", "Control Google TV, Android TV, Roku, Samsung and LG TVs: no account, no ads.", "dial"),
@@ -19,6 +20,9 @@ struct OnboardingView: View {
     ]
 
     var body: some View {
+        // On its side: the picture on the left, the words beside it.
+        let side = vertical == .compact
+        let slide = side ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(spacing: 0))
         VStack(spacing: 0) {
             HStack {
                 Spacer()
@@ -27,11 +31,13 @@ struct OnboardingView: View {
             .frame(height: 44)
             TabView(selection: $page) {
                 ForEach(0..<slides.count, id: \.self) { i in
-                    VStack(spacing: 0) {
-                        art(slides[i].2).frame(height: 240)
-                        Text(slides[i].0).font(.system(size: 24, weight: .semibold)).foregroundStyle(T.ink).multilineTextAlignment(.center).padding(.top, 28)
-                        Text(slides[i].1).font(.system(size: 15)).foregroundStyle(T.dim).multilineTextAlignment(.center).lineSpacing(3)
-                            .padding(.top, 12).frame(maxWidth: 360)
+                    slide {
+                        art(slides[i].2).frame(width: side ? 260 : nil, height: side ? 200 : 240)
+                        VStack(alignment: side ? .leading : .center, spacing: 0) {
+                            Text(slides[i].0).font(.system(size: 24, weight: .semibold)).foregroundStyle(T.ink).multilineTextAlignment(side ? .leading : .center).padding(.top, side ? 0 : 28)
+                            Text(slides[i].1).font(.system(size: 15)).foregroundStyle(T.dim).multilineTextAlignment(side ? .leading : .center).lineSpacing(3)
+                                .padding(.top, 12).frame(maxWidth: 360, alignment: side ? .leading : .center)
+                        }
                     }
                     .padding(.horizontal, 32)
                     .tag(i)
@@ -42,14 +48,15 @@ struct OnboardingView: View {
                 ForEach(0..<slides.count, id: \.self) { i in Capsule().fill(i == page ? accent : T.dotOff).frame(width: i == page ? 18 : 6, height: 6) }
             }
             .animation(.easeOut(duration: 0.2), value: page)
-            .padding(.vertical, 18)
+            .padding(.vertical, side ? 12 : 18)
             Button { if page < slides.count - 1 { withAnimation { page += 1 } } else { onDone() } } label: {
                 Text(page < slides.count - 1 ? "Next" : "Get started").font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Look.p.light ? .white : Color(hex: 0x111111))
                     .frame(maxWidth: .infinity).frame(height: 54)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Look.p.light ? Color(hex: 0x1C1C1E) : Color(hex: 0xE3E3E3)))
             }
-            .padding(.horizontal, 24).padding(.bottom, 20)
+            .frame(maxWidth: side ? 360 : .infinity)
+            .padding(.horizontal, 24).padding(.bottom, side ? 8 : 20)
         }
         .background(T.screen.ignoresSafeArea())
     }
@@ -167,6 +174,11 @@ struct CoachTour: View {
                 }()
                 let corner = s.round ? hole.width / 2 : 24
                 let below = hole.maxY + 16 + cardH + 8 < g.size.height
+                // On its side there's no room over or under: the card goes on the other half.
+                let wide = g.size.width > g.size.height
+                let cardW = wide ? min(360, g.size.width / 2 - 32) : g.size.width - 40
+                let cardX = wide ? (hole.midX < g.size.width / 2 ? g.size.width * 0.75 : g.size.width * 0.25) : g.size.width / 2
+                let cardY = wide ? g.size.height / 2 : (below ? hole.maxY + 16 + cardH / 2 : max(cardH / 2 + 8, hole.minY - 16 - cardH / 2))
                 ZStack(alignment: .topLeading) {
                     // The dim, with the spotlight cut out (even-odd fill; reaching past the safe area).
                     Path { p in
@@ -177,8 +189,8 @@ struct CoachTour: View {
                     RoundedRectangle(cornerRadius: corner, style: .continuous).stroke(accent, lineWidth: 2)
                         .frame(width: hole.width, height: hole.height).position(x: hole.midX, y: hole.midY)
                     card(s.title, s.text, number: min(i, steps.count - 1) + 1, of: steps.count, last: i >= steps.count - 1)
-                        .frame(width: g.size.width - 40)
-                        .position(x: g.size.width / 2, y: below ? hole.maxY + 16 + cardH / 2 : max(cardH / 2 + 8, hole.minY - 16 - cardH / 2))
+                        .frame(width: cardW)
+                        .position(x: cardX, y: cardY)
                         .id(i)
                         .transition(.opacity)
                 }

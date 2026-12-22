@@ -58,11 +58,15 @@ struct ContentView: View {
     #endif
 
     private var accent: Color { Color(hexString: vm.settings.accentHex) }
-    private var pages: Int { vm.settings.appsIn == "more" || vm.boxMode ? 2 : 4 }
+    /** The iPhone (or iPad) on its side: three rows of apps, so fewer pages. */
+    @State private var wide = false
+    private var pages: Int { KeyPages.count(vm, wide: wide) }
+    /** The "Turn off the TV?" sheet, from the power key. */
+    @State private var askPower = false
 
     // Kept out of body so the compiler can type-check it.
     private var isCovered: Bool {
-        if showDevices || showKeys || showMore || showSleep { return true }
+        if showDevices || showKeys || showMore || showSleep || askPower { return true }
         return vm.assistant || apps != nil || vm.pairPrompt != nil
     }
     private var themeId: String {
@@ -84,7 +88,7 @@ struct ContentView: View {
                 // The window behind everything matches too: iOS shows it above the page when a
                 // full-height sheet pushes the page back (see WindowBackground).
                 .background(WindowBackground(color: UIColor(hex: Look.p.screen)))
-            HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage,
+            HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage, askPower: $askPower,
                      openDevices: { showDevices = true }, openKeys: { keysVoice = false; showKeys = true },
                      openMore: { showMore = true }, openApps: { pick in apps = pick }, openSleep: { showSleep = true })
                 // The remote stays the same size when a sheet brings up the keyboard.
@@ -103,20 +107,23 @@ struct ContentView: View {
             let k = Layout.keyFor(side: side)
             if k != keySize { keySize = k }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { wide = $0 }
+        // Fewer pages on its side: stay on the last one rather than on one that's gone.
+        .onChange(of: pages) { _, n in if (keyPage ?? 0) >= n { keyPage = n - 1 } }
         .overlayPreferenceValue(CoachKey.self) { anchors in tour(anchors) }
         .id(themeId)
         .fullScreenCover(isPresented: Binding(get: { !vm.settings.onboarded }, set: { _ in })) {
             OnboardingView(accent: accent) { var s = vm.settings; s.onboarded = true; vm.update(s) }
         }
         .tint(accent)
-        .sheet(isPresented: $showDevices) { DevicesSheet(vm: vm, accent: accent, start: startRoute) }
-        .sheet(isPresented: $showKeys, onDismiss: { keysFromTv = false; keysVoice = false }) { KeyboardSheet(vm: vm, accent: accent, openSearch: !keysFromTv, startVoice: keysVoice) }
-        .sheet(isPresented: $showMore) { MoreSheet(vm: vm, accent: accent, openApps: { pick in showMore = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { apps = pick } }) }
-        .sheet(isPresented: $showSleep) { SleepSheet(vm: vm, accent: accent) }
-        .sheet(isPresented: assistantShown) { AssistantSheet(vm: vm, accent: accent) }
-        .sheet(item: Binding(get: { apps.map { AppsMode(picking: $0) } }, set: { apps = $0?.picking })) { m in
+        .panel(isPresented: $showDevices, onDismiss: { DevicesSheet.resume = [] }) { DevicesSheet(vm: vm, accent: accent, start: DevicesSheet.resume.isEmpty ? startRoute : DevicesSheet.resume) }
+        .panel(isPresented: $showKeys, onDismiss: { keysFromTv = false; keysVoice = false }) { KeyboardSheet(vm: vm, accent: accent, openSearch: !keysFromTv, startVoice: keysVoice) }
+        .panel(isPresented: $showMore) { MoreSheet(vm: vm, accent: accent, openApps: { pick in showMore = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { apps = pick } }) }
+        .panel(isPresented: $showSleep) { SleepSheet(vm: vm, accent: accent) }
+        .panel(isPresented: assistantShown) { AssistantSheet(vm: vm, accent: accent) }
+        .panel(item: Binding(get: { apps.map { AppsMode(picking: $0) } }, set: { apps = $0?.picking })) { m in
             AppsView(vm: vm, accent: accent, picking: m.picking, openDevices: { apps = nil; showDevices = true }, onFull: { apps = nil; vm.say("Quick access is full") })
-                .presentationDetents([.large]).grabber()
+                .panelDetent(.large).panelWide().grabber()
         }
         // The TV focused a text box (login, search): open the typing sheet, without pressing Search again.
         .onChange(of: vm.keyboardAsk) { _, _ in if !showKeys { keysFromTv = true; showKeys = true } }
@@ -131,7 +138,7 @@ struct ContentView: View {
             IntentInbox.shared.model = vm
             if let f = IntentInbox.shared.pending { IntentInbox.shared.pending = nil; f(vm) }
         }
-        .sheet(item: Binding(get: { showDevices ? nil : vm.pairPrompt.map { PromptBox(p: $0) } }, set: { if $0 == nil { vm.answerCode(nil) } })) { b in
+        .panel(item: Binding(get: { showDevices ? nil : vm.pairPrompt.map { PromptBox(p: $0) } }, set: { if $0 == nil { vm.answerCode(nil) } })) { b in
             CodeSheet(vm: vm, accent: accent, prompt: b.p)
         }
         // Once a TV finishes connecting, the TV sheet has done its job.
@@ -153,7 +160,8 @@ struct ContentView: View {
 
     /** The foot: what's playing, scrolling, or the key just pressed; the page pills on the right. */
     private var foot: some View {
-        HStack(spacing: 8) {
+        // On its side: the text under the pad, the pills centred under the keys.
+        HStack(spacing: wide ? 0 : 8) {
             let keyName = vm.toastKey != nil ? vm.toast : nil
             if let line = keyName ?? vm.nowLine {
                 HStack(spacing: 8) {
@@ -163,7 +171,8 @@ struct ContentView: View {
                 }
                 .transition(.opacity)
                 .id(line)
-            } else { Spacer() }
+                .frame(maxWidth: wide ? 300 : nil).frame(maxWidth: wide ? .infinity : nil)
+            } else { Spacer().frame(maxWidth: wide ? .infinity : nil) }
             // Touch has no pages of circles (its More key sits in the top bar).
             if vm.settings.controlStyle != "touch" {
                 PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
@@ -171,10 +180,11 @@ struct ContentView: View {
                     withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
                 }
                 .coach("pills")
-            }
+                .frame(maxWidth: wide ? .infinity : nil)
+            } else if wide { Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
-        .frame(width: KEYROW_W)
+        .frame(width: wide ? nil : KEYROW_W)
         .padding(.bottom, 4)
     }
 
@@ -264,6 +274,7 @@ private struct CodeSheet: View {
         }
         .padding(24).padding(.top, 8)
         .fitSheet()
+        .holdsPanel()
     }
 }
 

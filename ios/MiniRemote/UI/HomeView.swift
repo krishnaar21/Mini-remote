@@ -20,6 +20,8 @@ struct HomeView: View {
     let accent: Color
     @Binding var numpad: Bool
     @Binding var keyPage: Int?
+    /** The power sheet is open (held by ContentView, which dims the whole screen behind it). */
+    @Binding var askPower: Bool
     let openDevices: () -> Void
     let openKeys: () -> Void
     var openMore: () -> Void = {}
@@ -27,7 +29,6 @@ struct HomeView: View {
     var openSleep: () -> Void = {}
 
     @State private var pad = PadState()
-    @State private var askPower = false
     /** The power sheet offers Turn on (the TV is off: not connected, or in standby and says so) rather than Turn off. */
     @State private var powerOn = false
     @State private var pendingOk: Task<Void, Never>?
@@ -77,20 +78,27 @@ struct HomeView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         topBar.padding(.horizontal, 20).padding(.top, 12)
-                        middle
+                        middle(wide: true)
                     }
                     .frame(maxWidth: .infinity)
                     Group {
-                        if touchStyle { TouchKeys(vm: vm, accent: accent, width: KEYROW_W) }
-                        else { KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep) }
+                        if touchStyle {
+                            // The pad fills the left side, so its row of keys sits here, over the big ones.
+                            VStack(spacing: 30) {
+                                touchRow(width: KEYROW_W, size: TouchKeys.small(KEYROW_W))
+                                TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
+                            }
+                        }
+                        else { KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, 64) // under the top bar's line, so the keys centre on the dial
                 }
                 .padding(.bottom, 44)
             } else {
                 VStack(spacing: 0) {
                     topBar.frame(width: KEYROW_W).padding(.top, 30)
-                    middle.padding(.top, 14)
+                    middle(wide: false).padding(.top, 14)
                     if touchStyle {
                         // Where the Trackpad style's rows of circles sit, in the same block, so the pad above
                         // lands in the same place; the keys fill the block, no gap under them.
@@ -106,11 +114,10 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .sheetBackdrop(askPower)
         .onAppear { vm.followNowOn(vm.link == .ready) }
         .onChange(of: vm.link) { _, l in vm.followNowOn(l == .ready) }
         .onDisappear { vm.followNowOn(false) }
-        .sheet(isPresented: $askPower) {
+        .panel(isPresented: $askPower) {
             let name = vm.active.map { shortName($0.name, $0.brand.label) } ?? "the TV"
             if powerOn {
                 ConfirmSheet(title: "Turn on \(name)?", text: "It can take a few seconds to wake up.",
@@ -166,14 +173,17 @@ struct HomeView: View {
 
     /* ------------------------------------------------------------ middle */
 
-    private var middle: some View {
+    private func middle(wide: Bool) -> some View {
         GeometryReader { g in
             let s = min(g.size.width - 40 - RING_BAND * 2, g.size.height - RING_BAND * 2, 300)
             Group {
                 switch deck {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
                 case .trackpad:
-                    if touchStyle {
+                    if wide {
+                        // On its side: as wide and tall as the space beside the keys.
+                        trackpad(width: max(120, g.size.width - 40), height: g.size.height).coach("dial")
+                    } else if touchStyle {
                         // Touch: the pad (as wide as the key rows) with Mute / Input / Apps / Search / More
                         // right under it.
                         let rowH = TouchKeys.small(KEYROW_W), gap: CGFloat = 30
@@ -397,6 +407,8 @@ struct TouchRocker: View {
 struct KeyPages: View {
     @ObservedObject var vm: RemoteModel
     let accent: Color
+    /** The iPhone on its side: three rows of apps, and pages that fade out at the sides. */
+    var wide = false
     @Binding var numpad: Bool
     @Binding var page: Int?
     let openKeys: () -> Void
@@ -405,7 +417,15 @@ struct KeyPages: View {
     let openSleep: () -> Void
 
     // Dish TV mode has no apps: just the two pages of keys.
-    private var count: Int { vm.settings.appsIn == "more" || vm.boxMode ? 2 : 4 }
+    static func count(_ vm: RemoteModel, wide: Bool) -> Int {
+        if vm.settings.appsIn == "more" || vm.boxMode { return 2 }
+        return 2 + AppsPage.pages(vm.shortcuts.filter(\.pinned).count, wide: wide)
+    }
+    private var count: Int { Self.count(vm, wide: wide) }
+    /** The page really in view, from the scroll position. */
+    @State private var showing = 0
+    private var side: CGFloat { wide ? 34 : 20 }
+    private var pageHeight: CGFloat { (wide ? KEY * 3 + 28 : KEY * 2 + 14) + 2 * SHADOW_ROOM }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -415,15 +435,16 @@ struct KeyPages: View {
                         switch i {
                         case 0: if vm.boxMode { boxKeys } else { mainKeys }
                         case 1: if vm.boxMode { boxMoreKeys } else { moreKeys }
-                        default: AppsPage(vm: vm, accent: accent, part: i - 2, openApps: openApps)
+                        default: AppsPage(vm: vm, accent: accent, part: i - 2, wide: wide, openApps: openApps)
                         }
                     }
                     // Room above and below the keys for their shadows: a scroll view clips to its
                     // frame, which cut the shadows off square and left a grey band behind the rows.
-                    .frame(width: KEYROW_W + 40, height: KEY * 2 + 14 + 2 * SHADOW_ROOM)
-                    .scrollTransition(.interactive, axis: .horizontal) { c, phase in
-                        c.opacity(1 - min(1, abs(phase.value) * 1.4)).scaleEffect(1 - 0.08 * abs(phase.value))
-                    }
+                    .frame(width: KEYROW_W + side * 2, height: pageHeight)
+                    .modifier(PageBlend(wide: wide))
+                    // Those faded pages lie partly under the one showing: only it takes touches.
+                    .allowsHitTesting(!wide || i == showing)
+                    .accessibilityHidden(wide && i != showing)
                     .id(i)
                 }
             }
@@ -432,10 +453,33 @@ struct KeyPages: View {
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
-        .frame(width: KEYROW_W + 40, height: KEY * 2 + 14 + 2 * SHADOW_ROOM)
+        .onScrollGeometryChange(for: Int.self) { g in
+            g.containerSize.width > 0 ? Int((g.contentOffset.x / g.containerSize.width).rounded()) : 0
+        } action: { showing = max(0, $1) }
+        // Turning the iPhone rebuilds the pages at their new size, which can leave the first one in
+        // view while the pills say another: go back to the page that was showing.
+        .task(id: wide) {
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            guard !Task.isCancelled, let p = page, p != showing, p < count else { return }
+            page = nil
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            page = p
+        }
+        .frame(width: KEYROW_W + side * 2, height: pageHeight)
+        // On its side the pages end in the middle of the screen, not at its edge: they melt away
+        // there instead of being cut off in a straight line.
+        .mask {
+            if wide {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: side)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: side)
+                }
+            } else { Color.black }
+        }
         .padding(.vertical, -SHADOW_ROOM)   // the extra room overlaps the space around; layout is unchanged
         // The tour outlines the keys themselves, not the 20 pt of scroll room on each side.
-        .padding(.horizontal, -20).coach("keys").padding(.horizontal, 20)
+        .padding(.horizontal, -side).coach("keys").padding(.horizontal, wide ? 0 : side)
     }
 
     private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false) -> GlassKey {
@@ -541,6 +585,27 @@ struct KeyPages: View {
     }
 }
 
+/** How a page leaves and the next arrives while swiping across. */
+private struct PageBlend: ViewModifier {
+    let wide: Bool
+    func body(content: Content) -> some View {
+        if wide {
+            // On its side the pages end beside the dial, not at the screen's edge. So a page moves
+            // half as far as the finger and is gone by just under halfway, before its circles
+            // reach the dial; only then does the next one fade in. They never show on top of each other.
+            content.visualEffect { c, g in
+                let f = g.frame(in: .scrollView(axis: .horizontal))
+                let p = f.width > 0 ? f.minX / f.width : 0
+                return c.opacity(1 - min(1, abs(p) * 2.1)).scaleEffect(1 - 0.1 * min(1, abs(p))).offset(x: -f.minX * 0.5)
+            }
+        } else {
+            content.scrollTransition(.interactive, axis: .horizontal) { c, phase in
+                c.opacity(1 - min(1, abs(phase.value) * 1.4)).scaleEffect(1 - 0.08 * abs(phase.value))
+            }
+        }
+    }
+}
+
 /**
  * A page of quick access circles: eight apps on the first, seven more and All apps (always
  * the very last place) on the second. Empty places are faint rings with a +. Drag an app onto
@@ -550,6 +615,7 @@ struct AppsPage: View {
     @ObservedObject var vm: RemoteModel
     let accent: Color
     let part: Int
+    var wide = false
     let openApps: (Bool) -> Void
 
     /** Index into the pinned list, nil for an empty place, -1 for All apps. */
@@ -557,12 +623,19 @@ struct AppsPage: View {
         part == 0 ? (0..<8).map { $0 < count ? $0 : nil } : (8..<15).map { $0 < count ? $0 : nil } + [-1]
     }
 
+    /** On its side a page holds twelve: up to eleven apps and All apps fit on one page. */
+    static func pages(_ count: Int, wide: Bool) -> Int { wide && count <= 11 ? 1 : 2 }
+    static func wideCells(_ count: Int, _ part: Int) -> [Int?] {
+        if count <= 11 { return (0..<11).map { $0 < count ? $0 : nil } + [-1] }
+        return part == 0 ? (0..<12).map { $0 } : (12..<15).map { $0 < count ? $0 : nil } + [-1]
+    }
+
     var body: some View {
         let pinned = vm.shortcuts.filter(\.pinned)
-        let cells = Self.cells(pinned.count, part)
+        let cells = wide ? Self.wideCells(pinned.count, part) : Self.cells(pinned.count, part)
         let ready = vm.active != nil && vm.link == .ready
         VStack(spacing: 14) {
-            ForEach(0..<2, id: \.self) { r in
+            ForEach(0..<(cells.count / 4), id: \.self) { r in
                 HStack(spacing: 14) {
                     ForEach(0..<4, id: \.self) { c in
                         let cell = cells[r * 4 + c]
