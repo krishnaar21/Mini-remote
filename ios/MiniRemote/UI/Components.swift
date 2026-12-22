@@ -190,6 +190,8 @@ struct ToastChip: View {
     let text: String?
     var action: ToastAction? = nil
     var accent: Color = T.ink
+    /** The side it slides in from. */
+    var edge: Edge = .bottom
     var body: some View {
         if let text {
             HStack(spacing: 12) {
@@ -210,7 +212,7 @@ struct ToastChip: View {
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
             .shadow(color: .black.opacity(Look.p.light ? 0.12 : 0.35), radius: 12, y: 4)
             .padding(.horizontal, 20)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            .transition(.opacity.combined(with: .move(edge: edge)))
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
         }

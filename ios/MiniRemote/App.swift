@@ -94,19 +94,17 @@ struct ContentView: View {
                 // The remote stays the same size when a sheet brings up the keyboard.
                 .ignoresSafeArea(.keyboard)
 
-            // Bottom centre, just above the foot line.
-            ToastChip(text: vm.toastKey == nil ? vm.toast : nil, action: vm.toastAction, accent: accent)
-                // On its side it takes the bottom line's place under the keys, so it never covers their names.
-                .frame(width: wide ? KEYROW_W : nil).padding(.trailing, wide ? SideLayout.end : 0)
-                .frame(maxWidth: wide ? .infinity : nil, alignment: .trailing)
-                .padding(.bottom, wide ? 0 : 44)
-                .animation(.easeOut(duration: 0.2), value: vm.toast)
-
-            // Under the keyboard too, so it doesn't climb over the pad while typing in Search.
-            // On its side it sits under the keys, in the right corner.
-            foot.opacity(wide && vm.toast != nil && vm.toastKey == nil ? 0 : 1).padding(.trailing, wide ? SideLayout.end : 0)
-                .frame(maxWidth: wide ? .infinity : nil, maxHeight: .infinity, alignment: wide ? .bottomTrailing : .bottom)
-                .ignoresSafeArea(.keyboard)
+            if wide {
+                // On its side: what's playing and the page pills run along the top, over the keys and
+                // level with the TV. A message takes that line's place, so it never covers a key.
+                topLine(foot.opacity(vm.toast != nil && vm.toastKey == nil ? 0 : 1))
+                topLine(chip(from: .top).frame(width: KEYROW_W))
+            } else {
+                // Bottom centre, just above the foot line.
+                chip(from: .bottom).padding(.bottom, 44)
+                // Under the keyboard too, so it doesn't climb over the pad while typing in Search.
+                foot.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
+            }
         }
         .sheetBackdrop(covered)
         // The screen's short side sets the circle size; the remote is rebuilt once when it changes.
@@ -170,7 +168,23 @@ struct ContentView: View {
         #endif
     }
 
-    /** The foot: what's playing, scrolling, or the key just pressed; the page pills on the right. */
+    private func chip(from edge: Edge) -> some View {
+        ToastChip(text: vm.toastKey == nil ? vm.toast : nil, action: vm.toastAction, accent: accent, edge: edge)
+            .animation(.easeOut(duration: 0.2), value: vm.toast)
+    }
+
+    /** Landscape: a line over the keys, as wide as they are and centred on the TV circle in the other corner. */
+    private func topLine(_ line: some View) -> some View {
+        GeometryReader { g in
+            line.frame(height: SideLayout.corner)
+                .padding(.trailing, SideLayout.end)
+                .padding(.top, SideLayout(size: g.size, safe: g.safeAreaInsets).inset - g.safeAreaInsets.top)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .ignoresSafeArea(.keyboard)
+    }
+
+    /** What's playing, scrolling, or the key just pressed; the page pills on the right. At the foot, or on top in landscape. */
     private var foot: some View {
         HStack(spacing: 8) {
             let keyName = vm.toastKey != nil ? vm.toast : nil
@@ -198,7 +212,7 @@ struct ContentView: View {
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
         // As wide as the rows of circles: the text starts at the first, the pills end at the last.
-        .frame(width: KEYROW_W, height: wide ? 40 : nil)
+        .frame(width: KEYROW_W)
         .padding(.bottom, wide ? 0 : 4)
     }
 

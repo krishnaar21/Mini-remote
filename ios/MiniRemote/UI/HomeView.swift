@@ -138,7 +138,9 @@ struct HomeView: View {
                     KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                 }
             }
-            .position(x: l.keysLeft + KEYROW_W / 2, y: l.size.height / 2)
+            // Under the line with the text and page pills; the last row ends level with the power key.
+            .frame(height: SideLayout.keys, alignment: .bottom)
+            .position(x: l.keysLeft + KEYROW_W / 2, y: l.size.height - l.inset - SideLayout.keys / 2)
             // After the keys, so a page fading out passes under it.
             switch deck {
             case .dial: dial(size: l.radius * 2 - RING_BAND * 2).position(l.centre)
@@ -327,6 +329,8 @@ struct SideLayout {
     /** The TV and power circles, and the gap from the right safe edge to the last key. */
     static let corner: CGFloat = 52
     static let end: CGFloat = 16
+    /** The height of three rows of apps, which the two rows of named keys share. */
+    static var keys: CGFloat { KEY * 3 + 28 }
 
     let size: CGSize
     let safe: EdgeInsets
@@ -516,7 +520,7 @@ struct KeyPages: View {
     /** Not being swiped, or gliding to a page. */
     @State private var still = true
     private var side: CGFloat { wide ? 34 : 20 }
-    private var pageHeight: CGFloat { (wide ? KEY * 3 + 28 : KEY * 2 + 14) + 2 * SHADOW_ROOM }
+    private var pageHeight: CGFloat { (wide ? SideLayout.keys : KEY * 2 + 14) + 2 * SHADOW_ROOM }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -531,7 +535,8 @@ struct KeyPages: View {
                     }
                     // Room above and below the keys for their shadows: a scroll view clips to its
                     // frame, which cut the shadows off square and left a grey band behind the rows.
-                    .frame(width: KEYROW_W + side * 2, height: pageHeight)
+                    .padding(.bottom, wide ? SHADOW_ROOM : 0)
+                    .frame(width: KEYROW_W + side * 2, height: pageHeight, alignment: wide ? .bottom : .center)
                     .modifier(PageBlend(wide: wide))
                     // Those faded pages lie partly under the one showing: only it takes touches.
                     .allowsHitTesting(!wide || i == showing)
