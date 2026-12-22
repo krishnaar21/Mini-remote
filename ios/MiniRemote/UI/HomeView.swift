@@ -509,6 +509,8 @@ struct KeyPages: View {
     private var count: Int { Self.count(vm, wide: wide) }
     /** The page really in view, from the scroll position. */
     @State private var showing = 0
+    /** Not being swiped, or gliding to a page. */
+    @State private var still = true
     private var side: CGFloat { wide ? 34 : 20 }
     private var pageHeight: CGFloat { (wide ? KEY * 3 + 28 : KEY * 2 + 14) + 2 * SHADOW_ROOM }
 
@@ -550,6 +552,13 @@ struct KeyPages: View {
             try? await Task.sleep(nanoseconds: 20_000_000)
             page = p
         }
+        // Whatever happened while the screen settled, the dots end up on the page in view.
+        .onScrollPhaseChange { _, phase in still = phase == .idle }
+        .task(id: [showing, page ?? -1, still ? 1 : 0]) {
+            guard wide, still, page != showing else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if !Task.isCancelled { page = showing }
+        }
         .frame(width: KEYROW_W + side * 2, height: pageHeight)
         // On its side the pages end in the middle of the screen, not at its edge: they melt away
         // there instead of being cut off in a straight line.
@@ -568,7 +577,7 @@ struct KeyPages: View {
     }
 
     /** Between the two rows of keys: a little more on its side, where each key has its name under it. */
-    private var rows: CGFloat { wide ? 18 : 14 }
+    private var rows: CGFloat { wide ? 32 : 14 }
 
     private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false, short: String? = nil) -> some View {
         GlassKey(symbol: sym, label: label, size: KEY, icon: icon, enabled: vm.can(key), onDisabled: { vm.explain(key) }) { vm.press(key, quiet: quiet) }
