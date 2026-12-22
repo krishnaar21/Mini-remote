@@ -497,6 +497,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         shortcuts = listOf("netflix" to "Netflix", "youtube" to "YouTube", "prime" to "Prime Video", "hotstar" to "JioHotstar",
             "disney" to "Disney+", "sonyliv" to "SonyLIV", "zee5" to "ZEE5", "spotify" to "Spotify",
             "plex" to "Plex", "hulu" to "Hulu", "peacock" to "Peacock").map { (k, n) -> Shortcut("s-$k", ShortcutKind.APP, n, k, pinned = true) }
+            // Among the first eight, so the page of apps shows the TV's own app list tile too.
+            .toMutableList().apply { add(6, Shortcut("s-apps", ShortcutKind.APP, "Apps", "demo.apps", Brand.LG, pinned = true)) }
         tvApps = listOf(
             TvApp("com.netflix.ninja", "Netflix"), TvApp("com.google.android.youtube.tv", "YouTube"),
             TvApp("com.amazon.amazonvideo.livingroom", "Prime Video"), TvApp("com.disney.disneyplus", "Disney+"),
