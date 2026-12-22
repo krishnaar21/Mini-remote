@@ -166,6 +166,7 @@ struct ContentView: View {
         .overlay { if showIcons { HomeIconChoices() } }
         .onAppear { screenshot() }
         #endif
+        .environment(\.leftHand, vm.settings.hand == "left")
     }
 
     private func chip(from edge: Edge) -> some View {

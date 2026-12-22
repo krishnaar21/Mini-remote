@@ -111,12 +111,13 @@ private struct Page<Content: View>: View {
     @Environment(\.pageHeight) private var report
     @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.panelMargin) private var margin
+    @Environment(\.panelLeft) private var left
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content() }
-                // In the side panel the strip beside the camera is the right margin: the left gets the same.
-                .padding(.leading, margin > 0 ? margin + Panel.own - Panel.barInset(margin) : 24)
-                .padding(.trailing, margin > 0 ? 0 : 24)
+                // In the side panel the strip beside the camera is the outer margin: the inner side gets the same.
+                .padding(left ? .trailing : .leading, margin > 0 ? margin + Panel.own - Panel.barInset(margin) : 24)
+                .padding(left ? .leading : .trailing, margin > 0 ? 0 : 24)
                 .padding(.top, 12).padding(.bottom, 32)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { report(key, $0) }
                 // On its side, long text keeps a comfortable line length.
