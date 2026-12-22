@@ -478,54 +478,59 @@ private struct SettingsPage: View {
         SRow(symbol: sym, title: title, value: value, action: action)
     }
 
+    /** Two cards side by side, with their headings. */
+    private func pair(@ViewBuilder _ left: () -> some View, @ViewBuilder _ right: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 20) {
+            VStack(spacing: 18, content: left)
+            VStack(spacing: 18, content: right)
+        }
+    }
+
     var body: some View {
         let s = vm.settings
         let apps = vm.shortcuts.filter(\.pinned).count
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let feel = [s.haptics ? "Haptics" : nil, s.sound ? "Sound" : nil].compactMap { $0 }.joined(separator: ", ")
-        // Upright: one long list. On its side: two columns, so nearly everything shows at once.
+        // Upright: one long list. On its side: cards with the same number of rows sit side by side.
         let side = vertical == .compact
-        let columns = side ? AnyLayout(HStackLayout(alignment: .top, spacing: 20)) : AnyLayout(VStackLayout(spacing: 18))
+        let remote = SCard {
+            row(s.controlStyle == "dial" ? "circle.circle" : (s.controlStyle == "touch" ? "hand.tap" : "hand.draw"), "Control", s.controlStyle == "touch" ? "Touch" : (s.controlStyle == "trackpad" ? "Trackpad" : "Dial")) { open = "control" }
+            SLine()
+            row("square.grid.2x2", "Quick access", s.appsIn == "more" ? "More sheet" : "Home page") { open = "apps" }
+            SLine()
+            row("hand.tap", "Gestures") { path.append(.gestures) }
+        }
+        let tv = SCard {
+            row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" }
+            SLine()
+            row("speaker.wave.2", "Touch & sound", feel.isEmpty ? "Off" : feel) { open = "feel" }
+        }
+        let look = SCard {
+            row("paintpalette", "Appearance", "\(Palettes.of(s.theme).label) · \(ACCENTS.first { $0.1.caseInsensitiveCompare(s.accentHex) == .orderedSame }?.0 ?? "Custom")") { open = "look" }
+            SLine()
+            SToggle(symbol: "sun.max", title: "Keep screen on", sub: "While the remote is open", accent: accent, on: b({ $0.keepAwake }, { $0.keepAwake = $1 }))
+        }
+        let backup = row("externaldrive", "Backup & restore") { open = "backup" }
+        let privacy = row("hand.raised", "Privacy & data") { path.append(.privacy) }
+        let help = row("questionmark.bubble", "Help & feedback") { open = "support" }
+        let log = row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
+        let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {
-            columns {
-                VStack(spacing: 18) {
-                SHead(text: "Remote")
-                SCard {
-                    row(s.controlStyle == "dial" ? "circle.circle" : (s.controlStyle == "touch" ? "hand.tap" : "hand.draw"), "Control", s.controlStyle == "touch" ? "Touch" : (s.controlStyle == "trackpad" ? "Trackpad" : "Dial")) { open = "control" }
-                    SLine()
-                    row("square.grid.2x2", "Quick access", s.appsIn == "more" ? "More sheet" : "Home page") { open = "apps" }
-                    SLine()
-                    row("hand.tap", "Gestures") { path.append(.gestures) }
-                }
-                SHead(text: "TV")
-                SCard {
-                    row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" }
-                    SLine()
-                    row("speaker.wave.2", "Touch & sound", feel.isEmpty ? "Off" : feel) { open = "feel" }
-                }
-                SHead(text: "Look")
-                SCard {
-                    row("paintpalette", "Appearance", "\(Palettes.of(s.theme).label) · \(ACCENTS.first { $0.1.caseInsensitiveCompare(s.accentHex) == .orderedSame }?.0 ?? "Custom")") { open = "look" }
-                    SLine()
-                    SToggle(symbol: "sun.max", title: "Keep screen on", sub: "While the remote is open", accent: accent, on: b({ $0.keepAwake }, { $0.keepAwake = $1 }))
-                }
-                }
-                VStack(spacing: 18) {
-                SHead(text: "Data & help")
-                SCard {
-                    row("externaldrive", "Backup & restore") { open = "backup" }
-                    SLine()
-                    row("hand.raised", "Privacy & data") { path.append(.privacy) }
-                    SLine()
-                    row("questionmark.bubble", "Help & feedback") { open = "support" }
-                    SLine()
-                    row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
-                    SLine()
-                    row("info.circle", "About", version) { open = "about" }
+            VStack(spacing: 18) {
+                if side {
+                    pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data"); SCard { backup; SLine(); privacy; SLine(); log } }
+                    pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look }
+                    SHead(text: "Help")
+                    pair { SCard { help } } _: { SCard { about } }
+                } else {
+                    SHead(text: "Remote"); remote
+                    SHead(text: "TV"); tv
+                    SHead(text: "Look"); look
+                    SHead(text: "Data & help")
+                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); about }
                 }
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
-                }
             }
             .padding(.horizontal, 20).padding(.top, side ? 0 : 8).padding(.bottom, 32)
         }

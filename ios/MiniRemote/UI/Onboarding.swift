@@ -160,16 +160,17 @@ struct CoachTour: View {
                 // The spotlight: the part with the same gap on every side (10 pt, less near the
                 // screen's edges), never closer than 8 pt to them, so the outline is never cut off.
                 let hole: CGRect = {
-                    let w = g.size.width, edge: CGFloat = 8
+                    // The screen's own edges: in landscape the TV and power sit outside the safe area.
+                    let lo = 8 - g.safeAreaInsets.leading, hi = g.size.width + g.safeAreaInsets.trailing - 8
                     let half = max(r.width, r.height) / 2
                     let base = s.round ? CGRect(x: r.midX - half, y: r.midY - half, width: half * 2, height: half * 2) : r
-                    let pad = min(10, max(2, min(base.minX - edge, w - edge - base.maxX)))
+                    let pad = min(10, max(2, min(base.minX - lo, hi - base.maxX)))
                     let h = base.insetBy(dx: -pad, dy: -pad)
                     if s.round {
-                        let rad = max(0, min(h.width / 2, h.midX - edge, w - edge - h.midX))
+                        let rad = max(0, min(h.width / 2, h.midX - lo, hi - h.midX))
                         return CGRect(x: h.midX - rad, y: h.midY - rad, width: rad * 2, height: rad * 2)
                     }
-                    let l = max(h.minX, edge), rr = min(h.maxX, w - edge)
+                    let l = max(h.minX, lo), rr = min(h.maxX, hi)
                     return CGRect(x: l, y: h.minY, width: max(0, rr - l), height: h.height)
                 }()
                 let corner = s.round ? hole.width / 2 : 24
@@ -194,7 +195,8 @@ struct CoachTour: View {
                         .id(i)
                         .transition(.opacity)
                 }
-                .contentShape(Rectangle())
+                // Past the safe area too, so a tap on the TV in the corner moves the tour on.
+                .contentShape(Rectangle().inset(by: -80))
                 .onTapGesture { next(steps.count) }
                 .animation(.easeOut(duration: 0.25), value: i)
             }

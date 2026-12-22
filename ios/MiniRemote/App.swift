@@ -96,11 +96,17 @@ struct ContentView: View {
 
             // Bottom centre, just above the foot line.
             ToastChip(text: vm.toastKey == nil ? vm.toast : nil, action: vm.toastAction, accent: accent)
-                .padding(.bottom, 44)
+                // On its side it takes the bottom line's place under the keys, so it never covers their names.
+                .frame(width: wide ? KEYROW_W : nil).padding(.trailing, wide ? SideLayout.end : 0)
+                .frame(maxWidth: wide ? .infinity : nil, alignment: .trailing)
+                .padding(.bottom, wide ? 0 : 44)
                 .animation(.easeOut(duration: 0.2), value: vm.toast)
 
             // Under the keyboard too, so it doesn't climb over the pad while typing in Search.
-            foot.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
+            // On its side it sits under the keys, in the right corner.
+            foot.opacity(wide && vm.toast != nil && vm.toastKey == nil ? 0 : 1).padding(.trailing, wide ? SideLayout.end : 0)
+                .frame(maxWidth: wide ? .infinity : nil, maxHeight: .infinity, alignment: wide ? .bottomTrailing : .bottom)
+                .ignoresSafeArea(.keyboard)
         }
         .sheetBackdrop(covered)
         // The screen's short side sets the circle size; the remote is rebuilt once when it changes.
@@ -161,8 +167,7 @@ struct ContentView: View {
 
     /** The foot: what's playing, scrolling, or the key just pressed; the page pills on the right. */
     private var foot: some View {
-        // On its side: the text under the pad, the pills centred under the keys.
-        HStack(spacing: wide ? 0 : 8) {
+        HStack(spacing: 8) {
             let keyName = vm.toastKey != nil ? vm.toast : nil
             if let line = keyName ?? vm.nowLine {
                 HStack(spacing: 8) {
@@ -172,8 +177,7 @@ struct ContentView: View {
                 }
                 .transition(.opacity)
                 .id(line)
-                .frame(maxWidth: wide ? 300 : nil).frame(maxWidth: wide ? .infinity : nil)
-            } else { Spacer().frame(maxWidth: wide ? .infinity : nil) }
+            } else { Spacer() }
             // Touch has no pages of circles (its More key sits in the top bar).
             if vm.settings.controlStyle != "touch" {
                 PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
@@ -181,12 +185,14 @@ struct ContentView: View {
                     withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
                 }
                 .coach("pills")
-                .frame(maxWidth: wide ? .infinity : nil)
-            } else if wide { Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
+                // On its side: the last dot ends where the last circle does.
+                .padding(.trailing, wide ? -10 : 0)
+            }
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
-        .frame(width: wide ? nil : KEYROW_W)
-        .padding(.bottom, 4)
+        // As wide as the rows of circles: the text starts at the first, the pills end at the last.
+        .frame(width: KEYROW_W, height: wide ? 40 : nil)
+        .padding(.bottom, wide ? 0 : 4)
     }
 
     /** The guided tour, over the remote (after the welcome pages). */

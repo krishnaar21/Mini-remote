@@ -74,31 +74,11 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { g in
             if g.size.width > g.size.height {
-                // Landscape (and iPad): the pad on the left, keys on the right.
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        topBar.padding(.horizontal, 20).padding(.top, 12)
-                        middle(wide: true)
-                    }
-                    .frame(maxWidth: .infinity)
-                    Group {
-                        if touchStyle {
-                            // The pad fills the left side, so its row of keys sits here, over the big ones.
-                            VStack(spacing: 30) {
-                                touchRow(width: KEYROW_W, size: TouchKeys.small(KEYROW_W))
-                                TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
-                            }
-                        }
-                        else { KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep) }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.top, 64) // under the top bar's line, so the keys centre on the dial
-                }
-                .padding(.bottom, 44)
+                sideways(SideLayout(size: g.size, safe: g.safeAreaInsets))
             } else {
                 VStack(spacing: 0) {
                     topBar.frame(width: KEYROW_W).padding(.top, 30)
-                    middle(wide: false).padding(.top, 14)
+                    middle.padding(.top, 14)
                     if touchStyle {
                         // Where the Trackpad style's rows of circles sit, in the same block, so the pad above
                         // lands in the same place; the keys fill the block, no gap under them.
@@ -131,6 +111,36 @@ struct HomeView: View {
         }
     }
 
+    /* ----------------------------------------------------------- landscape */
+
+    /** Landscape (and iPad): the TV and power in the left corners, the pad between them and the keys on the right. */
+    private func sideways(_ l: SideLayout) -> some View {
+        ZStack(alignment: .topLeading) {
+            Group {
+                if touchStyle {
+                    // The pad fills the left side, so its row of keys sits here, over the big ones.
+                    VStack(spacing: 22) {
+                        touchRow(width: KEYROW_W, size: TouchKeys.small(KEYROW_W), captions: true)
+                        TouchKeys(vm: vm, accent: accent, width: KEYROW_W).coach("keys")
+                    }
+                } else {
+                    KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
+                }
+            }
+            .position(x: l.keysLeft + KEYROW_W / 2, y: l.size.height / 2)
+            // After the keys, so a page fading out passes under it.
+            switch deck {
+            case .dial: dial(size: l.radius * 2 - RING_BAND * 2).position(l.centre)
+            case .trackpad: trackpad(width: l.pad.width, height: l.pad.height).coach("dial").position(x: l.pad.midX, y: l.pad.midY)
+            case .numpad: Numpad(vm: vm).frame(width: l.numbers.width, height: l.numbers.height).position(x: l.numbers.midX, y: l.numbers.midY)
+            }
+            tvKey(maxWidth: SideLayout.pill).padding(l.inset)
+            powerKey.padding(l.inset).frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .frame(width: l.size.width, height: l.size.height)
+        .offset(x: -l.safe.leading, y: -l.safe.top)
+    }
+
     /* ---------------------------------------------------------------- top */
 
     private var statusColour: Color? {
@@ -139,51 +149,54 @@ struct HomeView: View {
     }
 
     private var topBar: some View {
-        Group {
-            HStack(spacing: 12) {
-                // The TV: its icon and name, with a small connection dot after the name. As tall as
-                // the power key; as wide as the name needs, within limits.
-                Button(action: openDevices) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "tv").font(.system(size: 16, weight: .medium)).foregroundStyle(T.ink)
-                        Text(vm.active.map { shortName($0.name, $0.brand.label) } ?? "Choose a TV")
-                            .font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink).lineLimit(1)
-                        if let c = statusColour { Circle().fill(c).frame(width: 6, height: 6).padding(.leading, -2) }
-                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.dim).padding(.leading, 2)
-                    }
-                    .padding(.leading, 18).padding(.trailing, 16)
-                    .frame(minWidth: 150, maxWidth: 236, minHeight: 52, maxHeight: 52, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                    // Same fill and depth as the round keys, so the top row matches the rest.
-                    .background(Capsule().fill(T.key))
-                    .depth(Capsule())
-                }
-                .buttonStyle(Pressable())
-                .coach("tv")
-                .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
-                Spacer(minLength: 0)
-                // Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off.
-                GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
-                    if vm.active == nil { openDevices() } else { vm.powerTap { off in powerOn = off; askPower = true } }
-                }
-                .coach("power")
-            }
+        HStack(spacing: 12) {
+            tvKey(maxWidth: 236)
+            Spacer(minLength: 0)
+            powerKey
         }
+    }
+
+    /** The TV: its icon and name, with a small connection dot after the name. As tall as the power
+        key; as wide as the name needs, within limits. */
+    private func tvKey(maxWidth: CGFloat) -> some View {
+        Button(action: openDevices) {
+            HStack(spacing: 8) {
+                Image(systemName: "tv").font(.system(size: 16, weight: .medium)).foregroundStyle(T.ink)
+                Text(vm.active.map { shortName($0.name, $0.brand.label) } ?? "Choose a TV")
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink).lineLimit(1)
+                if let c = statusColour { Circle().fill(c).frame(width: 6, height: 6).padding(.leading, -2) }
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(T.dim).padding(.leading, 2)
+            }
+            .padding(.leading, 18).padding(.trailing, 16)
+            .frame(minWidth: 150, maxWidth: maxWidth, minHeight: 52, maxHeight: 52, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+            // Same fill and depth as the round keys, so the top row matches the rest.
+            .background(Capsule().fill(T.key))
+            .depth(Capsule())
+        }
+        .buttonStyle(Pressable())
+        .coach("tv")
+        .accessibilityLabel(vm.active.map { "TV: \($0.name), \(linkWord(vm.link))" } ?? "Choose a TV")
+    }
+
+    /** Off (not reachable, or in standby and says so): ask to turn it on. On, or can't tell: ask to turn it off. */
+    private var powerKey: some View {
+        GlassKey(symbol: "power", label: vm.active != nil && (vm.link != .ready || vm.tvOn == false) ? "Turn on" : "Power", size: 52, icon: 19) {
+            if vm.active == nil { openDevices() } else { vm.powerTap { off in powerOn = off; askPower = true } }
+        }
+        .coach("power")
     }
 
     /* ------------------------------------------------------------ middle */
 
-    private func middle(wide: Bool) -> some View {
+    private var middle: some View {
         GeometryReader { g in
             let s = min(g.size.width - 40 - RING_BAND * 2, g.size.height - RING_BAND * 2, 300)
             Group {
                 switch deck {
                 case .numpad: Numpad(vm: vm).frame(width: min(g.size.width - 40, 320), height: min(g.size.height, 340))
                 case .trackpad:
-                    if wide {
-                        // On its side: as wide and tall as the space beside the keys.
-                        trackpad(width: max(120, g.size.width - 40), height: g.size.height).coach("dial")
-                    } else if touchStyle {
+                    if touchStyle {
                         // Touch: the pad (as wide as the key rows) with Mute / Input / Apps / Search / More
                         // right under it.
                         let rowH = TouchKeys.small(KEYROW_W), gap: CGFloat = 30
@@ -209,20 +222,20 @@ struct HomeView: View {
     }
 
     /** Touch style: Mute, Input, Apps, Search and More in a row under the pad. */
-    private func touchRow(width: CGFloat, size: CGFloat) -> some View {
+    private func touchRow(width: CGFloat, size: CGFloat, captions: Bool = false) -> some View {
         HStack(spacing: 0) {
             GlassKey(symbol: vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: vm.muted ? "Unmute" : "Mute", size: size, icon: 17,
-                     enabled: vm.can(.mute), onDisabled: { vm.explain(.mute) }) { vm.press(.mute) }
+                     enabled: vm.can(.mute), onDisabled: { vm.explain(.mute) }) { vm.press(.mute) }.captioned(vm.muted ? "Unmute" : "Mute", captions, on: vm.can(.mute))
             Spacer(minLength: 0)
             GlassKey(symbol: "rectangle.portrait.and.arrow.right", label: "Input", size: size, icon: 17,
-                     enabled: vm.can(.input), onDisabled: { vm.explain(.input) }) { vm.press(.input) }
+                     enabled: vm.can(.input), onDisabled: { vm.explain(.input) }) { vm.press(.input) }.captioned("Input", captions, on: vm.can(.input))
             Spacer(minLength: 0)
-            GlassKey(symbol: "square.grid.2x2", label: "All apps", size: size, icon: 18) { openApps(false) }
+            GlassKey(symbol: "square.grid.2x2", label: "All apps", size: size, icon: 18) { openApps(false) }.captioned("Apps", captions)
             Spacer(minLength: 0)
             GlassKey(symbol: "magnifyingglass", label: "Search", size: size, icon: 19,
-                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search")
+                     enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search").captioned("Search", captions, on: vm.can(.home))
             Spacer(minLength: 0)
-            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore).coach("more")
+            GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: size, icon: 18, action: openMore).coach("more").captioned("More", captions)
         }
         .frame(width: width)
     }
@@ -278,6 +291,67 @@ struct HomeView: View {
 }
 
 /* ------------------------------------------------------------------ pieces */
+
+/**
+ * Where everything goes in landscape, measured from the screen's real edges (not the safe area).
+ * The TV pill and the power key sit in the left corners, as far from the side as from the top or
+ * bottom, so their round ends follow the iPhone's rounded corners. The dial is as big as fits
+ * between them and the keys.
+ */
+struct SideLayout {
+    /** The TV pill's widest, and the gap from the right safe edge to the last circle. */
+    static let pill: CGFloat = 216
+    static let end: CGFloat = 16
+
+    let size: CGSize
+    let safe: EdgeInsets
+    let inset: CGFloat
+    let keysLeft: CGFloat
+    private(set) var radius: CGFloat = 80
+    private(set) var centre: CGPoint = .zero
+
+    init(size inner: CGSize, safe: EdgeInsets) {
+        let w = inner.width + safe.leading + safe.trailing, h = inner.height + safe.top + safe.bottom
+        self.safe = safe
+        size = CGSize(width: w, height: h)
+        // Square-cornered iPhones (no side safe area): closer to the edge.
+        inset = safe.leading == 0 && h < 500 ? 16 : 32
+        keysLeft = w - safe.trailing - Self.end - KEYROW_W
+        // The biggest ring that clears the round ends of a full-width pill (and the power key below) by 12 pt.
+        let limit = keysLeft - 20, pillEnd = inset + Self.pill - 26, dy = h / 2 - inset - 26
+        for r in stride(from: min(176, h / 2 - 20), through: 80, by: -1) {
+            let need = r + 26 + 12
+            let least = max(safe.leading + r, need > dy ? pillEnd + (need * need - dy * dy).squareRoot() : 0)
+            if least <= limit - r { radius = r; centre = CGPoint(x: (least + limit - r) / 2, y: h / 2); return }
+        }
+        centre = CGPoint(x: limit - radius, y: h / 2)
+    }
+
+    /** The trackpad: between the pill and the power key, clear of the camera. */
+    var pad: CGRect {
+        let x = safe.leading + Self.end, y = inset + 52 + 14
+        return CGRect(x: x, y: y, width: max(120, keysLeft - 24 - x), height: size.height - y * 2)
+    }
+
+    /** The number pad: beside the pill at full height, or where the trackpad goes if that's too narrow. */
+    var numbers: CGRect {
+        let x = inset + Self.pill + 12, w = keysLeft - 24 - x
+        return w < 190 ? pad : CGRect(x: x, y: inset, width: w, height: size.height - inset * 2)
+    }
+}
+
+extension View {
+    /** A short name under a round key, in landscape only. VoiceOver already reads the key's full name. */
+    @ViewBuilder func captioned(_ text: String, _ show: Bool, on: Bool = true) -> some View {
+        if show {
+            VStack(spacing: 6) {
+                self
+                Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(T.dim).opacity(on ? 1 : 0.5)
+                    .lineLimit(1).fixedSize().frame(width: 0, height: 15).accessibilityHidden(true)
+            }
+        } else { self }
+    }
+}
 
 /** A round Liquid Glass key with an SF Symbol (or a short word); dimmed (and explaining why) when it can't be used. */
 struct GlassKey: View {
@@ -482,33 +556,37 @@ struct KeyPages: View {
         .padding(.horizontal, -side).coach("keys").padding(.horizontal, wide ? 0 : side)
     }
 
-    private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false) -> GlassKey {
+    /** Between the two rows of keys: a little more on its side, where each key has its name under it. */
+    private var rows: CGFloat { wide ? 18 : 14 }
+
+    private func k(_ sym: String, _ label: String, _ key: RemoteKey, icon: CGFloat = 21, quiet: Bool = false, short: String? = nil) -> some View {
         GlassKey(symbol: sym, label: label, size: KEY, icon: icon, enabled: vm.can(key), onDisabled: { vm.explain(key) }) { vm.press(key, quiet: quiet) }
+            .captioned(short ?? label, wide, on: vm.can(key))
     }
 
     private var mainKeys: some View {
         Group {
-            VStack(spacing: 14) {
+            VStack(spacing: rows) {
                 HStack(spacing: 14) {
                     k("arrow.uturn.backward", "Back", .back, icon: 21)
                     k("tv", "Home", .home, icon: 21)
                     // Live TV (a set-top box: Tata Play, Airtel, Dish TV…): Mute where Play / Pause would be.
                     if vm.nowOn?.live == true { k(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute, icon: 19) }
                     else { k(vm.playing ? "pause.fill" : "play.fill", vm.playing ? "Pause" : "Play", .playPause) }
-                    GlassKey(symbol: "magnifyingglass", label: "Search", size: KEY, icon: 22, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search")
+                    GlassKey(symbol: "magnifyingglass", label: "Search", size: KEY, icon: 22, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }, action: openKeys).coach("search").captioned("Search", wide, on: vm.can(.home))
                 }
                 HStack(spacing: 14) {
                     // Live TV: channels and numbers. Apps: volume and the voice assistant.
                     if vm.nowOn?.live == true {
-                        GlassKey(symbol: "minus", caption: "CH", label: "Channel down", size: KEY, icon: 18, enabled: vm.can(.chDown), onDisabled: { vm.explain(.chDown) }) { vm.press(.chDown) }
-                        GlassKey(symbol: "plus", caption: "CH", label: "Channel up", size: KEY, icon: 18, enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) }) { vm.press(.chUp) }
-                        GlassKey(word: "123", label: "Number pad", size: KEY, active: numpad, enabled: vm.can(.n0), onDisabled: { vm.explain(.n0) }) { numpad.toggle() }
+                        GlassKey(symbol: "minus", caption: "CH", label: "Channel down", size: KEY, icon: 18, enabled: vm.can(.chDown), onDisabled: { vm.explain(.chDown) }) { vm.press(.chDown) }.captioned("Ch down", wide, on: vm.can(.chDown))
+                        GlassKey(symbol: "plus", caption: "CH", label: "Channel up", size: KEY, icon: 18, enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) }) { vm.press(.chUp) }.captioned("Ch up", wide, on: vm.can(.chUp))
+                        GlassKey(word: "123", label: "Number pad", size: KEY, active: numpad, enabled: vm.can(.n0), onDisabled: { vm.explain(.n0) }) { numpad.toggle() }.captioned("Numbers", wide, on: vm.can(.n0))
                     } else {
-                        k("speaker.wave.1.fill", "Volume down", .volDown, icon: 19, quiet: true)
-                        k("speaker.wave.3.fill", "Volume up", .volUp, icon: 19, quiet: true)
-                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.openAssistant() }.coach("voice")
+                        k("speaker.wave.1.fill", "Volume down", .volDown, icon: 19, quiet: true, short: "Vol down")
+                        k("speaker.wave.3.fill", "Volume up", .volUp, icon: 19, quiet: true, short: "Vol up")
+                        GlassKey(symbol: "mic.fill", label: "Voice assistant", size: KEY, icon: 21, active: vm.listening, enabled: vm.can(.home), onDisabled: { vm.explain(.home) }) { vm.openAssistant() }.coach("voice").captioned("Voice", wide, on: vm.can(.home))
                     }
-                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore).coach("more")
+                    GlassKey(symbol: "ellipsis", label: "More: keys, inputs and apps", size: KEY, icon: 20, action: openMore).coach("more").captioned("More", wide)
                 }
             }
         }
@@ -520,7 +598,7 @@ struct KeyPages: View {
      * the TV away from the box's input.
      */
     private var boxKeys: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: rows) {
             HStack(spacing: 14) {
                 k("arrow.uturn.backward", "Back", .back, icon: 21)
                 k("line.3.horizontal", "Menu", .menu, icon: 21)
@@ -528,23 +606,23 @@ struct KeyPages: View {
                 k("list.bullet.rectangle", "Guide", .guide)
             }
             HStack(spacing: 14) {
-                GlassKey(symbol: "minus", caption: "CH", label: "Channel down", size: KEY, icon: 18, enabled: vm.can(.chDown), onDisabled: { vm.explain(.chDown) }) { vm.press(.chDown) }
-                GlassKey(symbol: "plus", caption: "CH", label: "Channel up", size: KEY, icon: 18, enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) }) { vm.press(.chUp) }
-                GlassKey(word: "123", label: "Number pad", size: KEY, active: numpad, enabled: vm.can(.n0), onDisabled: { vm.explain(.n0) }) { numpad.toggle() }
-                GlassKey(symbol: "ellipsis", label: "More keys", size: KEY, icon: 20, action: openMore).coach("more")
+                GlassKey(symbol: "minus", caption: "CH", label: "Channel down", size: KEY, icon: 18, enabled: vm.can(.chDown), onDisabled: { vm.explain(.chDown) }) { vm.press(.chDown) }.captioned("Ch down", wide, on: vm.can(.chDown))
+                GlassKey(symbol: "plus", caption: "CH", label: "Channel up", size: KEY, icon: 18, enabled: vm.can(.chUp), onDisabled: { vm.explain(.chUp) }) { vm.press(.chUp) }.captioned("Ch up", wide, on: vm.can(.chUp))
+                GlassKey(word: "123", label: "Number pad", size: KEY, active: numpad, enabled: vm.can(.n0), onDisabled: { vm.explain(.n0) }) { numpad.toggle() }.captioned("Numbers", wide, on: vm.can(.n0))
+                GlassKey(symbol: "ellipsis", label: "More keys", size: KEY, icon: 20, action: openMore).coach("more").captioned("More", wide)
             }
         }
     }
 
     /** Dish TV mode, second page: Info · Audio language · Input · Sleep, then the four colour keys. */
     private var boxMoreKeys: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: rows) {
             HStack(spacing: 14) {
                 k("info.circle", "Info", .info)
-                k("captions.bubble", "Audio language", .audio, icon: 20)
+                k("captions.bubble", "Audio language", .audio, icon: 20, short: "Audio")
                 k("rectangle.portrait.and.arrow.right", "Input", .input, icon: 20)
                 GlassKey(symbol: "moon.zzz", label: vm.sleepAt == nil ? "Sleep timer" : "Sleep timer, on", size: KEY, icon: 21, active: vm.sleepAt != nil,
-                         enabled: vm.can(.power), onDisabled: { vm.explain(.power) }, action: openSleep)
+                         enabled: vm.can(.power), onDisabled: { vm.explain(.power) }, action: openSleep).captioned("Sleep", wide, on: vm.can(.power))
             }
             HStack(spacing: 14) {
                 ForEach([(RemoteKey.red, "Red", Color(hex: 0xE5484D)), (.green, "Green", Color(hex: 0x30A46C)),
@@ -554,6 +632,7 @@ struct KeyPages: View {
                         // The colour itself, as a dot (draws only; taps go to the key under it).
                         Circle().fill(c).frame(width: KEY * 0.26, height: KEY * 0.26).opacity(vm.can(key) ? 1 : 0.32).allowsHitTesting(false)
                     }
+                    .captioned(label, wide, on: vm.can(key))
                 }
             }
         }
@@ -561,24 +640,24 @@ struct KeyPages: View {
 
     private var moreKeys: some View {
         Group {
-            VStack(spacing: 14) {
+            VStack(spacing: rows) {
                 HStack(spacing: 14) {
                     k("gobackward.10", "Rewind", .rewind, icon: 21)
-                    k("goforward.10", "Fast forward", .fastForward, icon: 21)
+                    k("goforward.10", "Fast forward", .fastForward, icon: 21, short: "Forward")
                     k(vm.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", vm.muted ? "Unmute" : "Mute", .mute, icon: 19)
                     // Sleep: the minutes left while it counts down.
                     TimelineView(.periodic(from: .now, by: 15)) { t in
                         let left = vm.sleepAt.map { max(1, Int(ceil($0.timeIntervalSince(t.date) / 60))) }
                         GlassKey(symbol: left == nil ? "moon.zzz" : nil, word: left.map { "\($0)m" },
                                  label: left.map { "Sleep timer, \($0) minutes left" } ?? "Sleep timer", size: KEY, icon: 21, active: left != nil,
-                                 enabled: vm.can(.power), onDisabled: { vm.explain(.power) }, action: openSleep)
+                                 enabled: vm.can(.power), onDisabled: { vm.explain(.power) }, action: openSleep).captioned("Sleep", wide, on: vm.can(.power))
                     }
                 }
                 HStack(spacing: 14) {
                     k("info.circle", "Info", .info)
                     k("list.bullet.rectangle", "Guide", .guide)
                     k("rectangle.portrait.and.arrow.right", "Input", .input, icon: 20)
-                    k("slider.horizontal.3", "TV settings", .settings, icon: 20)
+                    k("slider.horizontal.3", "TV settings", .settings, icon: 20, short: "Settings")
                 }
             }
         }
