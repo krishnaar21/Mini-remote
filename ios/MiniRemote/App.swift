@@ -63,6 +63,7 @@ struct ContentView: View {
     private var pages: Int { KeyPages.count(vm, wide: wide) }
     /** The "Turn off the TV?" sheet, from the power key. */
     @State private var askPower = false
+    @State private var peek = false
 
     // Kept out of body so the compiler can type-check it.
     private var isCovered: Bool {
@@ -88,24 +89,26 @@ struct ContentView: View {
                 // The window behind everything matches too: iOS shows it above the page when a
                 // full-height sheet pushes the page back (see WindowBackground).
                 .background(WindowBackground(color: UIColor(hex: Look.p.screen)))
-            HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage, askPower: $askPower,
+            HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage, askPower: $askPower, peek: $peek,
                      openDevices: { showDevices = true }, openKeys: { keysVoice = false; showKeys = true },
                      openMore: { showMore = true }, openApps: { pick in apps = pick }, openSleep: { showSleep = true })
                 // The remote stays the same size when a sheet brings up the keyboard.
                 .ignoresSafeArea(.keyboard)
 
             if wide {
-                // On its side: what's playing and the page pills stand between the keys and the dial,
-                // reading down, the first page on top. A message still reads across, above the keys.
+                // On its side: what's playing and the page pills stand in the column outside the dial,
+                // under the handle, reading down. A message still reads across, above the keys.
                 landscape { l in
-                    foot.frame(height: 40).rotationEffect(.degrees(90)).frame(width: 40, height: SideLayout.keys).position(l.line)
+                    let out = HomeView.cornersOut(vm, peek), r = l.line(out: out)
+                    foot(r.height).frame(height: 40).rotationEffect(.degrees(90)).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: out)
                     chip(from: .top).frame(width: KEYROW_W, height: 44).position(x: l.keysLeft + KEYROW_W / 2, y: 28)
                 }
             } else {
                 // Bottom centre, just above the foot line.
                 chip(from: .bottom).padding(.bottom, 44)
                 // Under the keyboard too, so it doesn't climb over the pad while typing in Search.
-                foot.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
+                foot(KEYROW_W).frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
             }
         }
         .sheetBackdrop(covered)
@@ -187,8 +190,8 @@ struct ContentView: View {
         .ignoresSafeArea(.keyboard)
     }
 
-    /** What's playing, scrolling, or the key just pressed; the page pills on the right. At the foot, or standing beside the keys in landscape. */
-    private var foot: some View {
+    /** What's playing, scrolling, or the key just pressed; the page pills on the right. At the foot, or standing outside the dial in landscape. */
+    private func foot(_ length: CGFloat) -> some View {
         HStack(spacing: 8) {
             let keyName = vm.toastKey != nil ? vm.toast : nil
             // On its side the TV is a circle with no name: say it here while nothing is playing.
@@ -201,11 +204,14 @@ struct ContentView: View {
                         .rotationEffect(.degrees(wide ? -90 : 0))
                     Marquee(text: line, color: keyName != nil ? T.ink : T.dim).frame(height: 18)
                 }
+                // Swipes over it reach the column under it.
+                .allowsHitTesting(!wide)
                 .transition(.opacity)
                 .id(line)
             } else { Spacer() }
             // Touch has no pages of circles (its More key sits in the top bar).
-            if vm.settings.controlStyle != "touch" {
+            // In landscape the power key takes their place while it's brought out.
+            if vm.settings.controlStyle != "touch" && !(wide && peek && vm.link == .ready) {
                 PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
                     vm.feel.fire(.tick)
                     withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
@@ -217,7 +223,7 @@ struct ContentView: View {
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
         // As long as the rows of circles: the text starts at the first, the pills end at the last.
-        .frame(width: wide ? SideLayout.keys : KEYROW_W)
+        .frame(width: length)
         .padding(.bottom, wide ? 0 : 4)
     }
 

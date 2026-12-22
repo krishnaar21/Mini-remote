@@ -22,6 +22,8 @@ struct HomeView: View {
     @Binding var keyPage: Int?
     /** The power sheet is open (held by ContentView, which dims the whole screen behind it). */
     @Binding var askPower: Bool
+    /** Landscape: the TV and power were brought out from behind their handle. */
+    @Binding var peek: Bool
     let openDevices: () -> Void
     let openKeys: () -> Void
     var openMore: () -> Void = {}
@@ -31,8 +33,6 @@ struct HomeView: View {
     @State private var pad = PadState()
     /** The screen's height with no keyboard up (landscape). */
     @State private var tall: CGFloat = 0
-    /** Landscape: the TV and power were brought out from behind their handle. */
-    @State private var peek = false
     /** The power sheet offers Turn on (the TV is off: not connected, or in standby and says so) rather than Turn off. */
     @State private var powerOn = false
     @State private var pendingOk: Task<Void, Never>?
@@ -151,11 +151,15 @@ struct HomeView: View {
 
     /** The TV and power stay out of the way while a TV is connected: a small handle in the corner,
         tapped or swiped in from, brings them out for a few seconds. Without a TV, and in the tour, they stay. */
+    static func cornersOut(_ vm: RemoteModel, _ peek: Bool) -> Bool {
+        peek || vm.link != .ready || (vm.settings.onboarded && !vm.settings.toured)
+    }
+
     private func corners(_ l: SideLayout) -> some View {
-        let out = peek || !connected || (vm.settings.onboarded && !vm.settings.toured)
+        let out = Self.cornersOut(vm, peek)
         let edge: UnitPoint = l.right ? .trailing : .leading
         return ZStack {
-            // The strip outside the dial: swipe in to show them, back out to hide them.
+            // The column outside the dial: swipe in to show them, back out to hide them.
             Color.clear.frame(width: l.margin).contentShape(Rectangle())
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .trailing : .leading)
                 .accessibilityHidden(true)
@@ -367,10 +371,10 @@ struct HomeView: View {
 /**
  * Where everything goes in landscape, measured from the screen's real edges (not the safe area).
  * Right hand (the usual): the dial on the right, the keys on the left; left hand is its mirror image.
- * Between the two stands a line with what's playing and the page pills, turned on its side. Keys,
- * line and dial share the screen's middle. The TV and the power key are circles in the corners on
- * the dial's side, as far from the side as from the top or bottom, so they follow the iPhone's
- * rounded corners; they stay hidden until asked for, so the dial has that side to itself.
+ * Outside the dial is one column: the handle for the TV and power on top, then what's playing and
+ * the page pills, turned on their side. The TV and the power key come out at the column's two ends,
+ * as far from the side as from the top or bottom, so they follow the iPhone's rounded corners, and
+ * the line between them gets shorter. The dial is centred between the column and the keys.
  */
 struct SideLayout {
     /** The TV and power circles, and the gap from the safe edge to the keys. */
@@ -392,19 +396,22 @@ struct SideLayout {
         self.right = right
         size = CGSize(width: w, height: h)
         // Square-cornered iPhones (no side safe area): closer to the edge.
-        inset = safe.leading == 0 && h < 500 ? 16 : 32
+        inset = safe.leading == 0 && h < 500 ? 16 : 36
         keysLeft = right ? safe.leading + Self.end : w - safe.trailing - Self.end - KEYROW_W
     }
 
     var keysMiddle: CGFloat { size.height / 2 }
-    /** The middle of the standing line, beside the keys. */
-    var line: CGPoint { CGPoint(x: right ? keysLeft + KEYROW_W + 26 : keysLeft - 26, y: size.height / 2) }
-    /** The strip outside the dial. */
-    var margin: CGFloat { max(16, right ? safe.trailing : safe.leading) }
+    /** The column outside the dial: as wide as the circles in it, and their gap to the edge. */
+    var margin: CGFloat { inset + Self.corner }
+    /** The standing line, under the handle or the TV: down to the column's end, or to the power key while it's out. */
+    func line(out: Bool) -> CGRect {
+        let top = inset + Self.corner + 10, end = size.height - inset - (out ? Self.corner + 18 : 0)
+        return CGRect(x: right ? size.width - inset - Self.corner : inset, y: top, width: Self.corner, height: end - top)
+    }
 
-    /** The space between the standing line and the strip at the screen's edge. */
+    /** The space between the column and the keys. */
     var pad: CGRect {
-        let from = right ? line.x + 22 : margin, to = right ? size.width - margin : line.x - 22
+        let from = right ? keysLeft + KEYROW_W + 24 : margin + 14, to = right ? size.width - margin - 14 : keysLeft - 24
         return CGRect(x: from, y: 28, width: max(120, to - from), height: size.height - 56)
     }
     /** The trackpad: 82% of that space, so it doesn't outweigh the keys. */
