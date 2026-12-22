@@ -41,6 +41,8 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var numpad = false
     @State private var keyPage: Int? = 0
+    /** The page of keys really in view, also halfway through a swipe. */
+    @State private var keyShowing = 0
     @State private var showDevices = false
     @State private var showKeys = false
     @State private var keysVoice = false
@@ -89,9 +91,11 @@ struct ContentView: View {
                 // The window behind everything matches too: iOS shows it above the page when a
                 // full-height sheet pushes the page back (see WindowBackground).
                 .background(WindowBackground(color: UIColor(hex: Look.p.screen)))
-            HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage, askPower: $askPower, peek: $peek,
+            HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage, keyShowing: $keyShowing, askPower: $askPower, peek: $peek,
                      openDevices: { showDevices = true }, openKeys: { keysVoice = false; showKeys = true },
                      openMore: { showMore = true }, openApps: { pick in apps = pick }, openSleep: { showSleep = true })
+                // The dial would otherwise take taps meant for the tour's card over it.
+                .allowsHitTesting(!touring)
                 // The remote stays the same size when a sheet brings up the keyboard.
                 .ignoresSafeArea(.keyboard)
 
@@ -99,16 +103,28 @@ struct ContentView: View {
                 // On its side: what's playing and the page pills stand in the column outside the dial,
                 // under the handle, reading down. A message still reads across, above the keys.
                 landscape { l in
-                    let out = HomeView.cornersOut(vm, peek), r = l.line(out: out)
-                    foot(r.height).frame(height: 40).rotationEffect(.degrees(90)).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
-                        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: out)
+                    let out = HomeView.cornersOut(vm, peek), away = HomeView.peeking(vm, peek), r = l.line
+                    Group {
+                        // In the middle of the column; swipes over it reach the column under it.
+                        line.frame(width: r.height, height: 40).rotationEffect(.degrees(90)).frame(width: r.width, height: r.height)
+                            .position(x: r.midX, y: r.midY).allowsHitTesting(false)
+                        // At its end, or above the power key when that stays out (no TV, or the tour).
+                        if vm.settings.controlStyle != "touch" {
+                            let long = CGFloat(pages) * 12 + 26
+                            pills.fixedSize().rotationEffect(.degrees(90)).frame(width: 40, height: long)
+                                .position(x: r.midX, y: l.size.height - l.inset - long / 2 + 10 - (out ? SideLayout.corner + 18 : 0))
+                        }
+                    }
+                    // While the TV and power are brought out, the arrow that hides them is here instead.
+                    .opacity(away ? 0 : 1).allowsHitTesting(!away).accessibilityHidden(away)
+                    .animation(.easeOut(duration: 0.2), value: away)
                     chip(from: .top).frame(width: KEYROW_W, height: 44).position(x: l.keysLeft + KEYROW_W / 2, y: 28)
                 }
             } else {
                 // Bottom centre, just above the foot line.
                 chip(from: .bottom).padding(.bottom, 44)
                 // Under the keyboard too, so it doesn't climb over the pad while typing in Search.
-                foot(KEYROW_W).frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
+                foot.frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard)
             }
         }
         .sheetBackdrop(covered)
@@ -190,46 +206,59 @@ struct ContentView: View {
         .ignoresSafeArea(.keyboard)
     }
 
-    /** What's playing, scrolling, or the key just pressed; the page pills on the right. At the foot, or standing outside the dial in landscape. */
-    private func foot(_ length: CGFloat) -> some View {
+    /** At the foot: what's playing, or the key just pressed, and the page pills on the right. */
+    private var foot: some View {
         HStack(spacing: 8) {
-            let keyName = vm.toastKey != nil ? vm.toast : nil
-            // On its side the TV is a circle with no name: say it here while nothing is playing.
-            let tvName = wide ? vm.active?.name : nil
-            if let line = keyName ?? vm.nowLine ?? tvName {
-                HStack(spacing: 8) {
-                    Image(systemName: keyName != nil ? (vm.toastKey.flatMap { keySymbol($0, muted: vm.muted, playing: vm.playing) } ?? "circle.fill") : (vm.nowLine != nil ? "play.fill" : "tv"))
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(keyName != nil ? T.ink : T.dim)
-                        // The line reads downwards in landscape; its icon stays upright, so an arrow points the right way.
-                        .rotationEffect(.degrees(wide ? -90 : 0))
-                    Marquee(text: line, color: keyName != nil ? T.ink : T.dim).frame(height: 18)
-                }
-                // Swipes over it reach the column under it.
-                .allowsHitTesting(!wide)
-                .transition(.opacity)
-                .id(line)
-            } else { Spacer() }
+            line
             // Touch has no pages of circles (its More key sits in the top bar).
-            // In landscape the power key takes their place while it's brought out.
-            if vm.settings.controlStyle != "touch" && !(wide && peek && vm.link == .ready) {
-                PagePills(count: pages, page: min(keyPage ?? 0, pages - 1), accent: accent) {
-                    vm.feel.fire(.tick)
-                    withAnimation(.easeInOut(duration: 0.3)) { keyPage = ((keyPage ?? 0) + 1) % pages }
-                }
-                .coach("pills")
-                // On its side: the last dot ends where the last circle does.
-                .padding(.trailing, wide ? -10 : 0)
-            }
+            if vm.settings.controlStyle != "touch" { pills }
         }
         .animation(.easeOut(duration: 0.16), value: vm.toast)
-        // As long as the rows of circles: the text starts at the first, the pills end at the last.
-        .frame(width: length)
-        .padding(.bottom, wide ? 0 : 4)
+        // As wide as the rows of circles: the text starts at the first, the pills end at the last.
+        .frame(width: KEYROW_W)
+        .padding(.bottom, 4)
     }
+
+    /** What's playing, scrolling when it's long, or the key just pressed. In landscape it stands in the middle of the edge column. */
+    @ViewBuilder private var line: some View {
+        let keyName = vm.toastKey != nil ? vm.toast : nil
+        // On its side the TV is a circle with no name: say it here while nothing is playing.
+        let tvName = wide ? vm.active?.name : nil
+        if let text = keyName ?? vm.nowLine ?? tvName {
+            let color = keyName != nil ? T.ink : T.dim
+            let icon = Image(systemName: keyName != nil ? (vm.toastKey.flatMap { keySymbol($0, muted: vm.muted, playing: vm.playing) } ?? "circle.fill") : (vm.nowLine != nil ? "play.fill" : "tv"))
+                .font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+                // The line reads downwards in landscape; its icon stays upright, so an arrow points the right way.
+                .rotationEffect(.degrees(wide ? -90 : 0))
+            Group {
+                if wide {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { icon; Text(text).font(.system(size: 13)).foregroundStyle(color).lineLimit(1).fixedSize() }
+                        HStack(spacing: 8) { icon; Marquee(text: text, color: color).frame(height: 18) }
+                    }
+                } else {
+                    HStack(spacing: 8) { icon; Marquee(text: text, color: color).frame(height: 18) }
+                }
+            }
+            .transition(.opacity)
+            .id(text)
+        } else { Spacer() }
+    }
+
+    private var pills: some View {
+        let now = min(wide ? keyShowing : keyPage ?? 0, pages - 1)
+        return PagePills(count: pages, page: now, accent: accent) {
+            vm.feel.fire(.tick)
+            withAnimation(.easeInOut(duration: 0.3)) { keyPage = (now + 1) % pages }
+        }
+        .coach("pills")
+    }
+
+    private var touring: Bool { vm.settings.onboarded && !vm.settings.toured && !showDevices && !showMore && !showKeys && apps == nil }
 
     /** The guided tour, over the remote (after the welcome pages). */
     @ViewBuilder private func tour(_ anchors: [String: Anchor<CGRect>]) -> some View {
-        if vm.settings.onboarded && !vm.settings.toured && !showDevices && !showMore && !showKeys && apps == nil {
+        if touring {
             GeometryReader { g in
                 CoachTour(rects: anchors.mapValues { g[$0] }, accent: accent, style: vm.settings.controlStyle) {
                     var s = vm.settings; s.toured = true; vm.update(s)

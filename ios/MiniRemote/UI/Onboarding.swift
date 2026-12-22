@@ -191,7 +191,7 @@ struct CoachTour: View {
                     .fill(Color.black.opacity(0.72), style: FillStyle(eoFill: true))
                     RoundedRectangle(cornerRadius: corner, style: .continuous).stroke(accent, lineWidth: 2)
                         .frame(width: hole.width, height: hole.height).position(x: hole.midX, y: hole.midY)
-                    card(s.title, s.text, number: min(i, steps.count - 1) + 1, of: steps.count, last: i >= steps.count - 1)
+                    card(s.title, wide ? s.text.replacingOccurrences(of: "Swipe sideways", with: "Swipe up or down") : s.text, number: min(i, steps.count - 1) + 1, of: steps.count, last: i >= steps.count - 1)
                         .frame(width: cardW)
                         .position(x: cardX, y: cardY)
                         .id(i)

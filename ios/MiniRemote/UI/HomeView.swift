@@ -20,6 +20,7 @@ struct HomeView: View {
     let accent: Color
     @Binding var numpad: Bool
     @Binding var keyPage: Int?
+    @Binding var keyShowing: Int
     /** The power sheet is open (held by ContentView, which dims the whole screen behind it). */
     @Binding var askPower: Bool
     /** Landscape: the TV and power were brought out from behind their handle. */
@@ -91,7 +92,7 @@ struct HomeView: View {
                             .frame(width: KEYROW_W + 40, height: KEY * 2 + 14, alignment: .bottom)
                             .padding(.top, 10).padding(.bottom, 56)
                     } else {
-                        KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
+                        KeyPages(vm: vm, accent: accent, numpad: $numpad, page: $keyPage, showing: $keyShowing, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                             .padding(.top, 10).padding(.bottom, 56)
                     }
                 }
@@ -133,7 +134,7 @@ struct HomeView: View {
                 if touchStyle {
                     TouchGrid(vm: vm, width: KEYROW_W, openKeys: openKeys, openMore: openMore)
                 } else {
-                    KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
+                    KeyPages(vm: vm, accent: accent, wide: true, numpad: $numpad, page: $keyPage, showing: $keyShowing, openKeys: openKeys, openMore: openMore, openApps: openApps, openSleep: openSleep)
                 }
             }
             .position(x: l.keysLeft + KEYROW_W / 2, y: l.keysMiddle)
@@ -152,8 +153,11 @@ struct HomeView: View {
     /** The TV and power stay out of the way while a TV is connected: a small handle in the corner,
         tapped or swiped in from, brings them out for a few seconds. Without a TV, and in the tour, they stay. */
     static func cornersOut(_ vm: RemoteModel, _ peek: Bool) -> Bool {
-        peek || vm.link != .ready || (vm.settings.onboarded && !vm.settings.toured)
+        peeking(vm, peek) || vm.link != .ready || (vm.settings.onboarded && !vm.settings.toured)
     }
+
+    /** Brought out by hand, so they can be put away again. */
+    static func peeking(_ vm: RemoteModel, _ peek: Bool) -> Bool { peek && vm.link == .ready }
 
     private func corners(_ l: SideLayout) -> some View {
         let out = Self.cornersOut(vm, peek)
@@ -176,7 +180,23 @@ struct HomeView: View {
                 powerKey.transition(.scale(scale: 0.6, anchor: edge).combined(with: .opacity))
                     .padding(l.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: l.right ? .bottomTrailing : .bottomLeading)
             }
+            if Self.peeking(vm, peek) {
+                // Between the two, where the text was: put them away. As slim as the text, since the
+                // camera can be right beside it.
+                Button { show(false) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: l.right ? "chevron.right" : "chevron.left").font(.system(size: 13, weight: .semibold)).rotationEffect(.degrees(-90))
+                        Text("Hide").font(.system(size: 13, weight: .medium))
+                    }
+                    .foregroundStyle(T.ink).fixedSize().rotationEffect(.degrees(90))
+                    .frame(width: SideLayout.corner, height: 96).contentShape(Rectangle())
+                }
+                .buttonStyle(Pressable()).accessibilityLabel("Hide TV and power")
+                .position(x: l.line.midX, y: l.line.midY).transition(.opacity)
+            }
         }
+        // Using the remote puts them away too.
+        .onChange(of: vm.toastKey) { _, k in if k != nil { peek = false } }
         .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { v in
             let inward = v.translation.width * (l.right ? -1 : 1)
             if abs(inward) > 24, abs(inward) > abs(v.translation.height) { show(inward > 0) }
@@ -403,10 +423,10 @@ struct SideLayout {
     var keysMiddle: CGFloat { size.height / 2 }
     /** The column outside the dial: as wide as the circles in it, and their gap to the edge. */
     var margin: CGFloat { inset + Self.corner }
-    /** The standing line, under the handle or the TV: down to the column's end, or to the power key while it's out. */
-    func line(out: Bool) -> CGRect {
-        let top = inset + Self.corner + 10, end = size.height - inset - (out ? Self.corner + 18 : 0)
-        return CGRect(x: right ? size.width - inset - Self.corner : inset, y: top, width: Self.corner, height: end - top)
+    /** The standing line: in the middle of the column, clear of the handle above and the page pills below. */
+    var line: CGRect {
+        let top = inset + Self.corner + 6
+        return CGRect(x: right ? size.width - inset - Self.corner : inset, y: top, width: Self.corner, height: size.height - top * 2)
     }
 
     /** The space between the column and the keys. */
@@ -635,17 +655,19 @@ struct TouchRocker: View {
 }
 
 /**
- * Home's pages of circles, swiped across (the page leaving fades and shrinks a little as the
+ * Home's pages of circles, swiped across, or up and down in landscape (the page leaving fades and shrinks a little as the
  * next fades in): the main keys; more keys; then quick access apps (eight, then seven more
  * and All apps). With quick access in More, only the first two.
  */
 struct KeyPages: View {
     @ObservedObject var vm: RemoteModel
     let accent: Color
-    /** The iPhone on its side: three rows of apps, and pages that fade out at the sides. */
+    /** The iPhone on its side: three rows of apps, and pages that go up and down, like the dots beside them. */
     var wide = false
     @Binding var numpad: Bool
     @Binding var page: Int?
+    /** The page really in view, from the scroll position. */
+    @Binding var showing: Int
     let openKeys: () -> Void
     let openMore: () -> Void
     let openApps: (Bool) -> Void
@@ -657,33 +679,15 @@ struct KeyPages: View {
         return 2 + AppsPage.pages(vm.shortcuts.filter(\.pinned).count, wide: wide)
     }
     private var count: Int { Self.count(vm, wide: wide) }
-    /** The page really in view, from the scroll position. */
-    @State private var showing = 0
     /** Not being swiped, or gliding to a page. */
     @State private var still = true
     private var side: CGFloat { wide ? 34 : 20 }
     private var pageHeight: CGFloat { (wide ? SideLayout.keys : KEY * 2 + 14) + 2 * SHADOW_ROOM }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(0..<count, id: \.self) { i in
-                    Group {
-                        switch i {
-                        case 0: if vm.boxMode { boxKeys } else { mainKeys }
-                        case 1: if vm.boxMode { boxMoreKeys } else { moreKeys }
-                        default: AppsPage(vm: vm, accent: accent, part: i - 2, wide: wide, openApps: openApps)
-                        }
-                    }
-                    // Room above and below the keys for their shadows: a scroll view clips to its
-                    // frame, which cut the shadows off square and left a grey band behind the rows.
-                    .frame(width: KEYROW_W + side * 2, height: pageHeight)
-                    .modifier(PageBlend(wide: wide))
-                    // Those faded pages lie partly under the one showing: only it takes touches.
-                    .allowsHitTesting(!wide || i == showing)
-                    .accessibilityHidden(wide && i != showing)
-                    .id(i)
-                }
+        ScrollView(wide ? .vertical : .horizontal) {
+            Group {
+                if wide { LazyVStack(spacing: 0) { allPages } } else { LazyHStack(spacing: 0) { allPages } }
             }
             .scrollTargetLayout()
         }
@@ -691,7 +695,8 @@ struct KeyPages: View {
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
         .onScrollGeometryChange(for: Int.self) { g in
-            g.containerSize.width > 0 ? Int((g.contentOffset.x / g.containerSize.width).rounded()) : 0
+            let along = wide ? g.contentOffset.y : g.contentOffset.x, page = wide ? g.containerSize.height : g.containerSize.width
+            return page > 0 ? Int((along / page).rounded()) : 0
         } action: { showing = max(0, $1) }
         // Turning the iPhone rebuilds the pages at their new size, which can leave the first one in
         // view while the pills say another: go back to the page that was showing.
@@ -706,24 +711,44 @@ struct KeyPages: View {
         .onScrollPhaseChange { _, phase in still = phase == .idle }
         .task(id: [showing, page ?? -1, still ? 1 : 0]) {
             guard still, page != showing else { return }
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: wide ? 60_000_000 : 500_000_000)
             if !Task.isCancelled { page = showing }
         }
         .frame(width: KEYROW_W + side * 2, height: pageHeight)
-        // On its side the pages end in the middle of the screen, not at its edge: they melt away
-        // there instead of being cut off in a straight line.
+        // On its side the pages move up and down: they melt away above and below the keys
+        // instead of being cut off in a straight line.
         .mask {
             if wide {
-                HStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: side)
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: SHADOW_ROOM)
                     Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: side)
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: SHADOW_ROOM)
                 }
             } else { Color.black }
         }
         .padding(.vertical, -SHADOW_ROOM)   // the extra room overlaps the space around; layout is unchanged
         // The tour outlines the keys themselves, not the 20 pt of scroll room on each side.
         .padding(.horizontal, -side).coach("keys").padding(.horizontal, wide ? 0 : side)
+    }
+
+    private var allPages: some View {
+        ForEach(0..<count, id: \.self) { i in
+            Group {
+                switch i {
+                case 0: if vm.boxMode { boxKeys } else { mainKeys }
+                case 1: if vm.boxMode { boxMoreKeys } else { moreKeys }
+                default: AppsPage(vm: vm, accent: accent, part: i - 2, wide: wide, openApps: openApps)
+                }
+            }
+            // Room above and below the keys for their shadows: a scroll view clips to its
+            // frame, which cut the shadows off square and left a grey band behind the rows.
+            .frame(width: KEYROW_W + side * 2, height: pageHeight)
+            .modifier(PageBlend(wide: wide))
+            // Only the page showing takes touches.
+            .allowsHitTesting(!wide || i == showing)
+            .accessibilityHidden(wide && i != showing)
+            .id(i)
+        }
     }
 
     /** Between the two rows of keys: a little more on its side, where each key has its name under it. */
@@ -834,18 +859,14 @@ struct KeyPages: View {
     }
 }
 
-/** How a page leaves and the next arrives while swiping across. */
+/** How a page leaves and the next arrives while swiping. */
 private struct PageBlend: ViewModifier {
     let wide: Bool
     func body(content: Content) -> some View {
         if wide {
-            // On its side the pages end beside the dial, not at the screen's edge. So a page moves
-            // half as far as the finger and is gone by just under halfway, before its circles
-            // reach the dial; only then does the next one fade in. They never show on top of each other.
-            content.visualEffect { c, g in
-                let f = g.frame(in: .scrollView(axis: .horizontal))
-                let p = f.width > 0 ? f.minX / f.width : 0
-                return c.opacity(1 - min(1, abs(p) * 2.1)).scaleEffect(1 - 0.1 * min(1, abs(p))).offset(x: -f.minX * 0.5)
+            // On its side the pages go up and down; a page is mostly gone before the next one fills in.
+            content.scrollTransition(.interactive, axis: .vertical) { c, phase in
+                c.opacity(1 - min(1, abs(phase.value) * 1.6)).scaleEffect(1 - 0.08 * abs(phase.value))
             }
         } else {
             content.scrollTransition(.interactive, axis: .horizontal) { c, phase in
