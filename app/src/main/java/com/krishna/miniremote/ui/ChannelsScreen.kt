@@ -400,7 +400,8 @@ private fun AppSheet(e: AppEntry, accent: Color, logosOn: Boolean, onOpen: () ->
                 Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(e.bg), contentAlignment = Alignment.Center) {
                     val short: @Composable () -> Unit = { Text(e.name.take(2).uppercase(), color = e.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
                     val logo: @Composable () -> Unit = { AppLogo(e.logo, e.ink, 34.dp, logosOn, e.site, e.pkg, fallback = short) }
-                    if (e.icon != null) TvIcon(e.icon, Modifier.fillMaxSize().padding(6.dp), logo) else logo()
+                    if (Catalog.isTvAppList(e.name)) LineIcon(Ico.TV_APPS, e.ink, 32.dp)
+                    else if (e.icon != null) TvIcon(e.icon, Modifier.fillMaxSize().padding(6.dp), logo) else logo()
                 }
                 Column(Modifier.weight(1f)) {
                     Text(e.name, color = T.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -480,7 +481,8 @@ private fun QuickTile(s: Shortcut, accent: Color, icon: String?, logoOn: Boolean
             val pkg = if (s.kind == ShortcutKind.CHANNEL) null else ((cat ?: Catalog.byName(s.name))?.let { Catalog.iconPkg(it) }
                 ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null)
             val logo: @Composable () -> Unit = { AppLogo(slug, ink, 34.dp, logoOn, cat?.site, pkg, fallback = short) }
-            if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(8.dp), logo) else logo()
+            if (s.kind == ShortcutKind.APP && Catalog.isTvAppList(s.name)) LineIcon(Ico.TV_APPS, ink, 34.dp)
+            else if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(8.dp), logo) else logo()
         }
         Text(s.name, color = T.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp))
@@ -518,7 +520,8 @@ internal fun AppCircle(
         val pkg = if (s.kind == ShortcutKind.CHANNEL) null else ((cat ?: Catalog.byName(s.name))?.let { Catalog.iconPkg(it) }
             ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null)
         val logo: @Composable () -> Unit = { AppLogo(slug, ink, size * 0.46f, vm.settings.logos, cat?.site, pkg, bleed = true, onFill = { filled = it }, fallback = short) }
-        if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(10.dp), logo) else logo()
+        if (s.kind == ShortcutKind.APP && Catalog.isTvAppList(s.name)) LineIcon(Ico.TV_APPS, ink, size * 0.46f)
+        else if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(10.dp), logo) else logo()
     }
 }
 

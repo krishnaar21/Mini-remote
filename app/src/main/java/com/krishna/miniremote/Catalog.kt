@@ -94,11 +94,20 @@ object Catalog {
     fun forTvApp(brand: Brand?, id: String, title: String): CatalogApp? =
         brand?.let { b -> apps.firstOrNull { id in idsFor(it, b) } } ?: byName(title)
 
+    /** Names TVs give their own app list, as [norm] writes them. */
+    private val TV_APPS = listOf("apps", "myapps", "applist")
+
     /** Brand tile colours (background, ink) for well-known TV apps that aren't in [apps]. */
     private val tiles = mapOf(
         "applemusic" to (0xFFFA2D48 to 0xFFFFFFFF), "youtubekids" to (0xFFFF0000 to 0xFFFFFFFF),
         "twitch" to (0xFF9146FF to 0xFFFFFFFF), "crunchyroll" to (0xFFF47521 to 0xFFFFFFFF),
-    )
+    ) + TV_APPS.associateWith { 0xFF5B5BD6 to 0xFFFFFFFF }
+
+    /**
+     * Whether a TV app is the TV's own app list (LG lists it as an app called "Apps"). It has no
+     * brand logo, so it gets a drawn one: a TV with apps on it, unlike the grid of the All apps key.
+     */
+    fun isTvAppList(title: String): Boolean = norm(title) in TV_APPS
 
     /** Tile colours for an app by name: its catalog colours, or a known brand's. */
     fun tileFor(title: String): Pair<Long, Long>? = byName(title)?.let { it.bg to it.ink } ?: tiles[norm(title)]
