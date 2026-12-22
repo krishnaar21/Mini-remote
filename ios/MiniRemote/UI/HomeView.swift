@@ -142,7 +142,7 @@ struct HomeView: View {
             // After the keys, so a page fading out passes under it.
             switch deck {
             case .dial: dial(size: l.radius * 2 - RING_BAND * 2).position(l.centre)
-            case .trackpad: trackpad(width: l.pad.width, height: l.pad.height).coach("dial").position(x: l.pad.midX, y: l.pad.midY)
+            case .trackpad: trackpad(width: l.trackpad.width, height: l.trackpad.height).coach("dial").position(l.centre)
             case .numpad: Numpad(vm: vm).frame(width: l.numbers.width, height: l.numbers.height).position(x: l.numbers.midX, y: l.numbers.midY)
             }
             tvCircle.padding(l.inset)
@@ -347,6 +347,8 @@ struct SideLayout {
         let x = inset + Self.corner + 24
         return CGRect(x: x, y: inset, width: max(120, keysLeft - 24 - x), height: size.height - inset * 2)
     }
+    /** The trackpad: 85% of that space, so it doesn't outweigh the keys. */
+    var trackpad: CGSize { CGSize(width: pad.width * 0.85, height: pad.height * 0.85) }
     var centre: CGPoint { CGPoint(x: pad.midX, y: pad.midY) }
     /** The volume ring's radius. */
     var radius: CGFloat { min(176, min(pad.width, pad.height) / 2) }
