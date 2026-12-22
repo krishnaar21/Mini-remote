@@ -22,6 +22,9 @@ enum Logos {
         return d
     }
 
+    /** Removes downloaded logos (with "Erase all data"). */
+    static func clear() { try? FileManager.default.removeItem(at: dir); mem.removeAllObjects() }
+
     static func icon(site: String) async -> UIImage? {
         guard !site.isEmpty, site.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else { return nil }
         if let m = mem.object(forKey: site as NSString) { return m }

@@ -870,6 +870,8 @@ final class RemoteModel: ObservableObject {
         store.clearAll()
         shortcuts = []
         settings = Settings(); applyFeel()
+        Trace.shared.discard()
+        Logos.clear()
         say("All data erased")
     }
 }
@@ -1263,7 +1265,10 @@ extension RemoteModel {
         struct Profile: Decodable { let settings: Settings?; let shortcuts: [Shortcut]? }
         guard let p = try? JSONDecoder().decode(Profile.self, from: data), p.settings != nil || p.shortcuts != nil else { say("That isn't a Mini Remote backup"); return }
         if let s = p.settings { update(s) }
-        if let l = p.shortcuts { replaceShortcuts(l) }
+        if let l = p.shortcuts {
+            // No icon links from a file: the app would fetch whatever address they name.
+            replaceShortcuts(l.prefix(60).map { var s = $0; s.icon = nil; return s })
+        }
         feel.fire(.success); say("Backup restored")
     }
 

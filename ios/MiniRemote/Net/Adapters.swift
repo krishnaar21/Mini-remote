@@ -488,11 +488,16 @@ final class LgAdapter: RemoteAdapter {
     private func ensurePointer() async throws -> WS {
         if let p = pointer { return p }
         let r = try await request("ssap://com.webos.service.networkinput/getPointerInputSocket")
-        guard let path = (r["payload"] as? [String: Any])?["socketPath"] as? String, let u = URL(string: path) else {
+        guard let path = (r["payload"] as? [String: Any])?["socketPath"] as? String, var at = URLComponents(string: path),
+              at.scheme == "ws" || at.scheme == "wss" else {
             throw UserFacing("The TV refused the input channel")
         }
+        // Every key press goes down this socket, so it must lead to this TV: keep the port and path
+        // the TV gave, but never another address.
+        at.host = host
+        guard let u = at.url else { throw UserFacing("The TV refused the input channel") }
         let up = Once<Void>()
-        let s = WS(u, pin: path.hasPrefix("wss") ? pin : nil)
+        let s = WS(u, pin: at.scheme == "wss" ? pin : nil)
         s.delegate.onOpen = { up.succeed(()) }
         s.onFail = { [weak self] e in up.fail(e); self?.pointer = nil }
         s.start()
@@ -608,7 +613,7 @@ final class LgAdapter: RemoteAdapter {
             let title = o["title"] as? String ?? id
             // Some launch points (preinstalled partner apps, bookmarks) only open with their own params.
             if let p = o["params"] as? [String: Any], !p.isEmpty { lock.withLock { launchParams[id] = p } }
-            return TvApp(id: id, name: title.isEmpty ? id : title, icon: icon.hasPrefix("http") ? icon : nil)
+            return TvApp(id: id, name: title.isEmpty ? id : title, icon: icon.hasPrefix("http") && URL(string: icon)?.host == host ? icon : nil) // only from the TV itself
         }
     }
 
