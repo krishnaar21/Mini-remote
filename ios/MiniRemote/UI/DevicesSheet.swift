@@ -10,9 +10,11 @@ struct DevicesSheet: View {
     let accent: Color
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var vertical
+    @Environment(\.inPanel) private var inPanel
     /** Pages to open straight away (screenshots). */
     var start: [Route] = []
     @State private var path: [Route] = []
+    @State private var stack = 0
     /** How tall each page's content is, so the sheet fits the page showing (and grows with it). */
     /** Kept across openings, so the sheet opens straight at its fitted height (no resize while it appears). */
     @State private var heights: [String: CGFloat] = DevicesSheet.known
@@ -43,11 +45,23 @@ struct DevicesSheet: View {
         withTransaction(t) { path.append(.settings) }
     }
 
+    /**
+     * Back from Settings in the side panel, with no slide either: Settings fills the screen there and the
+     * TV list doesn't, so during the system's slide (or swipe) the list showed as wide as the screen.
+     * The stack starts afresh: a page taken off it without a slide left it ignoring taps the next time Settings opened.
+     */
+    private func closeSettings() {
+        guard path.last == .settings else { return }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { path = []; stack += 1 }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             DevicesList(vm: vm, accent: accent, path: $path)
                 .environment(\.pageKey, "root")
-                .onAppear { if path.isEmpty && !start.isEmpty { path = start } }
+                .onAppear { if path.isEmpty && !start.isEmpty && stack == 0 { path = start } }
                 .navigationTitle("Choose a TV").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) { Button(action: openSettings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }
@@ -61,7 +75,7 @@ struct DevicesSheet: View {
                         case .scan: ScanPage(vm: vm, accent: accent, path: $path)
                         case .manual: ManualPage(vm: vm, path: $path)
                         case .pair(let id): PairPage(vm: vm, accent: accent, id: id)
-                        case .settings: SettingsPage(vm: vm, accent: accent, path: $path)
+                        case .settings: SettingsPage(vm: vm, accent: accent, path: $path).modifier(PlainBack(on: inPanel, back: closeSettings))
                         case .privacy: PrivacyPage(vm: vm)
                         case .licenses: LicensesPage()
                         case .gestures: GesturesPage(accent: accent)
@@ -71,6 +85,7 @@ struct DevicesSheet: View {
                     .environment(\.pageKey, "\(r)")
                 }
         }
+        .id(stack)
         .environment(\.pageHeight) { key, h in
             // On its side the panel is full height: keep the heights measured upright.
             guard vertical != .compact, abs((heights[key] ?? -1) - h) > 0.5 else { return }
@@ -86,6 +101,22 @@ struct DevicesSheet: View {
         .panelWide(path.contains(.settings))
         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: detent)
         .grabber()
+    }
+}
+
+/** Its own back button and swipe in place of the system's, which slide the page under it into view. */
+private struct PlainBack: ViewModifier {
+    let on: Bool
+    let back: () -> Void
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(on)
+            .toolbar {
+                if on { ToolbarItem(placement: .navigationBarLeading) { Button(action: back) { Image(systemName: "chevron.left") }.accessibilityLabel("Back") } }
+            }
+            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
+                if v.translation.width > 100, abs(v.translation.height) < v.translation.width / 2 { back() }
+            }, including: on ? .all : .subviews)
     }
 }
 

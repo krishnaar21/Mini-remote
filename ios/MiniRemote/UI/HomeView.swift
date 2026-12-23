@@ -430,7 +430,7 @@ struct SideLayout {
 
     /**
      * The circle size for a screen on its side. The dial and the keys share its width, so both grow with it:
-     * the dial takes up to 84% of the height, but no more than its share, and the four circles get the rest.
+     * the dial's place takes up to 84% of the height, but no more than its share, and the four circles get the rest.
      */
     static func keyFor(size inner: CGSize, safe: EdgeInsets) -> CGFloat {
         let w = inner.width + safe.leading + safe.trailing, h = inner.height + safe.top + safe.bottom
@@ -456,8 +456,8 @@ struct SideLayout {
     /** The trackpad: a little smaller than the dial with its ring, so it doesn't outweigh the keys. */
     var trackpad: CGSize { CGSize(width: radius * 1.8, height: radius * 1.8) }
     var centre: CGPoint { CGPoint(x: pad.midX, y: pad.midY) }
-    /** The volume ring's radius. */
-    var radius: CGFloat { min(230, size.height * 0.42, pad.width / 2) }
+    /** The volume ring's radius: 90% of what fits, so the dial has air around it and doesn't outweigh the keys. */
+    var radius: CGFloat { min(230, size.height * 0.42, pad.width / 2) * 0.9 }
     var numbers: CGRect { CGRect(x: centre.x - radius * 0.88, y: centre.y - radius * 0.88, width: radius * 1.76, height: radius * 1.76) }
 }
 
