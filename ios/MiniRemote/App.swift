@@ -173,6 +173,7 @@ struct ContentView: View {
             if !toured { showDevices = false; showMore = false; showKeys = false; showSleep = false; apps = nil; keyPage = 0 }
         }
         .onAppear {
+            Unlocks.shared.watch()
             IntentInbox.shared.model = vm
             if let f = IntentInbox.shared.pending { IntentInbox.shared.pending = nil; f(vm) }
         }
@@ -324,6 +325,7 @@ extension ContentView {
             case "settings": startRoute = [.settings]; showDevices = true
             case "settingsheet": Shot.openSetting = "look"; startRoute = [.settings]; showDevices = true
             case "settingsheet2": Shot.openSetting = "apps"; startRoute = [.settings]; showDevices = true
+            case "support": Shot.openSetting = "tip"; startRoute = [.settings]; showDevices = true
             case "log": vm.startLog(); Shot.openSetting = "log"; startRoute = [.settings]; showDevices = true
             case "privacy": startRoute = [.settings, .privacy]; showDevices = true
             case "licenses": startRoute = [.settings, .licenses]; showDevices = true

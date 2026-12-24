@@ -1,0 +1,57 @@
+{
+  "identifier": "6E1B0C52",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "1.00",
+      "familyShareable": false,
+      "internalID": "6E1B0C61",
+      "localizations": [
+        {
+          "description": "Trackpad and quick access on Home",
+          "displayName": "Basic",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.krishna.miniremote.unlock1",
+      "referenceName": "Basic unlock",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.00",
+      "familyShareable": false,
+      "internalID": "6E1B0C62",
+      "localizations": [
+        {
+          "description": "Basic, Touch, themes and accents",
+          "displayName": "Plus",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.krishna.miniremote.unlock2",
+      "referenceName": "Plus unlock",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "5.00",
+      "familyShareable": false,
+      "internalID": "6E1B0C65",
+      "localizations": [
+        {
+          "description": "Plus, Backup and restore",
+          "displayName": "Full",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.krishna.miniremote.unlock5",
+      "referenceName": "Full unlock",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {},
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

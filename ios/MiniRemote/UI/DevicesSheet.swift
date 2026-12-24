@@ -157,6 +157,7 @@ private struct Page<Content: View>: View {
                 // On its side, long text keeps a comfortable line length.
                 .frame(maxWidth: vertical == .compact ? 640 : nil).frame(maxWidth: vertical == .compact ? .infinity : nil)
         }
+        .footScroll()
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { if $0 > 0 { bar = $0 } }
         // While a sheet opens it's laid out a few times in a row (its first width, then with the status bar
         // counted in the title bar), and iOS can miss a height set straight after another. So only a size that stays is told.
@@ -512,6 +513,7 @@ struct IconTile: View {
 private struct SettingsPage: View {
     @ObservedObject var vm: RemoteModel
     @ObservedObject private var trace = Trace.shared
+    @ObservedObject private var shop = Unlocks.shared
     let accent: Color
     @Binding var path: [Route]
     @State private var open: String?
@@ -547,42 +549,47 @@ private struct SettingsPage: View {
             row("square.grid.2x2", "Quick access", s.appsIn == "more" ? "More sheet" : "Home page") { open = "apps" }
             SLine()
             row("hand.tap", "Gestures") { path.append(.gestures) }
-            SLine()
-            row("rectangle.landscape.rotate", "Landscape layout", s.hand == "left" ? "Left hand" : "Right hand") { open = "hand" }
+            if Later.landscape {
+                SLine()
+                row("rectangle.landscape.rotate", "Landscape layout", s.hand == "left" ? "Left hand" : "Right hand") { open = "hand" }
+            }
         }
         let tv = SCard {
-            row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" }
-            SLine()
-            row("speaker.wave.2", "Touch & sound", feel.isEmpty ? "Off" : feel) { open = "feel" }
+            if Later.tvControls { row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" } }
+            if Later.tvControls && Later.touchSound { SLine() }
+            if Later.touchSound { row("speaker.wave.2", "Touch & sound", feel.isEmpty ? "Off" : feel) { open = "feel" } }
         }
+        let showTV = Later.tvControls || Later.touchSound
         let look = SCard {
             row("paintpalette", "Appearance", "\(Palettes.of(s.theme).label) · \(ACCENTS.first { $0.1.caseInsensitiveCompare(s.accentHex) == .orderedSame }?.0 ?? "Custom")") { open = "look" }
             SLine()
             SToggle(symbol: "sun.max", title: "Keep screen on", sub: "While the remote is open", accent: accent, on: b({ $0.keepAwake }, { $0.keepAwake = $1 }))
         }
-        let backup = row("externaldrive", "Backup & restore") { open = "backup" }
+        let backup = row("externaldrive", "Backup & restore", shop.level < Level.backup ? "Locked" : nil) { open = "backup" }
         let privacy = row("hand.raised", "Privacy & data") { path.append(.privacy) }
         let help = row("questionmark.bubble", "Help & feedback") { open = "support" }
         let log = row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
+        let support = row("heart", "Support Mini Remote") { open = "tip" }
         let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {
             VStack(spacing: 18) {
                 if side {
                     pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
-                    pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look }
-                    SCard { about }.padding(.top, 14)
+                    if showTV { pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look } } else { SHead(text: "Look"); look }
+                    SCard { support; SLine(); about }.padding(.top, 14)
                 } else {
                     SHead(text: "Remote"); remote
-                    SHead(text: "TV"); tv
+                    if showTV { SHead(text: "TV"); tv }
                     SHead(text: "Look"); look
                     SHead(text: "Data & help")
-                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); about }
+                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); support; SLine(); about }
                 }
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
             }
             .padding(.horizontal, 20).padding(.top, side ? 0 : 8).sheetFoot()
         }
+        .footScroll()
         .background(T.sheet.ignoresSafeArea())
         .focusEffectDisabled()
         .coversSheet(open != nil)
@@ -610,6 +617,9 @@ private struct SettingsSheets: View {
     let accent: Color
     let which: String
     let openLicenses: () -> Void
+    @ObservedObject private var shop = Unlocks.shared
+    /** A locked choice was tapped: what it takes, its name, and the choice, made once it's paid for. */
+    @State private var locked: (level: Level, name: String, pick: () -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var email = ""
@@ -630,8 +640,15 @@ private struct SettingsSheets: View {
         if let u = URL(string: link) { openURL(u) }
     }
 
-    private func choice(_ sym: String, _ title: String, _ sub: String, _ sel: Bool, _ pick: @escaping () -> Void) -> some View {
-        SRow(symbol: sym, title: title, sub: sub, tile: sel ? accent : nil, trailing: sel ? "checkmark" : nil, trailingTint: accent, action: pick)
+    private func choice(_ sym: String, _ title: String, _ sub: String, _ sel: Bool, _ level: Level = .free, _ pick: @escaping () -> Void) -> some View {
+        let lock = shop.level < level
+        return SRow(symbol: sym, title: title, sub: sub, tile: sel ? accent : nil, trailing: lock ? "lock.fill" : sel ? "checkmark" : nil, trailingTint: lock ? T.sub : accent) { unlocked(level, title, pick) }
+            .accessibilityHint(lock ? "Locked. Shows how to unlock it" : "")
+    }
+
+    /** Does it when it's paid for; else shows what unlocks it, in this same sheet. */
+    private func unlocked(_ level: Level, _ name: String, _ pick: @escaping () -> Void) {
+        if shop.level >= level { pick() } else { locked = (level, name, pick) }
     }
 
     private func label(_ t: String) -> some View {
@@ -652,6 +669,11 @@ private struct SettingsSheets: View {
     var body: some View {
         let s = vm.settings
         VStack(alignment: .leading, spacing: 12) {
+            if let l = locked {
+                Button { locked = nil } label: { Label("Back", systemImage: "chevron.left").font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink).frame(height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(Pressable()).padding(.top, 20).padding(.bottom, -28)
+                SupportSheet(accent: accent, need: l.level, what: l.name)
+            } else {
             switch which {
             case "profile":
                 SheetTitle(title: "Profile", sub: "Saved on this iPhone.").padding(.top, 28)
@@ -669,9 +691,9 @@ private struct SettingsSheets: View {
                 SCard {
                     choice("circle.circle", "Dial", "Arrows and OK; turn for volume", s.controlStyle == "dial") { set { $0.controlStyle = "dial" } }
                     SLine()
-                    choice("hand.draw", "Trackpad", "Swipe to move, tap to select", s.controlStyle == "trackpad") { set { $0.controlStyle = "trackpad" } }
+                    choice("hand.draw", "Trackpad", "Swipe to move, tap to select", s.controlStyle == "trackpad", Level.control("trackpad")) { set { $0.controlStyle = "trackpad" } }
                     SLine()
-                    choice("hand.tap", "Touch", "Big swipe area, four keys", s.controlStyle == "touch") { set { $0.controlStyle = "touch" } }
+                    choice("hand.tap", "Touch", "Big swipe area, four keys", s.controlStyle == "touch", Level.control("touch")) { set { $0.controlStyle = "touch" } }
                 }
             case "hand":
                 SheetTitle(title: "Landscape layout", sub: "The hand you move and select with.").padding(.top, 28)
@@ -683,9 +705,9 @@ private struct SettingsSheets: View {
             case "apps":
                 SheetTitle(title: "Quick access", sub: "Where your apps sit.").padding(.top, 28)
                 SCard {
-                    choice("house", "Home page", "Swipe across the circles", s.appsIn != "more") { set { $0.appsIn = "home" } }
-                    SLine()
                     choice("ellipsis", "More sheet", "At the top of More", s.appsIn == "more") { set { $0.appsIn = "more" } }
+                    SLine()
+                    choice("house", "Home page", "Swipe across the circles", s.appsIn != "more", Level.appsIn("home")) { set { $0.appsIn = "home" } }
                 }
             case "tv":
                 SheetTitle(title: "TV controls", sub: "How the phone works with the TV.").padding(.top, 28)
@@ -728,7 +750,8 @@ private struct SettingsSheets: View {
                 HStack(spacing: 10) {
                     ForEach(Palettes.all, id: \.key) { p in
                         let sel = s.theme == p.key
-                        Button { set { $0.theme = p.key } } label: {
+                        let lock = shop.level < Level.theme(p.key)
+                        Button { unlocked(Level.theme(p.key), "\(p.label) theme") { set { $0.theme = p.key } } } label: {
                             VStack(spacing: 8) {
                                 VStack(spacing: 6) {
                                     Circle().fill(Color(hex: p.high)).frame(width: 30, height: 30).overlay(Circle().fill(Color(hex: p.highest)).frame(width: 12, height: 12))
@@ -740,11 +763,12 @@ private struct SettingsSheets: View {
                                     ? AnyShapeStyle(LinearGradient(stops: [.init(color: Color(hex: Palettes.light.screen), location: 0.5), .init(color: Color(hex: Palettes.dark.screen), location: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing))
                                     : AnyShapeStyle(Color(hex: p.screen))))
                                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(sel ? accent : Color(hex: p.line), lineWidth: sel ? 2 : 1))
+                                .overlay(alignment: .topTrailing) { if lock { LockDot().padding(6) } }
                                 Text(p.label).font(.system(size: 13, weight: sel ? .semibold : .regular)).foregroundStyle(sel ? T.ink : T.sub)
                             }
                         }
                         .buttonStyle(Pressable())
-                        .accessibilityLabel("\(p.label) theme").accessibilityAddTraits(sel ? .isSelected : [])
+                        .accessibilityLabel("\(p.label) theme\(lock ? ", locked" : "")").accessibilityAddTraits(sel ? .isSelected : [])
                     }
                 }
                 SHead(text: "Accent colour")
@@ -752,12 +776,14 @@ private struct SettingsSheets: View {
                     HStack {
                         ForEach(0..<ACCENTS.count, id: \.self) { i in
                             let hex = ACCENTS[i].1
+                            let lock = shop.level < Level.accent(hex)
                             let sel = s.accentHex.caseInsensitiveCompare(hex) == .orderedSame
                             Circle().fill(Color(hexString: hex)).frame(width: 30, height: 30)
                                 .overlay(Circle().stroke(T.ink, lineWidth: sel ? 2 : 0).padding(-5))
+                                .overlay(alignment: .topTrailing) { if lock { LockDot().offset(x: 6, y: -6) } }
                                 .frame(maxWidth: .infinity)
-                                .onTapGesture { set { $0.accentHex = hex } }
-                                .accessibilityLabel(ACCENTS[i].0).accessibilityAddTraits(sel ? [.isSelected, .isButton] : .isButton)
+                                .onTapGesture { unlocked(Level.accent(hex), "\(ACCENTS[i].0) accent") { set { $0.accentHex = hex } } }
+                                .accessibilityLabel(ACCENTS[i].0 + (lock ? ", locked" : "")).accessibilityAddTraits(sel ? [.isSelected, .isButton] : .isButton)
                         }
                     }
                     .padding(.vertical, 18).padding(.horizontal, 8)
@@ -801,12 +827,13 @@ private struct SettingsSheets: View {
                     }
                 }
                 SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
+            case "tip": SupportSheet(accent: accent)
             case "backup":
                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)
                 SCard {
-                    SRow(symbol: "square.and.arrow.up", title: "Back up", sub: "Save or share a file") { exporting = true }
+                    SRow(symbol: "square.and.arrow.up", title: "Back up", sub: "Save or share a file", trailing: shop.level < Level.backup ? "lock.fill" : "chevron.right") { unlocked(Level.backup, "Backup & restore") { exporting = true } }
                     SLine()
-                    SRow(symbol: "square.and.arrow.down", title: "Restore", sub: "From a backup file") { importing = true }
+                    SRow(symbol: "square.and.arrow.down", title: "Restore", sub: "From a backup file", trailing: shop.level < Level.backup ? "lock.fill" : "chevron.right") { unlocked(Level.backup, "Backup & restore") { importing = true } }
                 }
             default:
                 SheetTitle(title: "Mini Remote", sub: "Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")").padding(.top, 28)
@@ -821,11 +848,19 @@ private struct SettingsSheets: View {
                     SRow(symbol: "doc.text", title: "Open-source licences") { openLicenses() }
                 }
             }
+            }
         }
         .padding(.horizontal, 24)
         .tint(T.ink)
         .fitSheet()
         .holdsPanel(which == "backup")
+        .onChange(of: shop.level) { _, now in
+            guard let l = locked, now >= l.level else { return }
+            locked = nil
+            vm.feel.fire(.success)
+            // Once the settings have caught up with the purchase, and Apple's own sheet has gone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: l.pick)
+        }
         .onAppear { name = vm.settings.profileName; email = vm.settings.profileEmail }
         .fileExporter(isPresented: $exporting, document: ProfileFile(data: vm.exportProfile()), contentType: .json,
                       defaultFilename: "Mini Remote\(vm.settings.profileName.isEmpty ? "" : " - " + vm.settings.profileName)") { r in
@@ -837,6 +872,14 @@ private struct SettingsSheets: View {
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
             if let d = try? Data(contentsOf: url), d.count < 400_000 { vm.importProfile(d) } else { vm.say("Couldn't read that file") }
         }
+    }
+}
+
+/** A small lock on a theme or colour that isn't paid for. */
+private struct LockDot: View {
+    var body: some View {
+        Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+            .frame(width: 18, height: 18).background(Circle().fill(Color.black.opacity(0.55))).accessibilityHidden(true)
     }
 }
 
@@ -858,7 +901,8 @@ private struct PrivacyPage: View {
                 InfoBlock("Stored on this phone", "Your TVs' names and addresses and their pairing keys, in the Keychain (this device only, never synced or backed up), plus quick access, channels and settings."); RowDivider()
                 InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the App Store, the apps' own websites or Google's favicon service; only the app's name or website is asked for."); RowDivider()
                 InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. No audio is saved."); RowDivider()
-                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos.")
+                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos."); RowDivider()
+                InfoBlock("Purchases", "Paid through Apple with your Apple Account. The app sees only what you've unlocked, never your name or how you paid.")
             }
             .padding(.top, 8)
             WideButton(title: "Forget all TVs", kind: .secondary) { ask = "tvs" }
@@ -881,7 +925,7 @@ private struct LicensesPage: View {
     var body: some View {
         Page {
             Card {
-                InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit: part of iOS.")
+                InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit, StoreKit: part of iOS.")
             }
             .padding(.top, 8)
             Text("The iOS app uses no third-party code, fonts or images. App logos are not bundled.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)

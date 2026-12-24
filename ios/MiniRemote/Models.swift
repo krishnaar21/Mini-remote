@@ -69,6 +69,16 @@ struct Device: Codable, Identifiable, Equatable {
     var isDishHub: Bool { brand == .ANDROID_TV && (tvName ?? name).range(of: "dish|smrt", options: [.regularExpression, .caseInsensitive]) != nil }
 }
 
+/** Built, but hidden until a later update. The settings under them keep working as saved (or their defaults). */
+enum Later {
+    /** Landscape on iPhone, and Settings › Landscape layout. Also put the two landscape orientations back for iPhone in project.yml. */
+    static let landscape = false
+    /** Settings › TV controls (auto keyboard, closing idle menus). */
+    static let tvControls = false
+    /** Settings › Touch & sound. */
+    static let touchSound = false
+}
+
 struct Settings: Codable, Equatable {
     var haptics = true
     var hapticStrength: Double = 1
@@ -86,7 +96,7 @@ struct Settings: Codable, Equatable {
     /** Open the typing sheet by itself when the TV focuses a text box (Android TV). */
     var autoKeyboard = true
     /** Where quick access lives: "home" (pages of circles) or "more" (top of More). */
-    var appsIn = "home"
+    var appsIn = "more"
     /** Close TV menus opened from here with Back after 10 s without use. */
     var autoClose = true
     /** "auto" (follows the iPhone), "dark", "light" or "navy". */

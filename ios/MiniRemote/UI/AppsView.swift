@@ -151,6 +151,7 @@ struct AppsView: View {
             }
             .padding(.horizontal, 20).sheetFoot()
         }
+        .footScroll()
         .background(T.sheet)
         .sheetBackdrop(details != nil || adding != nil || options != nil)
         .panel(item: $details) { e in

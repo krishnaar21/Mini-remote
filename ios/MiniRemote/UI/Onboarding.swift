@@ -16,7 +16,7 @@ struct OnboardingView: View {
         ("Your TV remote, on your iPhone", "Control Google TV, Android TV, Roku, Samsung and LG TVs: no account, no ads.", "dial"),
         ("Same Wi-Fi as your TV", "Turn the TV on and keep your iPhone on the same Wi-Fi. Mini Remote finds it; Google TVs show a code to pair once.", "wifi"),
         ("Swipe, tap, turn", "Swipe or tap the arrows on the dial, tap OK to select and hold it to talk. Turn your finger round the ring for volume.", "gesture"),
-        ("Your apps, one tap away", "Swipe across the circles for more keys and your favourite apps. Search types on the TV from your iPhone's keyboard.", "apps"),
+        ("Your apps, one tap away", "Your favourite apps are at the top of More. Swipe across the circles for more keys. Search types on the TV from your iPhone's keyboard.", "apps"),
     ]
 
     var body: some View {
@@ -145,7 +145,7 @@ struct CoachTour: View {
         ("search", "Search", "Type on your iPhone and it goes to the TV.", true, nil),
         ("voice", "Voice", "Tap and speak to search by voice.", true, nil),
         ("more", "More", "Subtitles, inputs, sleep timer and all your apps.", true, nil),
-        ("keys", "More keys", "Swipe sideways for more keys and your apps.", false, ["dial", "trackpad"]),
+        ("keys", "More keys", "Swipe sideways for more keys.", false, ["dial", "trackpad"]),
         ("keys", "Home, Back and volume", "The keys you use most, always in reach.", false, ["touch"]),
         ("pills", "Pages", "Tap for the next page of keys.", false, nil),
         ("tv", "Settings", "Tap your TV, then the gear, to change the remote's style, colours and apps.", false, nil),
