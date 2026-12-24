@@ -474,7 +474,7 @@ private fun QuickTile(s: Shortcut, accent: Color, icon: String?, logoOn: Boolean
                 )
             }
             // The TV's own icon for the app when it has one (Roku, LG); otherwise its initials.
-            // Logo, in order: the TV's own icon, then Simple Icons, the app's website icon, the initials.
+            // Logo, in order: the TV's own icon, then Simple Icons, the app's website icon, its name or initials.
             val slug = if (s.kind == ShortcutKind.CHANNEL) null else cat?.logo ?: Logos.slugFor(s.name)
             val site = if (s.kind == ShortcutKind.CHANNEL) null else (cat ?: Catalog.byName(s.name))?.site
             val logo: @Composable () -> Unit = { AppLogo(slug, ink, 34.dp, logoOn, site, fallback = short) }
@@ -484,6 +484,16 @@ private fun QuickTile(s: Shortcut, accent: Color, icon: String?, logoOn: Boolean
         Text(s.name, color = T.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp))
     }
+}
+
+/** An app's name as its tile's mark, sized to fit [size] whatever the phone's text size is. */
+@Composable
+private fun NameMark(lines: List<String>, ink: Color, size: androidx.compose.ui.unit.Dp) {
+    // Capitals are wider: count them as one and a quarter letters.
+    val widest = lines.maxOf { l -> l.sumOf { if (it.isUpperCase()) 1.25 else 1.0 } }.toFloat()
+    val font = with(LocalDensity.current) { minOf(size * 0.72f / (widest * 0.58f), size * 0.23f).toSp() }
+    Text(lines.joinToString("\n"), color = ink, fontSize = font, lineHeight = font * 1.08f, letterSpacing = 0.sp,
+        fontWeight = FontWeight.Bold, fontFamily = Inter, textAlign = TextAlign.Center, maxLines = 2, softWrap = false)
 }
 
 /** A quick access app as one of Home's circles: its logo on its colour; tap to open it on the TV. */
@@ -510,7 +520,9 @@ internal fun AppCircle(
         contentAlignment = Alignment.Center,
     ) {
         val short: @Composable () -> Unit = {
-            Text(if (s.kind == ShortcutKind.CHANNEL) s.value else s.name.take(2).uppercase(), color = ink,
+            val lines = remember(s.name) { if (s.kind == ShortcutKind.CHANNEL) null else Logos.nameLines(s.name) }
+            if (lines != null) NameMark(lines, ink, size)
+            else Text(if (s.kind == ShortcutKind.CHANNEL) s.value else s.name.take(2).uppercase(), color = ink,
                 fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = if (s.kind == ShortcutKind.CHANNEL) Mono else Inter, maxLines = 1)
         }
         val slug = if (s.kind == ShortcutKind.CHANNEL) null else cat?.logo ?: Logos.slugFor(s.name)

@@ -194,7 +194,7 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                 }
                 Page.Gestures -> {
                     Header("Gestures", ::back, back = ::back)
-                    Body { GesturesPage(accent) }
+                    Body { GesturesPage(accent, vm.unlocks.has(com.krishna.miniremote.Paid.TRACKPAD)) }
                 }
                 Page.Licenses -> {
                     Header("Licences", ::back, back = ::back)
@@ -1357,6 +1357,11 @@ internal fun PrivacyPage(vm: RemoteVM) {
         Divider()
         InfoBlock("Network", "Only TVs on your Wi-Fi. ${if (selfUpdate) "Updates from GitHub (optional). " else ""}App logos (optional) from Simple Icons or the apps' own websites.")
         Divider()
+        // Only the Play Store build sells anything.
+        if (vm.unlocks.sells) {
+            InfoBlock("Purchases", "What you've unlocked is remembered on this phone. Google Play takes the payment; Mini Remote never sees your card or name. Erasing data keeps your unlocks.")
+            Divider()
+        }
         InfoBlock("Voice", "The mic listens only while you tap it in Search. Speech is turned into text on the phone where possible (otherwise by the phone's speech service); only the text goes to your TV. On Android / Google TV, the Assistant screen sends your voice to the TV, encrypted, while it listens; the TV's own assistant (Gemini or Google Assistant) answers. Mini Remote saves nothing.")
         Divider()
         InfoBlock("Permissions", "Network, Bluetooth (only if you pair a TV over Bluetooth), microphone (voice search and talking to the TV, only while listening), vibration, notifications (${if (selfUpdate) "updates, " else ""}the remote)${if (selfUpdate) ", installing updates" else ""}. No location, contacts or files.")

@@ -217,6 +217,11 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
             "privacy" -> sheet = Page.Privacy
+            "unlock" -> { vm.unlocks.preview(0); Shot.openSetting = "unlock"; sheet = Page.Settings }
+            "unlockplus" -> { vm.unlocks.preview(1); Shot.openSetting = "unlock"; sheet = Page.Settings }
+            "lockcontrol" -> { vm.unlocks.preview(0); Shot.openSetting = "control"; sheet = Page.Settings }
+            "locklook" -> { vm.unlocks.preview(0); Shot.openSetting = "look"; sheet = Page.Settings }
+            "freesettings" -> { vm.unlocks.preview(0); sheet = Page.Settings }
             "log" -> { vm.startLog(); Shot.openSetting = "log"; sheet = Page.Settings }
             "news" -> { Shot.openSetting = "news"; sheet = Page.Settings }
             "keys" -> keys = true
@@ -339,7 +344,7 @@ fun AppShell(vm: RemoteVM) {
         }
         // First run: the welcome pages, then the guided tour; then choose a TV if there's none.
         val s0 = vm.settings
-        if (!s0.onboarded) Onboarding(accent) { vm.update(vm.settings.copy(onboarded = true)) }
+        if (!s0.onboarded) Onboarding(accent, homeApps = vm.unlocks.has(com.krishna.miniremote.Paid.HOME_APPS)) { vm.update(vm.settings.copy(onboarded = true)) }
         else if (!s0.toured && onRemote && sheet == null && !more && !keys) {
             // A pretend TV for the tour, so the remote shows as it does when connected
             // (volume ring, what's playing); it's gone again as soon as the tour ends.
@@ -477,7 +482,7 @@ fun ToastChip(text: String?, modifier: Modifier = Modifier, action: RemoteVM.Toa
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(t, color = T.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            Text(t, color = T.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 textAlign = if (act == null) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 modifier = Modifier.weight(1f, fill = false))
             if (act != null) {
