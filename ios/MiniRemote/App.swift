@@ -326,7 +326,7 @@ extension ContentView {
             case "settingsheet": Shot.openSetting = "look"; startRoute = [.settings]; showDevices = true
             case "settingsheet2": Shot.openSetting = "apps"; startRoute = [.settings]; showDevices = true
             case "support": Shot.openSetting = "tip"; startRoute = [.settings]; showDevices = true
-            case "news": Shot.openSetting = "news"; startRoute = [.settings]; showDevices = true
+            case "news": startRoute = [.settings, .news]; showDevices = true
             case "log": vm.startLog(); Shot.openSetting = "log"; startRoute = [.settings]; showDevices = true
             case "privacy": startRoute = [.settings, .privacy]; showDevices = true
             case "policy": startRoute = [.settings, .privacy, .policy]; showDevices = true

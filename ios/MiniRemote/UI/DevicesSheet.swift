@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-enum Route: Hashable { case device(String), local, scan, manual, pair(String), settings, privacy, policy, licenses, gestures }
+enum Route: Hashable { case device(String), local, scan, manual, pair(String), settings, privacy, policy, licenses, gestures, news }
 
 /** The TV sheet: your TVs, adding and pairing a TV, and (behind the gear) Settings. */
 struct DevicesSheet: View {
@@ -79,6 +79,7 @@ struct DevicesSheet: View {
                         case .privacy: PrivacyPage(vm: vm, path: $path)
                         case .policy: PolicyPage()
                         case .licenses: LicensesPage()
+                        case .news: NewsPage()
                         case .gestures: GesturesPage(accent: accent, trackpad: Unlocks.shared.level >= Level.control("trackpad"))
                         }
                     }
@@ -570,16 +571,21 @@ private struct SettingsPage: View {
         let privacy = row("hand.raised", "Privacy & data") { path.append(.privacy) }
         let help = row("questionmark.bubble", "Help & feedback") { open = "support" }
         let log = row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
-        let news = row("sparkles", "What's new") { open = "news" }
-        let support = row("heart", "Support Mini Remote") { open = "tip" }
+        let news = row("sparkles", "What's new") { path.append(.news) }
+        // On its own at the top: what can be unlocked, then the version they have.
+        let unlock = SCard {
+            SRow(symbol: shop.level == .free ? "lock.open" : "checkmark.seal", title: shop.level == .free ? "Unlock more" : "Mini Remote \(shop.level.title)",
+                 sub: shop.level == .free ? "Trackpad, themes, backup and more" : shop.level == .five ? "Everything is unlocked" : "Your version, and how to upgrade") { open = "tip" }
+        }
         let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {
             VStack(spacing: 18) {
+                unlock
                 if side {
                     pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
                     if showTV { pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look } } else { SHead(text: "Look"); look }
                     SHead(text: "Mini Remote")
-                    SCard { news; SLine(); support; SLine(); about }
+                    SCard { news; SLine(); about }
                 } else {
                     SHead(text: "Remote"); remote
                     if showTV { SHead(text: "TV"); tv }
@@ -587,7 +593,7 @@ private struct SettingsPage: View {
                     SHead(text: "Data & help")
                     SCard { backup; SLine(); privacy; SLine(); help; SLine(); log }
                     SHead(text: "Mini Remote")
-                    SCard { news; SLine(); support; SLine(); about }
+                    SCard { news; SLine(); about }
                 }
                 Label("No account · Nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
@@ -831,9 +837,6 @@ private struct SettingsSheets: View {
                     }
                 }
                 SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
-            case "news":
-                SheetTitle(title: "What's new", sub: "The latest changes to Mini Remote.").padding(.top, 28)
-                NewsList()
             case "tip": SupportSheet(accent: accent)
             case "backup":
                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)
