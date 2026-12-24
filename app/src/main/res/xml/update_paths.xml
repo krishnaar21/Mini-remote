@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Shared files: the updater's folder (with the installer) and a finished troubleshooting log
-     (with the app the person picks in the share sheet). Nothing else. -->
-<paths>
-    <cache-path name="updates" path="updates/" />
-    <files-path name="logs" path="logs/share/" />
-</paths>

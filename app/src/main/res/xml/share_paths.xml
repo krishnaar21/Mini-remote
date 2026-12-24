@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared files: a finished troubleshooting log, with the app the person picks in the share sheet. Nothing else. -->
+<paths>
+    <files-path name="logs" path="logs/share/" />
+</paths>

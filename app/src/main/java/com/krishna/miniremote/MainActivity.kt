@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontFamily
 
 class MainActivity : ComponentActivity() {
     private val vm: RemoteVM by viewModels()
+    private var updates: AppUpdates? = null
 
     /** Phone volume buttons drive the TV while one is connected (and the setting is on). */
     private fun tvVolumeKey(keyCode: Int): RemoteKey? {
@@ -34,7 +35,7 @@ class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
 
     private fun handle(intent: android.content.Intent?) {
-        // Commands (open an app, turn on the TV, install an update) only count when sent straight to
+        // Commands (open an app, turn on the TV) only count when sent straight to
         // this activity, which only this app can do. Another app can open the launcher entry, but
         // whatever it puts in that intent is ignored.
         val ours = intent?.component?.className == MainActivity::class.java.name
@@ -58,10 +59,6 @@ class MainActivity : ComponentActivity() {
                 com.krishna.miniremote.ui.Shot.name = name
             }
         }
-        if (ours && intent?.getBooleanExtra(Updater.EXTRA_INSTALL, false) == true) {
-            intent.removeExtra(Updater.EXTRA_INSTALL)
-            vm.installFromNotification()
-        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -72,7 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Outside.hide(this)
-        vm.maybeCheckForUpdate()
+        if (!vm.shot) updates?.check()
         vm.unlocks.refresh()
         vm.autoConnect()
         vm.btResume()
@@ -87,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (isFinishing) Outside.hide(this)
+        updates?.close()
         super.onDestroy()
     }
 
@@ -103,14 +101,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AppIcon.reconcile(this)
+        updates = makeUpdates(this) { vm.updateDownloaded() }
         Outside.vm = java.lang.ref.WeakReference(vm)
         handle(intent)
         // Set here rather than in the manifest, where it would hide the app on Google Play from
         // devices without a portrait screen. (Android 16 ignores it on tablets; see HomeScreen.)
         // The "turned" screenshots skip it, to show what those tablets do.
         if (!Later.LANDSCAPE && com.krishna.miniremote.ui.Shot.name != "turned") requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        // Android 13+: ask once so a ready update can show a notification.
-        if (((vm.settings.autoUpdate && BuildConfig.SELF_UPDATE) || vm.settings.notifRemote) && android.os.Build.VERSION.SDK_INT >= 33 &&
+        // Android 13+: ask once, for the remote in the notification.
+        if (vm.settings.notifRemote && android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         setContent {
@@ -144,7 +143,7 @@ class MainActivity : ComponentActivity() {
                 )),
                 typography = Typography().withFont(Inter),
             ) {
-                AppShell(vm)
+                AppShell(vm, onUpdate = { updates?.install() })
             }
             // Long-press the app icon: Quick access apps and Turn on TV.
             androidx.compose.runtime.LaunchedEffect(vm.shortcuts) { Outside.publishShortcuts(this@MainActivity, vm.shortcuts) }

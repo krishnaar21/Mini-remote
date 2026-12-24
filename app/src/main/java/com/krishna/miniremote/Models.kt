@@ -94,8 +94,6 @@ data class Settings(
     /** Button highlights follow the phone's tilt. */
     val gyro: Boolean = true,
     val keepAwake: Boolean = true,
-    /** Check the latest-build release on launch and download a newer APK in the background. */
-    val autoUpdate: Boolean = true,
     /** What Home opens with: "dial" or "trackpad". Swiping switches only until the app restarts. */
     val controlStyle: String = "dial",
     /** Shown on Home as "Hello, <first name>!". */

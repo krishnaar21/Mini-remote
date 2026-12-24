@@ -132,6 +132,7 @@ sealed interface Page {
     data object Settings : Page
     data object Licenses : Page
     data object Privacy : Page
+    data object Policy : Page
     data object Gestures : Page
 }
 
@@ -190,7 +191,11 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                 Page.Privacy -> {
                     // From Settings: closing goes back to Settings, not out of it.
                     Header("Privacy & data", ::back, back = ::back)
-                    Body { PrivacyPage(vm) }
+                    Body { PrivacyPage(vm, openPolicy = { go(Page.Policy) }) }
+                }
+                Page.Policy -> {
+                    Header("Privacy policy", ::back, back = ::back)
+                    Body { PolicyPage() }
                 }
                 Page.Gestures -> {
                     Header("Gestures", ::back, back = ::back)
@@ -1349,13 +1354,11 @@ internal fun LicensesPage() {
 
 /** Privacy & data: what's kept, what goes online, permissions, and the erase buttons. */
 @Composable
-internal fun PrivacyPage(vm: RemoteVM) {
-    // The Play Store build has no updater of its own, so it doesn't mention one.
-    val selfUpdate = com.krishna.miniremote.BuildConfig.SELF_UPDATE
+internal fun PrivacyPage(vm: RemoteVM, openPolicy: () -> Unit) {
     Group {
         InfoBlock("Storage", "TVs, pairing keys (encrypted), quick access and settings. On this phone only; never backed up.")
         Divider()
-        InfoBlock("Network", "Only TVs on your Wi-Fi. ${if (selfUpdate) "Updates from GitHub (optional). " else ""}App logos (optional) from Simple Icons or the apps' own websites.")
+        InfoBlock("Network", "Only TVs on your Wi-Fi. App logos (optional) from Simple Icons or the apps' own websites.")
         Divider()
         // Only the Play Store build sells anything.
         if (vm.unlocks.sells) {
@@ -1364,11 +1367,11 @@ internal fun PrivacyPage(vm: RemoteVM) {
         }
         InfoBlock("Voice", "The mic listens only while you tap it in Search. Speech is turned into text on the phone where possible (otherwise by the phone's speech service); only the text goes to your TV. On Android / Google TV, the Assistant screen sends your voice to the TV, encrypted, while it listens; the TV's own assistant (Gemini or Google Assistant) answers. Mini Remote saves nothing.")
         Divider()
-        InfoBlock("Permissions", "Network, Bluetooth (only if you pair a TV over Bluetooth), microphone (voice search and talking to the TV, only while listening), vibration, notifications (${if (selfUpdate) "updates, " else ""}the remote)${if (selfUpdate) ", installing updates" else ""}. No location, contacts or files.")
+        InfoBlock("Permissions", "Network, Bluetooth (only if you pair a TV over Bluetooth), microphone (voice search and talking to the TV, only while listening), vibration, notifications (the remote). No location, contacts or files.")
     }
     var ask by remember { mutableStateOf<String?>(null) }
-    // Google Play asks for the policy to be reachable inside the app, not only in the listing.
-    Btn("Read the full privacy policy", kind = 1) { vm.openPrivacyPolicy() }
+    // Google Play asks for the policy inside the app as well as at a public address.
+    Btn("Read the full privacy policy", kind = 1, onClick = openPolicy)
     Btn("Forget all TVs", kind = 1) { ask = "tvs" }
     Btn("Erase data", kind = 2) { ask = "all" }
     when (ask) {

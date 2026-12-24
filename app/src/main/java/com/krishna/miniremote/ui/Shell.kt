@@ -117,7 +117,7 @@ fun keyIcon(k: RemoteKey, muted: Boolean, playing: Boolean = false): Ico? = when
 
 /** Remote, Apps and Settings as pages you swipe between, plus the shared sheets. */
 @Composable
-fun AppShell(vm: RemoteVM) {
+fun AppShell(vm: RemoteVM, onUpdate: () -> Unit = {}) {
     val accent = accentColor(vm.settings.accentHex)
     /** The apps screen, slid up over the remote (from All apps on Home's third page). */
     var apps by remember { mutableStateOf(false) }
@@ -217,6 +217,8 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
             "privacy" -> sheet = Page.Privacy
+            "policy" -> sheet = Page.Policy
+            "update" -> vm.previewUpdate()
             "review" -> { vm.unlocks.preview(0); Shot.openSetting = "review"; sheet = Page.Settings }
             "unlock" -> { vm.unlocks.preview(0); Shot.openSetting = "unlock"; sheet = Page.Settings }
             "unlockplus" -> { vm.unlocks.preview(1); Shot.openSetting = "unlock"; sheet = Page.Settings }
@@ -331,14 +333,10 @@ fun AppShell(vm: RemoteVM) {
                     // Bottom centre on every screen.
                     ToastChip(if (inWell) null else vm.toast, action = vm.toastAction, accent = accent,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp, start = 24.dp, end = 24.dp))
-                    when (val u = vm.update) {
-                        is RemoteVM.Update.Downloading, is RemoteVM.Update.Ready ->
-                            Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
-                                UpdatePill(u, accent, onInstall = { vm.installUpdate() }, onDismiss = { vm.dismissUpdate() })
-                            }
-                        else -> if (com.krishna.miniremote.Trace.recording) Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
-                            LogPill(onStop = { vm.stopLogAndShare() })
-                        }
+                    if (com.krishna.miniremote.Trace.recording) Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
+                        LogPill(onStop = { vm.stopLogAndShare() })
+                    } else if (vm.updateReady) Box(Modifier.align(Alignment.TopCenter).padding(top = 4.dp).height(32.dp)) {
+                        UpdatePill(accent, onRestart = onUpdate, onDismiss = { vm.dismissUpdate() })
                     }
                 }
             }
@@ -495,30 +493,24 @@ fun ToastChip(text: String?, modifier: Modifier = Modifier, action: RemoteVM.Toa
     }
 }
 
-/** "Update 0.2.N ready · Install" (or download progress), with a close button. */
+/** Google Play has a new version ready: tap to restart into it, or close to leave it for later. */
 @Composable
-private fun UpdatePill(u: RemoteVM.Update, accent: Color, onInstall: () -> Unit, onDismiss: () -> Unit) {
-    val ready = u as? RemoteVM.Update.Ready
-    val text = when (u) {
-        is RemoteVM.Update.Ready -> "Update ${u.info.name} ready · Install"
-        is RemoteVM.Update.Downloading -> "Downloading update ${(u.progress * 100).toInt()}%"
-        else -> ""
-    }
+private fun UpdatePill(accent: Color, onRestart: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier.fillMaxHeight().clip(CircleShape).background(Color(0xFF2A2A2B))
-            .then(if (ready != null) Modifier.clickable(onClickLabel = "install update", onClick = onInstall) else Modifier)
+            .clickable(onClickLabel = "restart to update", onClick = onRestart)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.size(7.dp).background(accent, CircleShape))
-        Text(text, color = T.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+        Text("Update ready · Restart", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        if (ready != null) Box(
+        Box(
             Modifier.size(28.dp).clip(CircleShape)
                 .clickable(onClickLabel = "dismiss", onClick = onDismiss).semantics { contentDescription = "Dismiss update" },
             contentAlignment = Alignment.Center,
-        ) { LineIcon(Ico.CLOSE, T.Dim, 14.dp) } else Box(Modifier.size(10.dp))
+        ) { LineIcon(Ico.CLOSE, Color.White.copy(alpha = 0.7f), 14.dp) }
     }
 }
 
