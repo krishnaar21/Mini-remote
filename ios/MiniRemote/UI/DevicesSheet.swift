@@ -938,7 +938,7 @@ private struct LicensesPage: View {
                 InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit, StoreKit: part of iOS.")
             }
             .padding(.top, 8)
-            Text("The iOS app uses no third-party code, fonts or images. App logos are not bundled.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
+            Text("The iOS app uses no third-party code or fonts. App logos belong to their owners.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
         }
         .navigationTitle("Open-source licences").navigationBarTitleDisplayMode(.inline)
     }

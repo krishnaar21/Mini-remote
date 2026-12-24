@@ -7,7 +7,8 @@ import UIKit
  * contacted. Cached on disk.
  *
  * Don't take icons from the App Store: Apple allows its artwork only for promoting App Store
- * content, next to a store badge. Don't ship other companies' logos in the app either (guideline 5.2).
+ * content, next to a store badge. Two are shipped in the app because their sites offer none: JioHotstar
+ * and SonyLIV (Krishna's pick, see art). Don't add more: other companies' logos are a review risk (5.2).
  */
 enum Logos {
     /** Official website of each catalog app. */
@@ -29,7 +30,11 @@ enum Logos {
     /** Removes downloaded logos (with "Erase all data"). */
     static func clear() { try? FileManager.default.removeItem(at: dir); mem.removeAllObjects() }
 
+    /** Artwork shipped with the app (Assets: logo-<key>): squares whose own gradient already runs to the edges. */
+    static func art(_ key: String) -> UIImage? { key == "hotstar" || key == "sonyliv" ? UIImage(named: "logo-\(key)") : nil }
+
     static func icon(site: String) async -> UIImage? {
+        if let key = sites.first(where: { $0.value == site })?.key, let a = art(key) { return a }
         guard !site.isEmpty, site.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else { return nil }
         if let m = mem.object(forKey: site as NSString) { return m }
         let file = dir.appendingPathComponent(site + ".png")
@@ -109,7 +114,7 @@ struct SiteLogo<Fallback: View>: View {
 
 extension Logos {
     /** How an icon sits on a tile: drawn to fill it (its background carried to the edges), or as a plate on the tile's colour. */
-    enum Fit { case extend(UIImage), plate(Color?) }
+    enum Fit { case extend(UIImage), plate(Color?), art(UIImage) }
 
 
     /**
@@ -372,8 +377,10 @@ struct AppTile: View {
         ZStack {
             // Under a logo drawn to fill the tile, no base: its antialiased edge would show the grey
             // as a light ring round the circle.
-            if case .extend = fit {} else { shape.fill(bg) }
+            switch fit { case .extend, .art: EmptyView(); default: shape.fill(bg) }
             switch fit {
+            // Shipped artwork covers the whole tile: made to be cut to a circle or a wider square.
+            case .art(let img): Color.clear.overlay { Image(uiImage: img).resizable().scaledToFill() }
             // Made for this exact tile size, so it's shown as it is (never stretched or cropped).
             case .extend(let img): Image(uiImage: img).resizable()
             case .plate(let edge):
@@ -405,6 +412,7 @@ struct AppTile: View {
         .contentShape(shape)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: "\(s.id)-\(Int(width))") {
+            if let key = cat?.key, let a = Logos.art(key) { fit = .art(a); return }
             guard width > 0, let key = cat?.key, let site = Logos.sites[key], let img = await Logos.icon(site: site) else { return }
             image = img
             fit = Logos.fit(img, width: width, height: size, scale: scale)
