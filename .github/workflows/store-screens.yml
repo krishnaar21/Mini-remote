@@ -1,8 +1,5 @@
 name: Store screenshots
 on:
-  push:
-    branches: [claude/project-thread-n658eg]
-    paths: ["app/**", ".github/store-shots.sh", ".github/workflows/store-screens.yml"]
   workflow_dispatch:
 
 # Actions are pinned to exact commits: this workflow can push to the repo, so a
