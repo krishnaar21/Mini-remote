@@ -88,6 +88,15 @@ class Unlocks(ctx: Context, private val scope: CoroutineScope, private val onLev
         s.refresh()
     }
 
+    /** Google's reviewer typed their code: everything opens until the app closes, and nothing is saved. */
+    var reviewing by mutableStateOf(false); private set
+    fun review(code: String): Boolean {
+        if (!sells || preview || !Reviewer.accepts(code)) return false
+        val old = level
+        reviewing = true; level = Tier.FULL.level; onLevel(old, level)
+        return true
+    }
+
     fun clearNote() { note = null }
 
     fun close() { shop?.close() }
@@ -104,7 +113,7 @@ class Unlocks(ctx: Context, private val scope: CoroutineScope, private val onLev
 
     override fun owned(ids: Set<String>, pending: Boolean) {
         scope.launch {
-            if (preview) return@launch
+            if (preview || reviewing) { busy = false; restoring = false; return@launch }
             // Google Play said so itself (never a guess from being offline), so a refund locks again.
             val l = Products.level(ids)
             this@Unlocks.pending = pending
