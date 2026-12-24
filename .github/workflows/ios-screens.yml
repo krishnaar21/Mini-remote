@@ -1,7 +1,7 @@
 name: iOS screenshots
 on:
   push:
-    branches: [claude/ios-native, claude/project-thread-s8c7ts]
+    branches: [claude/ios-native]
     paths: ["ios/**", ".github/workflows/ios-screens.yml"]
   workflow_dispatch:
 
