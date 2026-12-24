@@ -40,6 +40,7 @@ def http_server(port, answer):
         def do(self):
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
             body = answer(self.command, self.path)
+            log("http", self.command, self.path)
             self.send_response(200 if body is not None else 404)
             self.send_header("Content-Length", str(len(body or "")))
             self.end_headers()

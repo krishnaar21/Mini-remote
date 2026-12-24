@@ -1,4 +1,6 @@
-"""Uses the shrunk Play build on an emulator like a person would: adds four pretend TVs (tvs.py),
+"""python3 check.py <apk> <folder> <reviewer code> [checks to run, by name]
+
+Uses the shrunk Play build on an emulator like a person would: adds four pretend TVs (tvs.py),
 presses keys, opens the unlock sheet and the reviewer page. Fails if any of it doesn't work.
 """
 import os, re, subprocess, sys, time, traceback
@@ -144,6 +146,7 @@ def crashes():
 
 
 adb("wait-for-device", t=200)
+adb("uninstall", PKG)
 subprocess.run(["adb", "install", "-r", APK], check=True, timeout=300)
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("logcat", "-c")
@@ -159,6 +162,7 @@ checks = {
 bad = 0
 with open(f"{OUT}/result.txt", "w") as r:
     for name, run in checks.items():
+        if len(sys.argv) > 4 and name not in sys.argv[4:]: continue
         try: run(); line = f"PASS {name}"
         except Exception as e:
             bad += 1
