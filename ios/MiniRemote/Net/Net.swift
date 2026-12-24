@@ -8,6 +8,8 @@ struct UserFacing: LocalizedError {
     var unsupported = false
     /** The TV turned this phone away: pairing again fixes it (the toast offers Re-pair). */
     var repair = false
+    /** Nothing came back in time, rather than the TV saying something. */
+    var noAnswer = false
     /** The TV's own error behind this message, when there is one. */
     var tv: TvError? = nil
     init(_ m: String, unsupported: Bool = false, repair: Bool = false, tv: TvError? = nil) { message = m; self.unsupported = unsupported; self.repair = repair; self.tv = tv }
@@ -137,7 +139,8 @@ final class Once<T> {
             g.addTask { try await self.value() }
             g.addTask {
                 try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                throw UserFacing(message)
+                var e = UserFacing(message); e.noAnswer = true
+                throw e
             }
             defer { g.cancelAll() }
             guard let v = try await g.next() else { throw UserFacing(message) }
