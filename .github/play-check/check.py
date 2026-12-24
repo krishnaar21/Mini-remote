@@ -104,7 +104,10 @@ def tv(brand, connected, keys):
             field(open(f"{OUT}/code").read().strip()); shot("android_tv-code"); press("Connect", "Pair", "Continue")
             heard(brand, "paired True")
         heard(brand, connected, 60)
-        wait("OK", secs=60); shot(f"{brand}-connected")
+        # A TV that answers at once leaves the "is ready" page up until Done.
+        n = wait("OK", "Done")
+        if n.get("text") == "Done": tap(n); wait("OK")
+        shot(f"{brand}-connected")
         press("OK"); heard(brand, keys[0]); press("Up"); heard(brand, keys[1])
         # Closed and opened again: the saved TV, its token and its certificate must all still load.
         os.rename(f"{OUT}/{brand}.log", f"{OUT}/{brand}-first.log")
@@ -148,7 +151,7 @@ def privacy():
 def more():
     """The More sheet, with quick access at its top."""
     press("More: ", prefix=True)
-    return wait("Quick access")
+    return wait("QUICK ACCESS")
 
 
 def box(n): return [int(x) for x in re.findall(r"\d+", n.get("bounds"))]
