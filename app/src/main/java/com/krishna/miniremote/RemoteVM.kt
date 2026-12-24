@@ -33,6 +33,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     val feel = FeelEngine(app)
     init { Trace.init(app) }
+    /** The guided tour's pretend TV: shows the remote as it is when connected; nothing is sent or saved. Declared first: init reads it. */
+    var demo by mutableStateOf(false); private set
     /** The free trial and the purchase (Play build only; the GitHub build is always unlocked). */
     val license = License(app, viewModelScope)
     /** Trial over (or not begun): nothing reaches a TV. The tour's pretend TV still works. */
@@ -458,9 +460,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun scrubTick(key: RemoteKey) {
         if (barred()) return
         userAt = System.currentTimeMillis(); menuUsed(); feel.fire(Feel.TICK); nudgeVolume(key); if (!demo) queue.trySend(key) }
-
-    /** The guided tour's pretend TV: shows the remote as it is when connected; nothing is sent or saved. */
-    var demo by mutableStateOf(false); private set
 
     fun startDemo() {
         if (demo) return
