@@ -38,20 +38,17 @@ android {
             // emulator screenshot run turns it on (-Pshots), and that build is never published.
             isDebuggable = providers.gradleProperty("shots").isPresent
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
-            // Sideloaded builds update themselves from the GitHub release.
-            buildConfigField("boolean", "SELF_UPDATE", "true")
             // Everything open, with no payment code inside.
             buildConfigField("boolean", "SELLS", "false")
         }
         release {
-            // The Play Store build: signed with the same key (Play's upload key), no self-updater
-            // (Play policy: apps from Play update only through Play). Not minified, so it behaves
-            // exactly like the builds that have been tested on phones.
+            // The Play Store build: signed with the same key (Play's upload key). R8 shrinks and
+            // optimises it (Play limits updates of apps with over 10 MB of unoptimised code from
+            // Feb 2027). The "Play build check" workflow tries this exact build with pretend TVs.
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
-            buildConfigField("boolean", "SELF_UPDATE", "false")
             // Free, with three one-time unlocks through Google Play (see Tier).
             buildConfigField("boolean", "SELLS", "true")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -64,6 +61,17 @@ android {
 }
 
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+/** Puts PRIVACY.md inside the app (Settings › Privacy & data), so there's only one copy to keep right. */
+abstract class BundlePolicy : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val policy: RegularFileProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun copy() { policy.get().asFile.copyTo(out.file("privacy.md").get().asFile, overwrite = true) }
+}
+androidComponents.onVariants { v ->
+    val task = tasks.register<BundlePolicy>("${v.name}PrivacyPolicy") { policy.set(rootProject.layout.projectDirectory.file("PRIVACY.md")) }
+    v.sources.assets?.addGeneratedSourceDirectory(task, BundlePolicy::out)
+}
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
@@ -78,7 +86,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Renders app logos from Simple Icons (SVG). Apache 2.0.
     implementation("com.caverock:androidsvg-aar:1.4")
-    // Purchases, in the Play Store build only.
+    // New versions and purchases through Google Play, in the Play Store build only.
+    "releaseImplementation"("com.google.android.play:app-update:2.1.0")
     "releaseImplementation"("com.android.billingclient:billing:9.2.1")
     // Billing drags in an old Fragment library that breaks the file pickers; ask for a current one.
     "releaseImplementation"("androidx.fragment:fragment:1.8.9")
