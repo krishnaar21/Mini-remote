@@ -12,7 +12,7 @@ enum class Paid(val level: Int, val what: String) {
 
 /** The one-time unlocks: each includes the ones before it. [level] is roughly its price in dollars. */
 enum class Tier(val level: Int, val label: String) {
-    STARTER(1, "Starter"), PLUS(2, "Plus"), FULL(5, "Full");
+    STARTER(1, "Basic"), PLUS(2, "Plus"), FULL(5, "Full");
 
     /** What this one adds to the one before. */
     val adds: List<Paid> get() = Paid.entries.filter { it.level == level }
