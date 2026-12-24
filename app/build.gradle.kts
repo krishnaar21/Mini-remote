@@ -45,13 +45,14 @@ android {
         }
         release {
             // The Play Store build: signed with the same key (Play's upload key), no self-updater
-            // (Play policy: apps from Play update only through Play). Not minified, so it behaves
-            // exactly like the builds that have been tested on phones.
+            // (Play policy: apps from Play update only through Play). R8 shrinks and optimises
+            // it (Play limits updates of apps with over 10 MB of unoptimised code from Feb 2027).
+            // The "Play build check" workflow tries this exact build against pretend TVs.
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
             buildConfigField("boolean", "SELF_UPDATE", "false")
             // Free, with three one-time unlocks through Google Play (see Tier).
             buildConfigField("boolean", "SELLS", "true")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
