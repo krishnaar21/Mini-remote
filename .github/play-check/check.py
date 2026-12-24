@@ -139,6 +139,12 @@ def reviewer():
     raise AssertionError("the code didn't open everything")
 
 
+def privacy():
+    fresh(); settings(); scroll_to("Privacy & data"); time.sleep(3); shot("privacy")
+    text = " ".join(n.get("text") or "" for n in nodes())
+    assert len(text) > 400, f"the policy looks empty: {text}"
+
+
 def crashes():
     t = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
     open(f"{OUT}/crash.txt", "w").write(t)
@@ -157,6 +163,7 @@ checks = {
     "Android TV": lambda: tv("android_tv", "connect com.krishna.miniremote", ["key 23", "key 19"]),
     "Unlock sheet": buying,
     "Reviewer page": reviewer,
+    "Privacy policy": privacy,
     "No crashes": crashes,
 }
 bad = 0

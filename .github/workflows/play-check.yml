@@ -9,6 +9,7 @@ on:
       - gradle.properties
       - app/proguard-rules.pro
       - app/src/release/**
+      - app/src/main/java/com/krishna/miniremote/net/**
       - .github/play-check/**
       - .github/workflows/play-check.yml
   workflow_dispatch:
@@ -51,9 +52,6 @@ jobs:
           keytool -genkeypair -keystore throwaway.jks -storepass throwaway -alias a -keyalg RSA -dname CN=check -validity 2
           "$BT/apksigner" sign --ks throwaway.jks --ks-pass pass:throwaway --out play-check.apk app/build/outputs/apk/release/app-release-unsigned.apk
           mkdir -p check
-          sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/' app/build.gradle.kts
-          gradle :app:assembleRelease --no-daemon
-          "$BT/apksigner" sign --ks throwaway.jks --ks-pass pass:throwaway --out unshrunk.apk app/build/outputs/apk/release/app-release-unsigned.apk
           unzip -l play-check.apk 'classes*.dex' | tee check/dex.txt
           pip install --quiet "cryptography>=43" "pyOpenSSL>=24.3" "websockets>=14"
       - name: Let the emulator use KVM
@@ -72,9 +70,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            python3 .github/play-check/check.py unshrunk.apk check/unshrunk "$TEST_CODE" Roku Samsung || true
-            python3 .github/play-check/check.py play-check.apk check "$TEST_CODE"
+          script: python3 .github/play-check/check.py play-check.apk check "$TEST_CODE"
         timeout-minutes: 40
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

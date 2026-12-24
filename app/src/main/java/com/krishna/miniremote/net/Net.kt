@@ -65,6 +65,9 @@ object Net {
             .connectTimeout(600, TimeUnit.MILLISECONDS)
             .readTimeout(900, TimeUnit.MILLISECONDS)
             .retryOnConnectionFailure(false)
+            // A fresh connection each time: many TVs close theirs after one answer, and asking again
+            // on the closed one failed, so an address typed just after a scan "wasn't a TV".
+            .connectionPool(okhttp3.ConnectionPool(0, 1, TimeUnit.SECONDS))
             .followRedirects(false).followSslRedirects(false)
             .build()
     }
