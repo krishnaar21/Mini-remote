@@ -5,8 +5,6 @@
     <base-config cleartextTrafficPermitted="true" />
     <!-- Everything the app fetches from the internet: HTTPS or nothing. -->
     <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">github.com</domain>
-        <domain includeSubdomains="true">githubusercontent.com</domain>
         <domain includeSubdomains="true">simpleicons.org</domain>
         <domain includeSubdomains="true">google.com</domain>
         <domain includeSubdomains="true">googleusercontent.com</domain>
