@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -215,12 +216,24 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet" -> { Shot.openSetting = "look"; sheet = Page.Settings }
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
+            "trial" -> vm.license.preview(com.krishna.miniremote.License.Access.NEW)
+            "trialended" -> vm.license.preview(com.krishna.miniremote.License.Access.ENDED, 0)
+            "unlock" -> { vm.license.preview(com.krishna.miniremote.License.Access.TRIAL); unlock = true }
+            "trialrow" -> { vm.license.preview(com.krishna.miniremote.License.Access.TRIAL); sheet = Page.Settings }
             "log" -> { vm.startLog(); Shot.openSetting = "log"; sheet = Page.Settings }
             "keys" -> keys = true
             else -> return@LaunchedEffect // "sleep" and "power" are opened by the screens that own them
         }
         Shot.name = null
     }
+    // The trial ended (or hasn't begun): close everything and let go of the TV. Unlocked: connect.
+    val usable = vm.license.usable
+    LaunchedEffect(usable) {
+        if (usable) { vm.autoConnect(); vm.remindTrial() }
+        else { sheet = null; more = false; keys = false; apps = false; vm.lock() }
+    }
+    var unlock by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.unlockAsk) { if (vm.unlockAsk > 0) unlock = true }
     val tilt = rememberTilt(false) // the flat Material faces have no sheen to tilt
     BackHandler(enabled = !onRemote) { go(Tab.HOME) }
 
@@ -231,7 +244,9 @@ fun AppShell(vm: RemoteVM) {
             KeySize.forWidth(maxWidth).let { if (KeySize.key != it) KeySize.key = it }
             CompositionLocalProvider(LocalK provides k) {
                 // Blurred and darkened while a sheet is open over it (see Backdrop).
-                Box(Modifier.fillMaxSize().underSheets().systemBarsPadding()) {
+                // Out of reach of screen readers while the trial screen covers it.
+                val hidden = if (usable) Modifier else Modifier.clearAndSetSemantics { }
+                Box(Modifier.fillMaxSize().then(hidden).underSheets().systemBarsPadding()) {
                     run {
                         run {
                             HomeScreen(
@@ -337,6 +352,7 @@ fun AppShell(vm: RemoteVM) {
         // First run: the welcome pages, then the guided tour; then choose a TV if there's none.
         val s0 = vm.settings
         if (!s0.onboarded) Onboarding(accent) { vm.update(vm.settings.copy(onboarded = true)) }
+        else if (!usable) TrialScreen(vm.license, accent)
         else if (!s0.toured && onRemote && sheet == null && !more && !keys) {
             // A pretend TV for the tour, so the remote shows as it does when connected
             // (volume ring, what's playing); it's gone again as soon as the tour ends.
@@ -350,6 +366,7 @@ fun AppShell(vm: RemoteVM) {
         sheet?.let { start -> RemoteSheet(vm, accent, start) { sheet = null } }
         if (keys) KeyboardSheet(vm, accent, openSearch = !keysFromTv, startVoice = keysVoice) { keys = false; keysFromTv = false; keysVoice = false }
         if (vm.assistant) AssistantSheet(vm, accent)
+        if (unlock && usable) UnlockSheet(vm.license, accent) { unlock = false }
         if (more) MoreSheet(vm, accent, openApps = { pick -> picking = pick; apps = true }) { more = false }
         if (sheet == null) vm.pairPrompt?.let { PairCodeDialog(vm, it, accent) }
     }
