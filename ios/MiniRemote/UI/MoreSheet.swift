@@ -2,8 +2,9 @@ import SwiftUI
 
 /**
  * The space under a sheet's last item; every sheet uses this one. iOS already adds the home
- * indicator's own strip below a sheet's height, so this only tops it up to the side margin (24).
- * Over the keyboard that strip is hidden, so the last button gets a small gap of its own.
+ * indicator's own strip below a sheet's height, over the keyboard too, so this makes up the
+ * difference to the side margin (24): the strip is taller, so the content runs a little into it.
+ * In the side panel over the keyboard there's no strip: the last button gets a small gap of its own.
  */
 struct SheetFoot: ViewModifier {
     @State private var typing = false
@@ -15,8 +16,7 @@ struct SheetFoot: ViewModifier {
         return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
     }
     func body(content: Content) -> some View {
-        _ = turned
-        return content.padding(.bottom, typing ? 16 : max(0, 24 - strip))
+        content.padding(.bottom, typing && turned == .compact ? 16 : 24 - strip)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
     }
