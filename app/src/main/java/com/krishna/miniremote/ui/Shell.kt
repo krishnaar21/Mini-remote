@@ -216,6 +216,7 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
             "log" -> { vm.startLog(); Shot.openSetting = "log"; sheet = Page.Settings }
+            "news" -> { Shot.openSetting = "news"; sheet = Page.Settings }
             "keys" -> keys = true
             else -> return@LaunchedEffect // "sleep" and "power" are opened by the screens that own them
         }
