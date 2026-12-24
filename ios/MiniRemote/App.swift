@@ -38,10 +38,7 @@ private struct LogPill: View {
  */
 struct ContentView: View {
     @ObservedObject var vm: RemoteModel
-    @ObservedObject private var shop = Shop.shared
     @Environment(\.colorScheme) private var scheme
-    /** The trial / purchase page may come up: held back a moment while open sheets close, which would block it. */
-    @State private var gate = true
     @State private var numpad = false
     @State private var keyPage: Int? = 0
     /** The page of keys really in view, also halfway through a swipe. */
@@ -153,15 +150,8 @@ struct ContentView: View {
         // Not on the tour appearing and going: when it's rebuilt, the old one goes after the new one appears.
         .onChange(of: touring, initial: true) { _, on in if on { vm.startDemo() } else { vm.endDemo() } }
         .id(themeId)
-        // First the welcome, then the free trial; the trial's end brings the same page back to buy the app.
-        .fullScreenCover(isPresented: Binding(get: { !vm.settings.onboarded || (shop.locked && gate) }, set: { _ in })) {
-            if !vm.settings.onboarded { OnboardingView(accent: accent) { var s = vm.settings; s.onboarded = true; vm.update(s) } }
-            else { GateView(shop: shop, accent: accent) }
-        }
-        .onChange(of: shop.locked) { _, locked in
-            guard locked, isCovered else { return }
-            gate = false; closeSheets()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { gate = true }
+        .fullScreenCover(isPresented: Binding(get: { !vm.settings.onboarded }, set: { _ in })) {
+            OnboardingView(accent: accent) { var s = vm.settings; s.onboarded = true; vm.update(s) }
         }
         .tint(accent)
         .panel(isPresented: $showDevices, onDismiss: { DevicesSheet.resume = [] }) { DevicesSheet(vm: vm, accent: accent, start: DevicesSheet.resume.isEmpty ? startRoute : DevicesSheet.resume) }
@@ -180,10 +170,9 @@ struct ContentView: View {
         .onChange(of: vm.settings.appsIn) { _, _ in keyPage = 0 }
         // Take the tour (or Show the welcome again) in Settings: close everything so it starts at once.
         .onChange(of: vm.settings.toured) { _, toured in
-            if !toured { closeSheets(); keyPage = 0 }
+            if !toured { showDevices = false; showMore = false; showKeys = false; showSleep = false; apps = nil; keyPage = 0 }
         }
         .onAppear {
-            shop.start()
             IntentInbox.shared.model = vm
             if let f = IntentInbox.shared.pending { IntentInbox.shared.pending = nil; f(vm) }
         }
@@ -206,11 +195,6 @@ struct ContentView: View {
         .onAppear { screenshot() }
         #endif
         .environment(\.leftHand, vm.settings.hand == "left")
-    }
-
-    private func closeSheets() {
-        showDevices = false; showMore = false; showKeys = false; showSleep = false; askPower = false; apps = nil
-        if vm.assistant { vm.closeAssistant() }
     }
 
     private func chip(from edge: Edge) -> some View {
@@ -277,7 +261,7 @@ struct ContentView: View {
         .coach("pills")
     }
 
-    private var touring: Bool { vm.settings.onboarded && !shop.locked && !vm.settings.toured && !showDevices && !showMore && !showKeys && apps == nil }
+    private var touring: Bool { vm.settings.onboarded && !vm.settings.toured && !showDevices && !showMore && !showKeys && apps == nil }
 
     /** The guided tour, over the remote (after the welcome pages). */
     @ViewBuilder private func tour(_ anchors: [String: Anchor<CGRect>]) -> some View {
@@ -301,7 +285,6 @@ extension ContentView {
     func screenshot() {
         guard let s = ProcessInfo.processInfo.environment["SHOT"] else { return }
         vm.screenshotDemo(trackpad: s == "trackpad", cards: false, live: s == "live" || s == "touchlive")
-        if let t = ProcessInfo.processInfo.environment["SHOT_THEME"] { var st = vm.settings; st.theme = t; vm.update(st) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             switch s {
             case "more": showMore = true
@@ -326,7 +309,7 @@ extension ContentView {
             case "touchtour": var st = vm.settings; st.controlStyle = "touch"; st.toured = false; vm.update(st)
             case "touch", "touchlive": var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
             case "touchdepth": var st = vm.settings; st.controlStyle = "touch"; st.depth = true; vm.update(st)
-            case "welcome", "gate-welcome": var st = vm.settings; st.onboarded = false; vm.update(st)
+            case "welcome": var st = vm.settings; st.onboarded = false; vm.update(st)
             case "tour": var st = vm.settings; st.toured = false; vm.update(st)
             case "lefthand": var st = vm.settings; st.hand = "left"; vm.update(st)
             case "page2": keyPage = 1
@@ -345,13 +328,6 @@ extension ContentView {
             case "privacy": startRoute = [.settings, .privacy]; showDevices = true
             case "licenses": startRoute = [.settings, .licenses]; showDevices = true
             case "keys": showKeys = true
-            case "poweroff": askPower = true
-            case "assistant": vm.assistant = true
-            case "manual": startRoute = [.manual]; showDevices = true
-            case "device": startRoute = [.device("demo")]; showDevices = true
-            case "pair": startRoute = [.pair("demo")]; showDevices = true
-            // Any Settings sheet by its name: SHOT=set:hand.
-            case let x where x.hasPrefix("set:"): Shot.openSetting = String(x.dropFirst(4)); startRoute = [.settings]; showDevices = true
             default: break
             }
         }

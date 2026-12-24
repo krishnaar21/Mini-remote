@@ -49,7 +49,12 @@ struct OnboardingView: View {
             }
             .animation(.easeOut(duration: 0.2), value: page)
             .padding(.vertical, side ? 12 : 18)
-            MainButton(title: page < slides.count - 1 ? "Next" : "Get started") { if page < slides.count - 1 { withAnimation { page += 1 } } else { onDone() } }
+            Button { if page < slides.count - 1 { withAnimation { page += 1 } } else { onDone() } } label: {
+                Text(page < slides.count - 1 ? "Next" : "Get started").font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Look.p.light ? .white : Color(hex: 0x111111))
+                    .frame(maxWidth: .infinity).frame(height: 54)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Look.p.light ? Color(hex: 0x1C1C1E) : Color(hex: 0xE3E3E3)))
+            }
             .frame(maxWidth: side ? 360 : .infinity)
             .padding(.horizontal, 24).padding(.bottom, side ? 8 : 20)
         }

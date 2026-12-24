@@ -1,6 +1,6 @@
 # Mini Remote: Privacy Policy
 
-_Last updated: 24 December 2026_
+_Last updated: 17 November 2026_
 
 Mini Remote is a TV remote control app. It has no accounts, ads, analytics or tracking, and the developer receives none of your data.
 
@@ -16,9 +16,6 @@ Nothing is backed up to the cloud or copied to a new phone. Use **Settings › P
 - **Your TVs**, on your home Wi-Fi only. The app refuses public internet addresses for TV control and scans only your phone's local Wi-Fi subnet when you search for TVs.
 - **GitHub** (github.com), to check for and download app updates, when Automatic updates is on.
 - **Simple Icons** (cdn.simpleicons.org), to download app logos, when App logos is on. Only the app's name (for example "netflix") is requested.
-
-## Trial and purchase (iPhone)
-The free trial and the one-time purchase go through Apple, with your Apple Account, under Apple's privacy policy. The app sees only whether you have them, never your name or how you paid.
 
 ## Voice search
 Voice search uses your phone's speech recognition service (for example, Google's). That service turns your speech into text under its own privacy policy. Mini Remote receives only the text and sends it to your TV. The app never records audio itself and has no microphone permission.
