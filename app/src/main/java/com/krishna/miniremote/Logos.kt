@@ -23,7 +23,8 @@ import java.util.concurrent.TimeUnit
  *
  * Don't take icons from the app stores: Apple allows its App Store artwork only for promoting
  * App Store content, and Google's terms don't cover copying other apps' icons from Play listings.
- * Don't ship other companies' logos in the app either.
+ * Two are shipped in the app because their sites offer none: JioHotstar and SonyLIV (Krishna's pick,
+ * see bundledLogo). Don't add more: other companies' logos in the app are a store-review risk.
  * Off with Settings › App logos (then nothing is downloaded).
  */
 object Logos {
