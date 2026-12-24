@@ -277,7 +277,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     }
     Row(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         LineIcon(Ico.SHIELD, SubInk, 17.dp)
-        Text("No account · no ads or tracking", color = SubInk, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+        Text("No account · No ads or tracking", color = SubInk, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
     }
     Spacer(Modifier.height(8.dp))
 
