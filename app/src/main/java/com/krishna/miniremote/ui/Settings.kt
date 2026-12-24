@@ -267,6 +267,10 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
         SetRow(Ico.ALERT, SetTint.grey, "Help & feedback") { open = "support" }
         SetLine()
         SetRow(Ico.LIST, SetTint.grey, "Troubleshooting log", if (com.krishna.miniremote.Trace.recording) "Recording" else "Off") { open = "log" }
+    }
+    SetHead("Mini Remote")
+    SetCard {
+        SetRow(Ico.SPARKLE, SetTint.grey, "What's new") { open = "news" }
         SetLine()
         SetRow(Ico.INFO, SetTint.grey, "About", version) { open = "about" }
     }
@@ -421,6 +425,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                 color = SubInk, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
         }
         "log" -> LogSheet(vm, accent) { open = null }
+        "news" -> NewsSheet { open = null }
         "about" -> SetSheet("Mini Remote", "Version $version", { open = null }) {
             Text("No account, no ads, no analytics or tracking.", color = T.Ink, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 2.dp))
             Text("Roku, Samsung, LG, webOS, Android TV, Google TV and the app names and logos shown are trademarks of their owners. " +
