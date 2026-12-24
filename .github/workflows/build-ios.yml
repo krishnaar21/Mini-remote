@@ -1,7 +1,7 @@
 name: Build iOS
 on:
   pull_request:
-    paths: ["ios/**", ".github/workflows/build-ios.yml"]
+    paths: ["ios/**", "PRIVACY.md", ".github/workflows/build-ios.yml"]
   push:
     branches: [main]
     paths: ["ios/**", ".github/workflows/build-ios.yml"]
