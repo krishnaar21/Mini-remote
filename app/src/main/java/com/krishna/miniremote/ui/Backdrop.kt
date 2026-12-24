@@ -2,6 +2,9 @@ package com.krishna.miniremote.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -13,6 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceAtLeast
 
 /**
  * What's behind an open sheet: a light dim, no blur, so the page you came from stays clearly
@@ -30,6 +36,15 @@ object Backdrop {
      */
     fun scrim(): Color = Color.Black.copy(alpha = if (Look.p.light) 0.22f else 0.38f)
 }
+
+/**
+ * The space under a sheet's last item, on top of the navigation bar's own: every sheet uses this
+ * one. With the bar it adds up to about the side margin (24), so the foot looks like the sides
+ * instead of a second empty band above the bar.
+ */
+@Composable
+internal fun sheetFoot(): Dp =
+    (24.dp - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).coerceAtLeast(8.dp)
 
 /** Kept so call sites read the same; the backdrop is now only the sheet's scrim, nothing is drawn here. */
 @Suppress("UNUSED_PARAMETER")

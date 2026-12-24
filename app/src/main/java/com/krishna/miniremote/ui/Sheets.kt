@@ -185,7 +185,7 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                     val d = vm.devices.firstOrNull { it.id == page.id }
                     if (d == null) { LaunchedEffect(Unit) { back() }; return@Column }
                     // Every state (connecting, code, error) gets the same height, so the sheet doesn't jump between them.
-                    Column(Modifier.heightIn(min = 400.dp)) { PairPage(vm, d, accent, onClose, back = ::back) }
+                    Column(Modifier.heightIn(min = 376.dp)) { PairPage(vm, d, accent, onClose, back = ::back) }
                 }
                 Page.Privacy -> {
                     // From Settings: closing goes back to Settings, not out of it.
@@ -314,13 +314,13 @@ internal fun Modifier.pressable(
 
 @Composable
 internal fun Body(side: androidx.compose.ui.unit.Dp = 24.dp, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 32.dp), content = content)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = sheetFoot()), content = content)
 }
 
 @Composable
-internal fun Lead(text: String, center: Boolean = false) =
+internal fun Lead(text: String, center: Boolean = false, last: Boolean = false) =
     Text(text, color = LeadInk, fontSize = 14.5.sp, lineHeight = 23.2.sp, textAlign = if (center) TextAlign.Center else TextAlign.Start,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp))
+        modifier = Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 24.dp))
 
 @Composable
 internal fun Hint(text: String, top: Int = 18) =
@@ -633,7 +633,7 @@ internal fun ScanPage(vm: RemoteVM, accent: Color, pick: (Device) -> Unit, manua
     LaunchedEffect(Unit) { vm.scan() }
     if (vm.scanning) {
         Spinner(accent)
-        Lead("Looking for TVs…", center = true)
+        Lead("Looking for TVs…", center = true, last = true)
         return
     }
     val n = vm.found.size
@@ -733,8 +733,10 @@ internal fun PairPage(vm: RemoteVM, d: Device, accent: Color, onClose: () -> Uni
         active && vm.link == Link.CONNECTING -> {
             Header("Connecting", onClose, back = back)
             Body {
+                // Sits in the middle of the shared height, not at the top with a gap under it.
+                Spacer(Modifier.height(64.dp))
                 Spinner(accent)
-                Lead(vm.connectNote ?: if (d.brand == Brand.ANDROID_TV && d.pin == null) "Connecting to ${d.name}. It will show a 6-character code." else "Connecting to ${d.name}…", center = true)
+                Lead(vm.connectNote ?: if (d.brand == Brand.ANDROID_TV && d.pin == null) "Connecting to ${d.name}. It will show a 6-character code." else "Connecting to ${d.name}…", center = true, last = true)
             }
         }
         else -> {
@@ -886,7 +888,7 @@ internal fun ProfileEditSheet(vm: RemoteVM, accent: Color, onClose: () -> Unit) 
         onDismissRequest = onClose, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
         shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Avatar(initials(name), accent, 52.dp)
                 SheetTitle("Profile", "Stays on this phone and in backups.", Modifier.weight(1f))
@@ -1222,7 +1224,7 @@ fun ConfirmSheet(title: String, text: String, action: String, danger: Boolean, i
         onDismissRequest = onDismiss, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
         shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = sheetFoot())) {
             // A picture above the title, in soft rings (the power symbol for turning the TV off).
             ico?.let {
                 val tint = if (danger) Color(0xFFFF5A4F) else T.Ink
@@ -1260,7 +1262,7 @@ fun AssistantSheet(vm: RemoteVM, accent: Color) {
         onDismissRequest = { vm.closeAssistant() }, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
         shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 24.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = sheetFoot())) {
             Header("Assistant", { vm.closeAssistant() })
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 // The mic, in soft rings that breathe while the TV is listening.

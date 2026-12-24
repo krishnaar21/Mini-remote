@@ -127,7 +127,7 @@ internal fun SetSheet(title: String, sub: String?, onClose: () -> Unit, content:
         onDismissRequest = onClose, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
         shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
             SheetTitle(title, sub, Modifier.padding(top = 12.dp, bottom = 2.dp))
             content()
         }
