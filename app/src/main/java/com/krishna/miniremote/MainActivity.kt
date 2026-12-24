@@ -100,6 +100,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Set here rather than in the manifest, where it would hide the app on Google Play from
+        // devices without a portrait screen. (Android 16 ignores it on tablets; see HomeScreen.)
+        if (!Later.LANDSCAPE) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         enableEdgeToEdge()
         AppIcon.reconcile(this)
         Outside.vm = java.lang.ref.WeakReference(vm)

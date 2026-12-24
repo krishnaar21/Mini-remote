@@ -905,7 +905,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyFeel(s: Settings) {
-        feel.haptics = s.haptics; feel.sound = s.sound
+        feel.haptics = s.haptics; feel.sound = s.sound && Later.TOUCH_SOUND
         feel.strength = s.hapticStrength; feel.level = s.soundLevel
     }
 

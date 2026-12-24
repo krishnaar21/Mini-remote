@@ -41,4 +41,23 @@ for s in home depth flat welcome tour page2 page3 more moreapps depthmore sleep 
   timeout 40 adb exec-out screencap -p > "shots/$(printf %02d $i)-$s.png"
   i=$((i+1))
 done
+# Turned on its side: "turned-phone" is a phone, "turned-tablet" a tablet where Android 16
+# ignores an app's wish to stay upright, "turned-short" the same on a window that is too short.
+a shell settings put system accelerometer_rotation 0
+turned() {
+  a shell am force-stop $PKG
+  a shell settings put system user_rotation 1
+  a shell am start -n $PKG/.IconPebble -e shot home >/dev/null
+  sleep 20
+  bar; sleep 1
+  timeout 40 adb exec-out screencap -p > "shots/turned-$1.png"
+}
+turned phone
+a shell wm set-ignore-orientation-request true
+a shell wm size 1440x2560; a shell wm density 288; sleep 4
+turned tablet
+a shell wm size reset; a shell wm density reset; sleep 4
+turned short
+a shell wm set-ignore-orientation-request false
+a shell settings put system user_rotation 0
 ls -la shots

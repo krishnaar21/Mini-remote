@@ -304,7 +304,9 @@ fun HomeScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (maxWidth > maxHeight) {
+        // While landscape is held back, only a window too short for the upright remote gets it
+        // (a small tablet on its side, a split screen).
+        if (maxWidth > maxHeight && (com.krishna.miniremote.Later.LANDSCAPE || maxHeight < 560.dp)) {
             // Landscape (phone on its side, tablets): the pad on the left, keys on the right.
             Row(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = NAV_H + 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {

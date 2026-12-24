@@ -41,13 +41,12 @@ size 1344x2992 480
 shoot phone home light navy touch trackpad page2 page3 apps devices keys sleep settingsheet more live welcome \
   light-devices light-touch light-trackpad light-keys light-apps light-sleep light-settingsheet light-live
 if [ "${PHONE_ONLY:-false}" != true ]; then
-# 7 inch: 600 dp wide. 10 inch: 800 dp wide, and on its side.
+# 7 inch: 600 dp wide. 10 inch: 800 dp wide. (On its side: add 2560x1440 at 288 back when
+# Later.LANDSCAPE is on; until then the app stays upright.)
 size 1080x1920 288
 shoot tablet7 home light devices settingsheet touch sleep
 size 1440x2560 288
 shoot tablet10 home light devices settingsheet touch sleep
-size 2560x1440 288
-shoot tablet10-landscape home light devices settingsheet touch sleep
 fi
 a shell wm size reset; a shell wm density reset
 ls -laR shots
