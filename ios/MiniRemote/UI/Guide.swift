@@ -41,7 +41,7 @@ struct GesturesPage: View {
                 }
                 Text("Gestures work the same on the dial and the trackpad.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
             }
-            .padding(.horizontal, 24).padding(.bottom, 32)
+            .padding(.horizontal, 24).sheetFoot()
         }
         .background(T.sheet.ignoresSafeArea())
         .navigationTitle("Gestures").navigationBarTitleDisplayMode(.inline)

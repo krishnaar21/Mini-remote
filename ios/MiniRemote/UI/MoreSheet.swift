@@ -1,6 +1,32 @@
 import SwiftUI
 
 /**
+ * The space under a sheet's last item; every sheet uses this one. iOS already adds the home
+ * indicator's own strip below a sheet's height, so this only tops it up to the side margin (24).
+ * Over the keyboard that strip is hidden, so the last button gets a small gap of its own.
+ */
+struct SheetFoot: ViewModifier {
+    @State private var typing = false
+    /** Read so the padding is worked out again when the phone turns. */
+    @Environment(\.verticalSizeClass) private var turned
+    private var strip: CGFloat {
+        // An iPad's centred sheet doesn't reach the bottom of the screen, so it has no strip.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return 0 }
+        return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 34
+    }
+    func body(content: Content) -> some View {
+        _ = turned
+        return content.padding(.bottom, typing ? 16 : max(0, 24 - strip))
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+    }
+}
+
+extension View {
+    func sheetFoot() -> some View { modifier(SheetFoot()) }
+}
+
+/**
  * A sheet that's as tall as what's in it (and scrolls only when that's taller than the screen):
  * the content is measured and the sheet's height follows it.
  */
@@ -16,7 +42,7 @@ struct FitSheet: ViewModifier {
     init(key: String, center: Bool) { self.key = key; self.center = center; _h = State(initialValue: FitSheet.known[key] ?? 320) }
     func body(content: Content) -> some View {
         ScrollView {
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { v in
+            content.sheetFoot().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { v in
                 // On its side the panel is full height: keep the height measured upright.
                 guard vertical != .compact, abs(v - h) > 0.5 else { return }
                 h = v; FitSheet.known[key] = v
@@ -25,7 +51,7 @@ struct FitSheet: ViewModifier {
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(center && vertical == .compact ? .center : .top, for: .alignment)
         .background(T.sheet)
-        .panelDetent(.height(max(180, h + 12)))
+        .panelDetent(.height(max(120, h)))
         .grabber()
     }
 }
@@ -210,7 +236,7 @@ struct MoreSheet: View {
                 // Move around the TV and select without going back.
                 if !inPanel { NavPad(vm: vm).padding(.top, 24) }
             }
-            .padding(.horizontal, 24).padding(.bottom, 20)
+            .padding(.horizontal, 24)
         .fitSheet()
         .onAppear { vm.loadInputs() }
     }
@@ -325,7 +351,7 @@ struct SleepSheet: View {
             }
             .padding(.top, 16)
         }
-        .padding(.horizontal, 24).padding(.bottom, 24)
+        .padding(.horizontal, 24)
         .fitSheet(center: true)
     }
 }

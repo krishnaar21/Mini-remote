@@ -178,7 +178,7 @@ struct ConfirmSheet: View {
             WideButton(title: action, kind: danger ? .danger : .primary) { onConfirm(); dismiss() }
             WideButton(title: "Cancel", kind: .secondary) { dismiss() }
         }
-        .padding(24).padding(.top, 8)
+        .padding([.horizontal, .top], 24).padding(.top, 8)
         .fitSheet(center: true)
     }
 }

@@ -149,7 +149,7 @@ struct AppsView: View {
                     WideButton(title: "Add an app", kind: .secondary) { adding = .app }
                 }
             }
-            .padding(.horizontal, 20).padding(.bottom, 40)
+            .padding(.horizontal, 20).sheetFoot()
         }
         .background(T.sheet)
         .sheetBackdrop(details != nil || adding != nil || options != nil)
@@ -200,7 +200,7 @@ private struct QuickOptions: View {
                 if s.added { SLine(); SRow(symbol: "trash", title: "Delete", tile: Color(hex: 0x8E2B2B), trailing: nil) { vm.removeShortcut(s); dismiss() } }
             }
         }
-        .padding(.horizontal, 24).padding(.bottom, 28)
+        .padding(.horizontal, 24)
         .fitSheet()
     }
 }
@@ -320,7 +320,7 @@ private struct AppSheet: View {
                 }
                 if let del = entry.delete { WideButton(title: "Delete from this list", kind: .danger) { del(); dismiss() } }
             }
-            .padding(24).padding(.top, 8)
+            .padding([.horizontal, .top], 24).padding(.top, 8)
             .sheetBackdrop(confirm)
         .fitSheet()
         .panel(isPresented: $confirm) {
@@ -372,7 +372,7 @@ private struct AddSheet: View {
                     vm.addShortcut(kind, name, value, pin: pin); dismiss()
                 }
             }
-            .padding(24).padding(.top, 8)
+            .padding([.horizontal, .top], 24).padding(.top, 8)
         .onAppear { kind = start }
         .fitSheet()
         .holdsPanel()

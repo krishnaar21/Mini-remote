@@ -67,7 +67,7 @@ struct KeyboardSheet: View {
                 }
                 .padding(.top, 16)
             }
-            .padding(.horizontal, 24).padding(.bottom, 24)
+            .padding(.horizontal, 24)
         .fitSheet()
         .holdsPanel()
         .onAppear {

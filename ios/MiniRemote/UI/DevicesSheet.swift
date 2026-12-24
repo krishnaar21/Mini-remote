@@ -15,7 +15,7 @@ struct DevicesSheet: View {
     var start: [Route] = []
     @State private var path: [Route] = []
     @State private var stack = 0
-    /** How tall each page's content is, so the sheet fits the page showing (and grows with it). */
+    /** How tall each page is (its title bar and content), so the sheet fits the page showing (and grows with it). */
     /** Kept across openings, so the sheet opens straight at its fitted height (no resize while it appears). */
     @State private var heights: [String: CGFloat] = DevicesSheet.known
     /** A page has a sheet open over it: the whole TV sheet (title bar too) blurs behind it. */
@@ -24,14 +24,11 @@ struct DevicesSheet: View {
     /** The pages showing, so the sheet opens on the same one when the iPhone is turned. */
     static var resume: [Route] = []
 
-    /** The bar with the title and buttons, the grabber above it, and room at the foot. */
-    private let chrome: CGFloat = 96
-
     /** Fits the page showing; Settings (and the pages under it) are long, so they get the full height. */
     private var detent: PresentationDetent {
         if path.contains(.settings) { return .large }
         guard let h = heights[path.last.map { "\($0)" } ?? "root"] else { return .large }
-        return .height(max(260, h + chrome))
+        return .height(max(200, h))
     }
 
     /**
@@ -143,17 +140,22 @@ private struct Page<Content: View>: View {
     @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.panelMargin) private var margin
     @Environment(\.panelLeft) private var left
+    @State private var h: CGFloat = 0
+    /** The title bar's real height (with the grabber), so the sheet is no taller than it needs. */
+    @State private var bar: CGFloat = 0
+    private func tell() { if h > 0 && bar > 0 { report(key, h + bar) } }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content() }
                 // In the side panel the strip beside the camera is the outer margin: the inner side gets the same.
                 .padding(left ? .trailing : .leading, margin > 0 ? margin + Panel.own - Panel.barInset(margin) : 24)
                 .padding(left ? .leading : .trailing, margin > 0 ? 0 : 24)
-                .padding(.top, 12).padding(.bottom, 32)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { report(key, $0) }
+                .padding(.top, 12).sheetFoot()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0; tell() }
                 // On its side, long text keeps a comfortable line length.
                 .frame(maxWidth: vertical == .compact ? 640 : nil).frame(maxWidth: vertical == .compact ? .infinity : nil)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { bar = $0; tell() }
         .scrollBounceBehavior(.basedOnSize)
         .focusEffectDisabled()
         .background(T.sheet.ignoresSafeArea())
@@ -463,7 +465,8 @@ private struct PairPage: View {
                     Text(vm.lastError ?? "The TV didn't answer.").foregroundStyle(T.lead).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                     WideButton(title: "Try again") { vm.connect(d) }
                 } else if active && vm.link == .connecting {
-                    ProgressView().controlSize(.large).tint(accent).frame(maxWidth: .infinity).padding(.vertical, 30)
+                    // In the middle of the shared height, not at the top with a gap under it.
+                    ProgressView().controlSize(.large).tint(accent).frame(maxWidth: .infinity).padding(.top, 84).padding(.bottom, 30)
                     Text(vm.connectNote ?? (d.brand == .SAMSUNG || d.brand == .LG ? (d.token == nil ? "Choose Allow on the TV when it asks. Waiting… \(left)s" : "Connecting to \(d.name)…")
                          : (d.brand == .ANDROID_TV && d.pin == nil ? "Connecting to \(d.name). It will show a 6-character code." : "Connecting to \(d.name)…")))
                         .foregroundStyle(T.lead).multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -570,7 +573,7 @@ private struct SettingsPage: View {
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
             }
-            .padding(.horizontal, 20).padding(.top, side ? 0 : 8).padding(.bottom, 32)
+            .padding(.horizontal, 20).padding(.top, side ? 0 : 8).sheetFoot()
         }
         .background(T.sheet.ignoresSafeArea())
         .focusEffectDisabled()
@@ -811,7 +814,7 @@ private struct SettingsSheets: View {
                 }
             }
         }
-        .padding(.horizontal, 24).padding(.bottom, 32)
+        .padding(.horizontal, 24)
         .tint(T.ink)
         .fitSheet()
         .holdsPanel(which == "backup")
