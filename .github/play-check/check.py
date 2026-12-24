@@ -145,6 +145,27 @@ def privacy():
     assert len(text) > 400, f"the policy looks empty: {text}"
 
 
+def more():
+    """The More sheet, with quick access at its top."""
+    if find("Quick access") is None: press("More", prefix=True)
+    return wait("Quick access")
+
+
+def box(n): return [int(x) for x in re.findall(r"\d+", n.get("bounds"))]
+
+
+def logos():
+    """The two app logos that ship inside the app (shrinking must not drop them)."""
+    fresh()
+    for app in ("JioHotstar", "SonyLIV"):
+        under = box(more())[3]
+        # The first empty place: a button with no words on it.
+        spots = [n for n in nodes() if n.get("clickable") == "true" and not n.get("text") and not n.get("content-desc") and box(n)[1] >= under]
+        tap(spots[0]); shot("apps"); scroll_to(app); time.sleep(2)
+        if find("TV channels", "Add channel") is not None: adb("shell", "input", "keyevent", "4"); time.sleep(2)
+    more(); wait("JioHotstar", prefix=True); wait("SonyLIV", prefix=True); time.sleep(2); shot("logos")
+
+
 def crashes():
     t = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
     open(f"{OUT}/crash.txt", "w").write(t)
@@ -164,6 +185,7 @@ checks = {
     "Unlock sheet": buying,
     "Reviewer page": reviewer,
     "Privacy policy": privacy,
+    "App logos": logos,
     "No crashes": crashes,
 }
 bad = 0
