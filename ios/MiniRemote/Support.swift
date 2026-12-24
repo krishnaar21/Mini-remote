@@ -28,15 +28,21 @@ enum Level: Int, CaseIterable, Comparable {
         return best
     }
 
-    var symbol: String { self == .one ? "cup.and.saucer" : self == .two ? "popcorn" : "gift" }
+    var symbol: String { self == .one ? "hand.draw" : self == .two ? "paintpalette" : "externaldrive" }
     var title: String { self == .one ? "Basic" : self == .two ? "Plus" : "Full" }
-    var text: String {
+    /** One short line, so every row on the unlock sheet is as tall as the next. [level]: what they have already. */
+    func text(from level: Level) -> String {
         switch self {
         case .free: return ""
-        case .one: return "Trackpad, and quick access on the Home page"
-        case .two: return "All of Basic, with Touch, every theme and accent colour"
-        case .five: return "All of Plus, with Backup & restore"
+        case .one: return "Trackpad and home page apps"
+        case .two: return level == .one ? "Adds Touch, themes, colours" : "Basic, Touch, themes, colours"
+        case .five: return level == .two ? "Adds Backup & restore" : "Plus, and Backup & restore"
         }
+    }
+    /** Everything this level opens. */
+    var included: [String] {
+        [(Level.one, "Trackpad control"), (.one, "Quick access on the Home page"), (.two, "Touch control"), (.two, "Every theme"), (.two, "Every accent colour"), (.five, "Backup & restore")]
+            .filter { $0.0 <= self }.map { $0.1 }
     }
 
     static func control(_ c: String) -> Level { c == "trackpad" ? .one : c == "touch" ? .two : .free }
@@ -177,7 +183,10 @@ final class Unlocks: ObservableObject {
     }
 }
 
-/** Settings › Support Mini Remote, and what a locked choice opens ([need]: the least that unlocks it). */
+/**
+ * Settings › Unlock more, and what a locked choice opens ([need]: the least that unlocks it). Once
+ * something is bought it shows their version, what's in it, and the way up.
+ */
 struct SupportSheet: View {
     @ObservedObject private var shop = Unlocks.shared
     let accent: Color
@@ -186,18 +195,39 @@ struct SupportSheet: View {
     var what: String? = nil
 
     var body: some View {
+        let has = shop.level, more = Level.paid.filter { $0 > has && $0 >= need }
         VStack(alignment: .leading, spacing: 12) {
-            SheetTitle(title: what.map { "Unlock \($0)" } ?? (shop.level == .five ? "Thank you" : "Support Mini Remote"), sub: sub).padding(.top, 28)
-            SCard {
-                let shown = Level.paid.filter { $0 >= need }
-                ForEach(shown, id: \.self) { l in
-                    if l != shown.first { SLine() }
-                    row(l)
+            UnlockArt(accent: accent, owned: has != .free).padding(.top, 28)
+            SheetTitle(title: title, sub: sub, center: true)
+            if what == nil && has != .free {
+                SCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(has.included, id: \.self) { t in
+                            HStack(spacing: 12) {
+                                Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(accent).frame(width: 20).accessibilityHidden(true)
+                                Text(t).font(.system(size: 15)).foregroundStyle(T.ink)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 18)
+                }
+                if !more.isEmpty { SHead(text: "Upgrade").padding(.bottom, 4) }
+            }
+            if !more.isEmpty {
+                SCard {
+                    ForEach(more, id: \.self) { l in
+                        if l != more.first { SLine() }
+                        row(l)
+                    }
                 }
             }
             if shop.state == .unavailable { WideButton(title: "Try again", kind: .secondary) { Task { await shop.load() } } }
-            Text(message).font(.system(size: 13)).foregroundStyle(T.sub).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
-            if shop.level != .five {
+            if let message {
+                Text(message).font(.system(size: 13)).foregroundStyle(T.sub).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.horizontal, 6).padding(.top, 2)
+            }
+            if has != .five {
                 Button { Task { await shop.restore() } } label: {
                     ZStack {
                         Text("Restore purchases").font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink).opacity(shop.restoring ? 0 : 1)
@@ -211,47 +241,100 @@ struct SupportSheet: View {
         .task { shop.clearNote(); await shop.load() }
     }
 
-    private var sub: String {
-        if what != nil { return "Pay once and keep it. It also supports the app." }
-        return shop.level == .five ? "Everything is unlocked. Your support keeps the remote free for everyone."
-            : "The remote is free. Pay once to unlock more and support the app."
+    private var title: String {
+        if let what { return "Unlock \(what)" }
+        return shop.level == .free ? "Unlock more" : "Mini Remote \(shop.level.title)"
     }
 
-    private var message: String {
+    private var sub: String {
+        what != nil || shop.level == .free ? "Pay once and keep it. No subscription." : "This is your version. Thank you."
+    }
+
+    private var message: String? {
         if let n = shop.note { return n }
         if shop.state == .unavailable { return "Couldn't reach the App Store. Check your connection and try again." }
+        if shop.level == .five { return nil }
         if shop.pretend { return "Test build: nothing is charged." }
-        return shop.level == .one || shop.level == .two ? "You pay only the difference. Paid once, through Apple. No subscription." : "Paid once, through Apple. No subscription."
+        return shop.level == .free ? nil : "You pay only the difference."
     }
 
     private func row(_ l: Level) -> some View {
-        let owned = shop.level >= l, price = shop.price(l)
+        let price = shop.price(l)
         return HStack(spacing: 14) {
             Image(systemName: l.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(T.ink)
                 .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(T.high)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(l.title).font(.system(size: 17)).foregroundStyle(T.ink)
-                Text(l.text).font(.system(size: 13)).foregroundStyle(T.sub).fixedSize(horizontal: false, vertical: true)
+                Text(l.text(from: shop.level)).font(.system(size: 13)).foregroundStyle(T.sub).lineLimit(1).minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            if owned {
-                Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(accent).frame(minWidth: 44).accessibilityLabel("Unlocked")
-            } else {
-                Button { Task { await shop.buy(l) } } label: {
-                    ZStack {
-                        Text(price ?? "$0.00").font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
-                            .redacted(reason: price == nil ? .placeholder : []).opacity(shop.paying == l ? 0 : 1)
-                        if shop.paying == l { ProgressView().controlSize(.small).tint(T.sheet) }
-                    }
-                    .foregroundStyle(T.sheet).padding(.horizontal, 14).frame(minWidth: 64).frame(height: 36)
-                    .background(Capsule().fill(T.ink))
-                    .frame(height: 44).contentShape(Rectangle())
+            Button { Task { await shop.buy(l) } } label: {
+                ZStack {
+                    Text(price ?? "$0.00").font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+                        .redacted(reason: price == nil ? .placeholder : []).opacity(shop.paying == l ? 0 : 1)
+                    if shop.paying == l { ProgressView().controlSize(.small).tint(T.sheet) }
                 }
-                .buttonStyle(Pressable()).disabled(price == nil || shop.busy)
-                .accessibilityLabel(price.map { "Buy \(l.title), \($0)" } ?? "Loading price")
+                .foregroundStyle(T.sheet).padding(.horizontal, 12).frame(minWidth: 72).frame(height: 36)
+                .background(Capsule().fill(T.ink))
+                .frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(Pressable()).disabled(price == nil || shop.busy)
+            .accessibilityLabel(price.map { "Buy \(l.title), \($0)" } ?? "Loading price")
+        }
+        .padding(.horizontal, 16).frame(minHeight: 72)
+    }
+}
+
+/**
+ * Three small remotes fanned out: the dial in Dark, the trackpad in Navy and Touch in Light, so it
+ * shows what the unlocks change. [owned] adds a tick. The twin of Android's UnlockArt.
+ */
+struct UnlockArt: View {
+    let accent: Color
+    var owned = false
+    private enum Pad { case dial, trackpad, touch }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let glow = Gradient(colors: [accent.opacity(0.16), accent.opacity(0)])
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 105, y: c.y - 105, width: 210, height: 210)), with: .radialGradient(glow, center: c, startRadius: 0, endRadius: 105))
+            remote(ctx, CGPoint(x: c.x - 50, y: c.y + 8), 112, -12, Palettes.navy, .trackpad)
+            remote(ctx, CGPoint(x: c.x + 50, y: c.y + 8), 112, 12, Palettes.light, .touch)
+            remote(ctx, c, 136, 0, Palettes.dark, .dial)
+            if owned {
+                let b = CGPoint(x: c.x + 30, y: c.y + 58)
+                ctx.fill(circle(b, 15), with: .color(T.sheet)); ctx.fill(circle(b, 12), with: .color(T.ink))
+                var tick = Path(); tick.move(to: CGPoint(x: b.x - 5, y: b.y + 0.5)); tick.addLine(to: CGPoint(x: b.x - 1.5, y: b.y + 4)); tick.addLine(to: CGPoint(x: b.x + 5, y: b.y - 3.5))
+                ctx.stroke(tick, with: .color(T.sheet), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(width: 240, height: 152).frame(maxWidth: .infinity).allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private func circle(_ c: CGPoint, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)) }
+
+    /** One remote, [h] tall, drawn around its own middle. */
+    private func remote(_ base: GraphicsContext, _ at: CGPoint, _ h: CGFloat, _ turn: Double, _ p: Palette, _ pad: Pad) {
+        var ctx = base
+        ctx.translateBy(x: at.x, y: at.y); ctx.rotate(by: .degrees(turn))
+        let w = h * 0.52
+        let body = Path(roundedRect: CGRect(x: -w / 2, y: -h / 2, width: w, height: h), cornerRadius: w * 0.24, style: .continuous)
+        ctx.fill(body, with: .color(Color(hex: p.bg)))
+        ctx.stroke(body, with: .color(Color(hex: p.highest)), lineWidth: 1.2)
+        let high = GraphicsContext.Shading.color(Color(hex: p.high)), highest = GraphicsContext.Shading.color(Color(hex: p.highest))
+        let mid = CGPoint(x: 0, y: -h * 0.13)
+        switch pad {
+        case .dial:
+            ctx.fill(circle(mid, w * 0.36), with: high); ctx.fill(circle(mid, w * 0.15), with: highest)
+        case .trackpad:
+            ctx.fill(Path(roundedRect: CGRect(x: -w * 0.36, y: mid.y - w * 0.36, width: w * 0.72, height: w * 0.72), cornerRadius: w * 0.16, style: .continuous), with: high)
+            ctx.fill(circle(mid, w * 0.07), with: highest)
+        case .touch:
+            ctx.fill(Path(roundedRect: CGRect(x: -w * 0.36, y: -h * 0.36, width: w * 0.72, height: h * 0.54), cornerRadius: w * 0.16, style: .continuous), with: high)
+        }
+        for i in -1...1 { ctx.fill(circle(CGPoint(x: CGFloat(i) * w * 0.25, y: h * 0.27), w * 0.085), with: high) }
+        ctx.fill(Path(roundedRect: CGRect(x: -w * 0.16, y: h * 0.38, width: w * 0.32, height: w * 0.055), cornerRadius: w * 0.03), with: .color(accent))
     }
 }

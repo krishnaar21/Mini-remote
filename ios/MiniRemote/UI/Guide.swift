@@ -31,13 +31,13 @@ struct GesturesPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 columns {
                     VStack(alignment: .leading, spacing: 0) {
-                        SectionTitle(text: "One finger")
+                        head("One finger", first: true)
                         Card { rows(ONE) }
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        SectionTitle(text: "Two fingers")
+                        head("Two fingers", first: vertical == .compact)
                         Card { rows(trackpad ? TWO : TWO.filter { $0.demo != .twoDouble }) }
-                        SectionTitle(text: "Ring")
+                        head("Ring")
                         Card { rows(RING) }
                     }
                 }
@@ -49,6 +49,9 @@ struct GesturesPage: View {
         .background(T.sheet.ignoresSafeArea())
         .navigationTitle("Gestures").navigationBarTitleDisplayMode(.inline)
     }
+
+    /** As on Settings and What's new: moved in, so it lines up with the inside of the rounded card. */
+    private func head(_ t: String, first: Bool = false) -> some View { SHead(text: t).padding(.top, first ? 0 : 18).padding(.bottom, 18) }
 
     @ViewBuilder private func rows(_ l: [Move]) -> some View {
         ForEach(Array(l.enumerated()), id: \.1.id) { i, m in
