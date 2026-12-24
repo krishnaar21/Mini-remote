@@ -31,6 +31,7 @@ On Android / Google TV, the Assistant screen works like the mic on the TV's own 
 ## The iPhone version
 The iPhone app works the same way, with these differences:
 - Pairing keys are kept in the iPhone's Keychain, on that device only. They are never synced or backed up.
+- Quick access items and settings are part of the iPhone's own backup (iCloud or computer), if you have that turned on. TVs and pairing keys are not.
 - App logos come only from the apps' own websites. It doesn't contact Simple Icons or GitHub, and updates come through Apple.
 - Voice search uses Apple's speech recognition, on the iPhone where possible (otherwise through Apple's servers, under Apple's privacy policy).
 - Purchases are optional and go through Apple, with your Apple Account. The app sees only what you've unlocked, never your name or how you paid.
