@@ -8,14 +8,14 @@
       "internalID": "6E1B0C61",
       "localizations": [
         {
-          "description": "A one-time tip",
-          "displayName": "Small tip",
+          "description": "Trackpad and quick access on Home",
+          "displayName": "Basic",
           "locale": "en_US"
         }
       ],
-      "productID": "com.krishna.miniremote.tip1",
-      "referenceName": "Small tip",
-      "type": "Consumable"
+      "productID": "com.krishna.miniremote.unlock1",
+      "referenceName": "Basic unlock",
+      "type": "NonConsumable"
     },
     {
       "displayPrice": "2.00",
@@ -23,14 +23,14 @@
       "internalID": "6E1B0C62",
       "localizations": [
         {
-          "description": "A one-time tip",
-          "displayName": "Medium tip",
+          "description": "Basic, Touch, themes and accents",
+          "displayName": "Plus",
           "locale": "en_US"
         }
       ],
-      "productID": "com.krishna.miniremote.tip2",
-      "referenceName": "Medium tip",
-      "type": "Consumable"
+      "productID": "com.krishna.miniremote.unlock2",
+      "referenceName": "Plus unlock",
+      "type": "NonConsumable"
     },
     {
       "displayPrice": "5.00",
@@ -38,14 +38,14 @@
       "internalID": "6E1B0C65",
       "localizations": [
         {
-          "description": "A one-time tip",
-          "displayName": "Large tip",
+          "description": "Plus, Backup and restore",
+          "displayName": "Full",
           "locale": "en_US"
         }
       ],
-      "productID": "com.krishna.miniremote.tip5",
-      "referenceName": "Large tip",
-      "type": "Consumable"
+      "productID": "com.krishna.miniremote.unlock5",
+      "referenceName": "Full unlock",
+      "type": "NonConsumable"
     }
   ],
   "settings": {},

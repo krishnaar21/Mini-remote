@@ -173,7 +173,7 @@ struct ContentView: View {
             if !toured { showDevices = false; showMore = false; showKeys = false; showSleep = false; apps = nil; keyPage = 0 }
         }
         .onAppear {
-            Tips.shared.watch()
+            Unlocks.shared.watch()
             IntentInbox.shared.model = vm
             if let f = IntentInbox.shared.pending { IntentInbox.shared.pending = nil; f(vm) }
         }

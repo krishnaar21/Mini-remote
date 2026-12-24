@@ -69,6 +69,7 @@ struct HomeView: View {
         let now = CACurrentMediaTime()
         if now - lastTwoTap < 0.45 {
             lastTwoTap = 0
+            if vm.settings.controlStyle == "dial" && Unlocks.shared.level < Level.control("trackpad") { vm.say("Unlock Trackpad in Settings › Control"); return }
             var s = vm.settings
             s.controlStyle = s.controlStyle == "trackpad" ? "dial" : "trackpad"
             vm.update(s)

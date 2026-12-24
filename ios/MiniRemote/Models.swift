@@ -86,7 +86,7 @@ struct Settings: Codable, Equatable {
     /** Open the typing sheet by itself when the TV focuses a text box (Android TV). */
     var autoKeyboard = true
     /** Where quick access lives: "home" (pages of circles) or "more" (top of More). */
-    var appsIn = "home"
+    var appsIn = "more"
     /** Close TV menus opened from here with Back after 10 s without use. */
     var autoClose = true
     /** "auto" (follows the iPhone), "dark", "light" or "navy". */

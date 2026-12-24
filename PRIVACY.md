@@ -17,8 +17,8 @@ Nothing is backed up to the cloud or copied to a new phone. Use **Settings › P
 - **GitHub** (github.com), to check for and download app updates, when Automatic updates is on.
 - **Simple Icons** (cdn.simpleicons.org), to download app logos, when App logos is on. Only the app's name (for example "netflix") is requested.
 
-## Tips (iPhone)
-Tips are optional and go through Apple, with your Apple Account, under Apple's privacy policy. The app never sees your name or how you paid.
+## Purchases (iPhone)
+Purchases are optional and go through Apple, with your Apple Account, under Apple's privacy policy. The app sees only what you've unlocked, never your name or how you paid.
 
 ## Voice search
 Voice search uses your phone's speech recognition service (for example, Google's). That service turns your speech into text under its own privacy policy. Mini Remote receives only the text and sends it to your TV. The app never records audio itself and has no microphone permission.

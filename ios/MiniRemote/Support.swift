@@ -2,19 +2,73 @@ import StoreKit
 import SwiftUI
 
 /**
- * Tips: the app is free with everything in it, and Settings › Support takes an optional $1, $2 or $5
- * through Apple. Nothing is unlocked. Prices come from the App Store, already in the buyer's currency.
+ * What's paid for. The remote is free (the dial, quick access in More, the Dark theme in red); three
+ * one-time purchases open the rest, each with everything in the ones before it:
+ * 1: Trackpad, quick access on the Home page. 2: Touch, every theme and accent. 5: Backup & restore.
  */
+enum Level: Int, CaseIterable, Comparable {
+    case free = 0, one = 1, two = 2, five = 5
+    static func < (a: Level, b: Level) -> Bool { a.rawValue < b.rawValue }
+
+    static let paid: [Level] = [.one, .two, .five]
+    var id: String { "com.krishna.miniremote.unlock\(rawValue)" }
+    static func of(id: String) -> Level? { paid.first { $0.id == id } }
+
+    var symbol: String { self == .one ? "cup.and.saucer" : self == .two ? "popcorn" : "gift" }
+    var title: String { self == .one ? "Basic" : self == .two ? "Plus" : "Full" }
+    var text: String {
+        switch self {
+        case .free: return ""
+        case .one: return "Trackpad, and quick access on the Home page"
+        case .two: return "All of Basic, with Touch, every theme and accent colour"
+        case .five: return "All of Plus, with Backup & restore"
+        }
+    }
+
+    static func control(_ c: String) -> Level { c == "trackpad" ? .one : c == "touch" ? .two : .free }
+    static func appsIn(_ a: String) -> Level { a == "more" ? .free : .one }
+    static func theme(_ t: String) -> Level { t == Settings().theme ? .free : .two }
+    static func accent(_ hex: String) -> Level { hex.caseInsensitiveCompare(Settings().accentHex) == .orderedSame ? .free : .two }
+    static let backup = Level.five
+}
+
+extension Settings {
+    /** As the remote runs with this level: anything not paid for goes back to the free choice. */
+    func allowed(_ level: Level) -> Settings {
+        var s = self
+        let free = Settings()
+        if Level.control(controlStyle) > level { s.controlStyle = free.controlStyle }
+        if Level.appsIn(appsIn) > level { s.appsIn = free.appsIn }
+        if Level.theme(theme) > level { s.theme = free.theme }
+        if Level.accent(accentHex) > level { s.accentHex = free.accentHex }
+        return s
+    }
+
+    /**
+     * What to save when the settings in use change to [new]: a choice that's locked for now, and wasn't
+     * touched, is kept, so it comes back once it's paid for (or a purchase is restored).
+     */
+    func keeping(_ new: Settings, inUse: Settings) -> Settings {
+        var s = new
+        if new.controlStyle == inUse.controlStyle { s.controlStyle = controlStyle }
+        if new.appsIn == inUse.appsIn { s.appsIn = appsIn }
+        if new.theme == inUse.theme { s.theme = theme }
+        if new.accentHex == inUse.accentHex { s.accentHex = accentHex }
+        return s
+    }
+}
+
+/** The purchases, through Apple. Prices come from the App Store, already in the buyer's currency. */
 @MainActor
-final class Tips: ObservableObject {
-    static let shared = Tips()
-    static let ids = ["com.krishna.miniremote.tip1", "com.krishna.miniremote.tip2", "com.krishna.miniremote.tip5"]
+final class Unlocks: ObservableObject {
+    static let shared = Unlocks()
 
     enum State: Equatable { case loading, ready, unavailable }
+    /** Starts as it was last time, so the remote doesn't change its look while Apple is asked. */
+    @Published private(set) var level = Level(rawValue: UserDefaults.standard.integer(forKey: "level")) ?? .free
     @Published private(set) var state: State = .loading
-    /** The tip being paid for. */
-    @Published private(set) var paying: String?
-    @Published private(set) var thanked = false
+    @Published private(set) var paying: Level?
+    @Published private(set) var restoring = false
     /** What went wrong, or what it's waiting for. */
     @Published private(set) var note: String?
     @Published private var products: [String: Product] = [:]
@@ -22,27 +76,44 @@ final class Tips: ObservableObject {
     @Published private(set) var pretend = false
     private var updates: Task<Void, Never>?
 
-    /** As the App Store writes it where the buyer is: $2.00, ₹199.00, 1,99 €. */
-    func price(_ id: String) -> String? {
-        products[id]?.displayPrice ?? (pretend ? "$\(id.last ?? "1").00" : nil)
-    }
+    var busy: Bool { paying != nil || restoring }
 
-    /** From launch: finishes tips that arrive later (Ask to Buy, or the app closed while paying). */
+    /** As the App Store writes it where the buyer is: $2.00, ₹199.00, 1,99 €. */
+    func price(_ l: Level) -> String? { products[l.id]?.displayPrice ?? (pretend ? "$\(l.rawValue).00" : nil) }
+
+    /** From launch: what's been bought, and changes that arrive later (Ask to Buy, refunds, another iPhone). */
     func watch() {
         guard updates == nil else { return }
+        #if DEBUG
+        // Screenshot runs have everything open, or the level in SHOT_LEVEL.
+        let env = ProcessInfo.processInfo.environment
+        if env["SHOT"] != nil { pretend = true; level = Level(rawValue: Int(env["SHOT_LEVEL"] ?? "5") ?? 5) ?? .five; state = .ready; return }
+        #endif
         updates = Task { [weak self] in
             for await r in Transaction.updates {
-                guard case .verified(let t) = r, Self.ids.contains(t.productID) else { continue }
-                await t.finish()
-                if t.revocationDate == nil { self?.thanked = true; self?.note = nil }
+                if case .verified(let t) = r { await t.finish() }
+                await self?.refresh()
             }
         }
+        Task { await load(); await refresh() }
+    }
+
+    func refresh() async {
+        var best = Level.free
+        #if DEBUG
+        if pretend { best = Level(rawValue: UserDefaults.standard.integer(forKey: "pretend.level")) ?? .free }
+        #endif
+        for await r in Transaction.currentEntitlements {
+            if case .verified(let t) = r, t.revocationDate == nil, let l = Level.of(id: t.productID) { best = max(best, l) }
+        }
+        if best != level { level = best }
+        UserDefaults.standard.set(best.rawValue, forKey: "level")
     }
 
     /** Asked each time the sheet opens, so a change of App Store country shows. */
     func load() async {
         if products.isEmpty && !pretend { state = .loading }
-        let l = (try? await Product.products(for: Self.ids)) ?? []
+        let l = (try? await Product.products(for: Level.paid.map(\.id))) ?? []
         if !l.isEmpty { products = Dictionary(uniqueKeysWithValues: l.map { ($0.id, $0) }); pretend = false }
         #if DEBUG
         if products.isEmpty { pretend = true }
@@ -51,70 +122,116 @@ final class Tips: ObservableObject {
     }
 
     /** A sheet opened afresh doesn't start with the last one's message. */
-    func reset() { if paying == nil { thanked = false; note = nil } }
+    func clearNote() { if !busy { note = nil } }
 
-    func pay(_ id: String) async {
-        guard paying == nil else { return }
-        paying = id; note = nil; thanked = false
+    func buy(_ l: Level) async {
+        guard !busy else { return }
+        paying = l; note = nil
         defer { paying = nil }
-        if pretend { thanked = true; return }
-        guard let p = products[id] else { return }
+        #if DEBUG
+        if pretend {
+            level = max(level, l)
+            UserDefaults.standard.set(level.rawValue, forKey: "pretend.level")
+            return
+        }
+        #endif
+        guard let p = products[l.id] else { return }
         do {
             switch try await p.purchase() {
-            case .success(.verified(let t)): await t.finish(); thanked = true
-            case .success(.unverified): note = "Apple couldn't confirm this payment."
-            case .pending: note = "Waiting for approval. Nothing is charged until then."
+            case .success(.verified(let t)): await t.finish(); await refresh()
+            case .success(.unverified): note = "Apple couldn't confirm this payment. Try Restore purchases."
+            case .pending: note = "Waiting for approval. It unlocks by itself once it's approved."
             case .userCancelled: break
             @unknown default: break
             }
         } catch { note = "The payment didn't go through. Try again." }
     }
+
+    /** Bought before, on this or another iPhone with the same Apple Account. */
+    func restore() async {
+        guard !busy else { return }
+        restoring = true; note = nil
+        defer { restoring = false }
+        do { try await AppStore.sync() } catch StoreKitError.userCancelled { return } catch { note = "Couldn't reach the App Store. Check your connection and try again."; return }
+        await refresh()
+        note = level == .free ? "No purchases found for this Apple Account." : "Purchases restored."
+    }
 }
 
-/** Settings › Support Mini Remote. */
+/** Settings › Support Mini Remote, and what a locked choice opens ([need]: the least that unlocks it). */
 struct SupportSheet: View {
-    @ObservedObject private var tips = Tips.shared
+    @ObservedObject private var shop = Unlocks.shared
     let accent: Color
-    private static let look: [(symbol: String, word: String)] = [("cup.and.saucer", "Small tip"), ("popcorn", "Medium tip"), ("gift", "Large tip")]
+    var need: Level = .free
+    /** What was tapped ("Touch"). */
+    var what: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SheetTitle(title: tips.thanked ? "Thank you" : "Support Mini Remote",
-                       sub: tips.thanked ? "Your support keeps Mini Remote free for everyone." : "Mini Remote is free, with everything in it. If it's useful to you, you can leave a tip.").padding(.top, 28)
-            if tips.state == .unavailable {
-                WideButton(title: "Try again", kind: .secondary) { Task { await tips.load() } }
-            } else {
-                HStack(spacing: 10) { ForEach(0..<3, id: \.self) { tile($0) } }
+            SheetTitle(title: what.map { "Unlock \($0)" } ?? (shop.level == .five ? "Thank you" : "Support Mini Remote"), sub: sub).padding(.top, 28)
+            SCard {
+                let shown = Level.paid.filter { $0 >= need }
+                ForEach(shown, id: \.self) { l in
+                    if l != shown.first { SLine() }
+                    row(l)
+                }
             }
-            Text(message).font(.system(size: 13)).foregroundStyle(T.sub).frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+            if shop.state == .unavailable { WideButton(title: "Try again", kind: .secondary) { Task { await shop.load() } } }
+            Text(message).font(.system(size: 13)).foregroundStyle(T.sub).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
+            if shop.level != .five {
+                Button { Task { await shop.restore() } } label: {
+                    ZStack {
+                        Text("Restore purchases").font(.system(size: 15, weight: .medium)).foregroundStyle(T.ink).opacity(shop.restoring ? 0 : 1)
+                        if shop.restoring { ProgressView().tint(T.ink) }
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Pressable()).disabled(shop.busy)
+            }
         }
-        .task { tips.reset(); await tips.load() }
+        .task { shop.clearNote(); await shop.load() }
+    }
+
+    private var sub: String {
+        if what != nil { return "Pay once and keep it. It also supports the app." }
+        return shop.level == .five ? "Everything is unlocked. Your support keeps the remote free for everyone."
+            : "The remote is free. Pay once to unlock more and support the app."
     }
 
     private var message: String {
-        if tips.state == .unavailable { return "Couldn't reach the App Store. Check your connection and try again." }
-        return tips.note ?? (tips.pretend ? "Test build: nothing is charged." : "Paid once, through Apple. It doesn't repeat or unlock anything.")
+        if let n = shop.note { return n }
+        if shop.state == .unavailable { return "Couldn't reach the App Store. Check your connection and try again." }
+        return shop.pretend ? "Test build: nothing is charged." : "Paid once, through Apple. No subscription."
     }
 
-    private func tile(_ i: Int) -> some View {
-        let id = Tips.ids[i], price = tips.price(id)
-        return Button { Task { await tips.pay(id) } } label: {
-            VStack(spacing: 8) {
-                Image(systemName: Self.look[i].symbol).font(.system(size: 22, weight: .medium)).foregroundStyle(accent).frame(height: 28)
-                ZStack {
-                    // Long prices (Rp 29.000) shrink to stay on one line.
-                    Text(price ?? "$0.00").font(.system(size: 18, weight: .semibold)).foregroundStyle(T.ink).lineLimit(1).minimumScaleFactor(0.6)
-                        .redacted(reason: price == nil ? .placeholder : []).opacity(tips.paying == id ? 0 : 1)
-                    if tips.paying == id { ProgressView().tint(T.ink) }
-                }
-                Text(Self.look[i].word).font(.system(size: 13)).foregroundStyle(T.sub).lineLimit(1).minimumScaleFactor(0.8)
+    private func row(_ l: Level) -> some View {
+        let owned = shop.level >= l, price = shop.price(l)
+        return HStack(spacing: 14) {
+            Image(systemName: l.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(T.ink)
+                .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(T.high)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(l.title).font(.system(size: 17)).foregroundStyle(T.ink)
+                Text(l.text).font(.system(size: 13)).foregroundStyle(T.sub).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 116)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            if owned {
+                Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(accent).frame(minWidth: 44).accessibilityLabel("Unlocked")
+            } else {
+                Button { Task { await shop.buy(l) } } label: {
+                    ZStack {
+                        Text(price ?? "$0.00").font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+                            .redacted(reason: price == nil ? .placeholder : []).opacity(shop.paying == l ? 0 : 1)
+                        if shop.paying == l { ProgressView().controlSize(.small).tint(T.sheet) }
+                    }
+                    .foregroundStyle(T.sheet).padding(.horizontal, 14).frame(minWidth: 64).frame(height: 36)
+                    .background(Capsule().fill(T.ink))
+                    .frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Pressable()).disabled(price == nil || shop.busy)
+                .accessibilityLabel(price.map { "Buy \(l.title), \($0)" } ?? "Loading price")
+            }
         }
-        .buttonStyle(Pressable())
-        .disabled(price == nil || tips.paying != nil)
-        .accessibilityLabel(price.map { "\(Self.look[i].word), \($0)" } ?? "Loading price")
+        .padding(.horizontal, 16).padding(.vertical, 14)
     }
 }

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -80,8 +81,13 @@ final class RemoteModel: ObservableObject {
     private var volTask: Task<Void, Never>?
     private var redials = 0
 
+    /** The settings as saved. [settings] is what the remote uses: these, less anything not paid for (see Support). */
+    private var chosen: Settings
+    private var paid: AnyCancellable?
+
     init() {
-        settings = store.loadSettings()
+        chosen = store.loadSettings()
+        settings = chosen.allowed(Unlocks.shared.level)
         devices = store.loadDevices()
         activeId = store.activeId
         shortcuts = store.loadShortcuts()
@@ -124,6 +130,12 @@ final class RemoteModel: ObservableObject {
                     if !warned { warned = true; self.say((error as? UserFacing)?.message ?? "Couldn't type") }
                 }
             }
+        }
+        // Paid for, restored or refunded: the choices it covers come (back) into use at once.
+        paid = Unlocks.shared.$level.dropFirst().sink { [weak self] l in
+            guard let self else { return }
+            let s = self.chosen.allowed(l)
+            if s != self.settings { self.settings = s }
         }
         if let d = active { connect(d) }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -845,8 +857,9 @@ final class RemoteModel: ObservableObject {
     /* ---------------------------------------------------------- settings */
 
     func update(_ s: Settings) {
-        settings = s
-        store.saveSettings(s)
+        chosen = chosen.keeping(s, inUse: settings)
+        settings = chosen.allowed(Unlocks.shared.level)
+        store.saveSettings(chosen)
         applyFeel()
         UIApplication.shared.isIdleTimerDisabled = s.keepAwake
     }
@@ -869,7 +882,8 @@ final class RemoteModel: ObservableObject {
         forgetAllTvs()
         store.clearAll()
         shortcuts = []
-        settings = Settings(); applyFeel()
+        chosen = Settings(); settings = chosen; applyFeel()
+        Task { await Unlocks.shared.refresh() }
         Trace.shared.discard()
         Logos.clear()
         say("All data erased")
@@ -1270,7 +1284,7 @@ extension RemoteModel {
     func exportProfile() -> Data {
         struct Profile: Encodable { let version = 1; let settings: Settings; let shortcuts: [Shortcut] }
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return (try? enc.encode(Profile(settings: settings, shortcuts: shortcuts))) ?? Data()
+        return (try? enc.encode(Profile(settings: chosen, shortcuts: shortcuts))) ?? Data()
     }
 
     func importProfile(_ data: Data) {
