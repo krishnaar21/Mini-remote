@@ -226,7 +226,10 @@ fun AppShell(vm: RemoteVM, onUpdate: () -> Unit = {}) {
             "locklook" -> { vm.unlocks.preview(0); Shot.openSetting = "look"; sheet = Page.Settings }
             "freesettings" -> { vm.unlocks.preview(0); sheet = Page.Settings }
             "log" -> { vm.startLog(); Shot.openSetting = "log"; sheet = Page.Settings }
-            "news" -> { Shot.openSetting = "news"; sheet = Page.Settings }
+            "news" -> sheet = Page.News
+            "unlockbasic" -> { vm.unlocks.preview(1); sheet = Page.Settings }
+            "unlockfull" -> { vm.unlocks.preview(5); Shot.openSetting = "unlock"; sheet = Page.Settings }
+            "unlocktouch" -> { vm.unlocks.preview(2); Shot.openSetting = "unlock"; sheet = Page.Settings }
             "keys" -> keys = true
             else -> return@LaunchedEffect // "sleep" and "power" are opened by the screens that own them
         }

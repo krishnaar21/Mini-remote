@@ -10,7 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -57,11 +59,12 @@ private val RING = listOf(Move(Demo.RING, "Volume ring", "On the dial, turn a fi
 internal fun GesturesPage(accent: Color, trackpad: Boolean = true) {
     // Switching to the trackpad is only shown when it's unlocked.
     val two = if (trackpad) TWO else TWO.filter { it.demo != Demo.TWO_DOUBLE }
-    SectionTitle("One finger")
+    // Headings as on Settings and What's new: moved in, to line up with the inside of the rounded card.
+    SetHead("One finger", first = true); Spacer(Modifier.height(6.dp))
     Group { ONE.forEachIndexed { i, m -> GestureRow(m, accent, last = i == ONE.lastIndex) } }
-    SectionTitle("Two fingers")
+    SetHead("Two fingers"); Spacer(Modifier.height(6.dp))
     Group { two.forEachIndexed { i, m -> GestureRow(m, accent, last = i == two.lastIndex) } }
-    SectionTitle("Ring")
+    SetHead("Ring"); Spacer(Modifier.height(6.dp))
     Group { RING.forEach { GestureRow(it, accent, last = true) } }
     Hint("The same moves work in every control style. The ring is on the dial only.", top = 10)
 }

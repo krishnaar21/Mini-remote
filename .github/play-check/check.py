@@ -27,8 +27,15 @@ def shot(name):
 def nodes():
     adb("shell", "rm", "-f", "/sdcard/ui.xml")
     adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", t=40)
-    try: return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+    try: found = list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
     except ET.ParseError: return []
+    # A slow emulator can say its own home screen isn't responding, which covers the app.
+    # If it is ever Mini Remote that hangs, leave the message up so the check fails.
+    texts = [n.get("text") or "" for n in found]
+    if any(t.endswith("isn't responding") and not t.startswith("Mini Remote") for t in texts):
+        tap(next(n for n in found if n.get("text") == "Wait"))
+        return []
+    return found
 
 
 def find(*want, prefix=False):
@@ -137,7 +144,7 @@ def reviewer():
     for _ in range(5): adb("shell", "input", "keyevent", "67")
     field(CODE); press("Open everything"); time.sleep(2); shot("reviewer-in")
     for _ in range(8):
-        if find("Your unlocks") is not None: return
+        if find("Mini Remote Full") is not None: return
         adb("shell", "input", "swipe", "540", "900", "540", "1700", "400"); time.sleep(1.5)
     raise AssertionError("the code didn't open everything")
 
