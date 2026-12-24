@@ -237,7 +237,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
 
     // In groups under grey headings, as on iOS. (The profile lives on in backups, not here.)
     if (u.sells) SetCard(Modifier.padding(bottom = 24.dp)) {
-        SetRow(Ico.LOCK, SetTint.yellow, "Unlock more", com.krishna.miniremote.Tier.of(u.level)?.label ?: "Free") { open = "unlock" }
+        SetRow(Ico.LOCK, SetTint.yellow, if (u.level >= com.krishna.miniremote.Tier.FULL.level) "Your unlocks" else "Unlock more", com.krishna.miniremote.Tier.of(u.level)?.label ?: "Free") { open = "unlock" }
     }
     SetHead("Remote", first = true)
     SetCard {

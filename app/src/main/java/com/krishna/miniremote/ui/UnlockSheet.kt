@@ -111,7 +111,7 @@ private fun TierCard(u: Unlocks, t: Tier, accent: Color, selected: Boolean, onPi
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(t.label, color = T.Ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
             val before = Tier.entries.getOrNull(t.ordinal - 1)
-            Text((if (before != null) "Everything in ${before.label}, plus " else "") + t.adds.mapIndexed { i, x -> if (i == 0 && before == null) x.what else x.what.replaceFirstChar { it.lowercase() } }.joinToString(", "),
+            Text((if (before != null) "Everything in ${before.label}, with " else "") + t.adds.mapIndexed { i, x -> if (i == 0 && before == null) x.what else x.what.replaceFirstChar { it.lowercase() } }.joinToString(", "),
                 color = T.Dim, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
         }
         if (owned) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
