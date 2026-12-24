@@ -22,7 +22,9 @@ targets:
       properties:
         CFBundleDisplayName: Mini Remote
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # Upright only on iPhone until landscape is released (Later.landscape in Models.swift): then add
+        # UIInterfaceOrientationLandscapeLeft and UIInterfaceOrientationLandscapeRight. iPad apps have to turn.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Voice mode in Search, and holding OK to talk to your TV, use the microphone only while listening.

@@ -541,14 +541,17 @@ private struct SettingsPage: View {
             row("square.grid.2x2", "Quick access", s.appsIn == "more" ? "More sheet" : "Home page") { open = "apps" }
             SLine()
             row("hand.tap", "Gestures") { path.append(.gestures) }
-            SLine()
-            row("rectangle.landscape.rotate", "Landscape layout", s.hand == "left" ? "Left hand" : "Right hand") { open = "hand" }
+            if Later.landscape {
+                SLine()
+                row("rectangle.landscape.rotate", "Landscape layout", s.hand == "left" ? "Left hand" : "Right hand") { open = "hand" }
+            }
         }
         let tv = SCard {
-            row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" }
-            SLine()
-            row("speaker.wave.2", "Touch & sound", feel.isEmpty ? "Off" : feel) { open = "feel" }
+            if Later.tvControls { row("tv", "TV controls", "\([s.autoKeyboard, s.autoClose].filter { $0 }.count) of 2 on") { open = "tv" } }
+            if Later.tvControls && Later.touchSound { SLine() }
+            if Later.touchSound { row("speaker.wave.2", "Touch & sound", feel.isEmpty ? "Off" : feel) { open = "feel" } }
         }
+        let showTV = Later.tvControls || Later.touchSound
         let look = SCard {
             row("paintpalette", "Appearance", "\(Palettes.of(s.theme).label) · \(ACCENTS.first { $0.1.caseInsensitiveCompare(s.accentHex) == .orderedSame }?.0 ?? "Custom")") { open = "look" }
             SLine()
@@ -564,11 +567,11 @@ private struct SettingsPage: View {
             VStack(spacing: 18) {
                 if side {
                     pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
-                    pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look }
+                    if showTV { pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look } } else { SHead(text: "Look"); look }
                     SCard { support; SLine(); about }.padding(.top, 14)
                 } else {
                     SHead(text: "Remote"); remote
-                    SHead(text: "TV"); tv
+                    if showTV { SHead(text: "TV"); tv }
                     SHead(text: "Look"); look
                     SHead(text: "Data & help")
                     SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); support; SLine(); about }
