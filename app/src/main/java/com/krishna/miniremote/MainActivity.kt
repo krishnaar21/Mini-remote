@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Outside.hide(this)
         vm.maybeCheckForUpdate()
+        vm.unlocks.refresh()
         vm.autoConnect()
         vm.btResume()
     }
