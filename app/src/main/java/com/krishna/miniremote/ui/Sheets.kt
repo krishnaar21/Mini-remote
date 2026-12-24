@@ -134,6 +134,7 @@ sealed interface Page {
     data object Privacy : Page
     data object Policy : Page
     data object Gestures : Page
+    data object News : Page
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,13 +202,17 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                     Header("Gestures", ::back, back = ::back)
                     Body { GesturesPage(accent, vm.unlocks.has(com.krishna.miniremote.Paid.TRACKPAD)) }
                 }
+                Page.News -> {
+                    Header("What's new", ::back, back = ::back)
+                    Body(side = 20.dp) { NewsPage() }
+                }
                 Page.Licenses -> {
                     Header("Licences", ::back, back = ::back)
                     Body { LicensesPage() }
                 }
                 Page.Settings -> {
                     Header("Settings", onClose, back = if (canBack) ::back else null)
-                    Body(side = 20.dp) { SettingsPage(vm, accent, manage = null, openLicenses = { go(Page.Licenses) }, openPrivacy = { go(Page.Privacy) }, openGestures = { go(Page.Gestures) }) }
+                    Body(side = 20.dp) { SettingsPage(vm, accent, manage = null, openLicenses = { go(Page.Licenses) }, openPrivacy = { go(Page.Privacy) }, openGestures = { go(Page.Gestures) }, openNews = { go(Page.News) }) }
                 }
             }
         }

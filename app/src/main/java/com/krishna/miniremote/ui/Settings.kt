@@ -122,7 +122,7 @@ internal fun SheetTitle(title: String, sub: String? = null, modifier: Modifier =
 /** A sheet opened from a settings row: title on the left, its rows on a card. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SetSheet(title: String, sub: String?, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SetSheet(title: String, sub: String?, onClose: () -> Unit, art: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val st = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     AppSheet(
         onDismissRequest = onClose, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
@@ -132,7 +132,9 @@ internal fun SetSheet(title: String, sub: String?, onClose: () -> Unit, content:
         val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp -
             androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - 28.dp
         Column(Modifier.heightIn(max = maxH).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
-            SheetTitle(title, sub, Modifier.padding(top = 12.dp, bottom = 2.dp))
+            // A picture goes above the title, and then both sit in the middle.
+            art?.let { Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { it() } }
+            SheetTitle(title, sub, Modifier.padding(top = 12.dp, bottom = 2.dp), center = art != null)
             content()
         }
     }
@@ -223,7 +225,7 @@ internal object SetTint {
 }
 
 @Composable
-internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, openLicenses: (() -> Unit)? = null, openPrivacy: (() -> Unit)? = null, openGestures: (() -> Unit)? = null) {
+internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, openLicenses: (() -> Unit)? = null, openPrivacy: (() -> Unit)? = null, openGestures: (() -> Unit)? = null, openNews: () -> Unit = {}) {
     val s = vm.settings
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf<String?>(null) }
@@ -241,7 +243,10 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
 
     // In groups under grey headings, as on iOS. (The profile lives on in backups, not here.)
     if (u.sells) SetCard(Modifier.padding(bottom = 24.dp)) {
-        SetRow(Ico.LOCK, SetTint.yellow, if (u.level >= com.krishna.miniremote.Tier.FULL.level) "Your unlocks" else "Unlock more", com.krishna.miniremote.Tier.of(u.level)?.label ?: "Free") { open = "unlock" }
+        // On its own at the top: what can be unlocked, then the version they have.
+        val has = com.krishna.miniremote.Tier.of(u.level)
+        SetRow(if (has == null) Ico.LOCK else Ico.CHECK, SetTint.yellow, if (has == null) "Unlock more" else "Mini Remote ${has.label}",
+            sub = when (has) { null -> "Trackpad, themes, backup and more"; com.krishna.miniremote.Tier.FULL -> "Everything is unlocked"; else -> "Your version, and how to upgrade" }) { open = "unlock" }
     }
     SetHead("Remote", first = true)
     SetCard {
@@ -282,7 +287,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     }
     SetHead("Mini Remote")
     SetCard {
-        SetRow(Ico.SPARKLE, SetTint.grey, "What's new") { open = "news" }
+        SetRow(Ico.SPARKLE, SetTint.grey, "What's new", onClick = openNews)
         SetLine()
         SetRow(Ico.INFO, SetTint.grey, "About", version) { open = "about" }
     }
@@ -414,7 +419,6 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                 color = SubInk, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
         }
         "log" -> LogSheet(vm, accent) { open = null }
-        "news" -> NewsSheet { open = null }
         "about" -> SetSheet("Mini Remote", "Version $version", { open = null }) {
             Text("No account, no ads, no analytics or tracking.", color = T.Ink, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 2.dp))
             Text("Roku, Samsung, LG, webOS, Android TV, Google TV and the app names and logos shown are trademarks of their owners. " +

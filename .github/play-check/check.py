@@ -134,7 +134,7 @@ def reviewer():
     for _ in range(5): adb("shell", "input", "keyevent", "67")
     field(CODE); press("Open everything"); time.sleep(2); shot("reviewer-in")
     for _ in range(8):
-        if find("Your unlocks") is not None: return
+        if find("Mini Remote Full") is not None: return
         adb("shell", "input", "swipe", "540", "900", "540", "1700", "400"); time.sleep(1.5)
     raise AssertionError("the code didn't open everything")
 
