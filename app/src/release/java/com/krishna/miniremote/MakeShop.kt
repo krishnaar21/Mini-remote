@@ -24,7 +24,7 @@ fun makeShop(ctx: Context, events: ShopEvents): Shop? = PlayShop(ctx, events)
 private class PlayShop(ctx: Context, private val events: ShopEvents) : Shop {
     @Volatile private var details: ProductDetails? = null
 
-    private val client = BillingClient.newBuilder(ctx)
+    private val client: BillingClient = BillingClient.newBuilder(ctx)
         .setListener { r, purchases ->
             when (r.responseCode) {
                 BillingResponseCode.OK -> settle(purchases.orEmpty())
@@ -49,7 +49,7 @@ private class PlayShop(ctx: Context, private val events: ShopEvents) : Shop {
         })
     }
 
-    override fun refresh() = connected {
+    override fun refresh(): Unit = connected {
         load {}
         val q = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
         client.queryPurchasesAsync(q) { r, list -> if (r.responseCode == BillingResponseCode.OK) settle(list) else events.problem(explain(r)) }
@@ -67,7 +67,7 @@ private class PlayShop(ctx: Context, private val events: ShopEvents) : Shop {
         }
     }
 
-    override fun buy(activity: Activity) = connected {
+    override fun buy(activity: Activity): Unit = connected {
         load { d ->
             if (d == null) { events.problem("Google Play can't sell this right now. Try again later."); return@load }
             val item = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d)
