@@ -123,6 +123,7 @@ fun HomeScreen(
     val lastTwoTap = remember { longArrayOf(0L) }
     val onTwoTap: () -> Unit = onTwoTap@{
         if (vm.settings.controlStyle == "touch") return@onTwoTap // its own layout: nothing to swap with
+        if (!vm.unlocks.has(com.krishna.miniremote.Paid.TRACKPAD)) return@onTwoTap
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastTwoTap[0] < 450) {
             lastTwoTap[0] = 0L

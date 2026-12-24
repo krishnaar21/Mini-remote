@@ -199,7 +199,7 @@ internal fun SetToggle(ico: Ico, tint: Color, title: String, sub: String?, check
 
 /** A choice in a sheet: the option, and a tick on the one that's set. */
 @Composable
-private fun Choice(label: String, sub: String?, sel: Boolean, accent: Color, ico: Ico? = null, onPick: () -> Unit) {
+private fun Choice(label: String, sub: String?, sel: Boolean, accent: Color, ico: Ico? = null, lock: com.krishna.miniremote.Paid? = null, onPick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).selectable(sel, role = Role.RadioButton, onClick = onPick).padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -209,7 +209,7 @@ private fun Choice(label: String, sub: String?, sel: Boolean, accent: Color, ico
             Text(label, color = T.Ink, fontSize = 17.sp, lineHeight = 21.sp)
             sub?.let { Text(it, color = SubInk, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
-        if (sel) LineIcon(Ico.CHECK, accent, 20.dp)
+        if (lock != null) LockPill(lock, accent) else if (sel) LineIcon(Ico.CHECK, accent, 20.dp)
     }
 }
 
@@ -227,7 +227,18 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "dev" }
     val accentName = ACCENTS.firstOrNull { it.second.equals(s.accentHex, true) }?.first ?: "Custom"
 
+    // A locked option opens the unlock sheet over this one; once it's bought, the choice is made.
+    val u = vm.unlocks
+    var want by remember { mutableStateOf<Pair<com.krishna.miniremote.Paid, () -> Unit>?>(null) }
+    /** [x] if it isn't unlocked, for a lock on the row. */
+    fun lock(x: com.krishna.miniremote.Paid) = x.takeIf { !u.has(it) }
+    /** Does [go], or offers to unlock [x] first. */
+    fun paid(x: com.krishna.miniremote.Paid, go: () -> Unit) { if (u.has(x)) go() else want = x to go }
+
     // In groups under grey headings, as on iOS. (The profile lives on in backups, not here.)
+    if (u.sells) SetCard(Modifier.padding(bottom = 24.dp)) {
+        SetRow(Ico.LOCK, SetTint.yellow, if (u.level >= com.krishna.miniremote.Tier.FULL.level) "Your unlocks" else "Unlock more", com.krishna.miniremote.Tier.of(u.level)?.label ?: "Free") { open = "unlock" }
+    }
     SetHead("Remote", first = true)
     SetCard {
         SetRow(if (s.controlStyle == "dial") Ico.DIAL else Ico.TRACKPAD, SetTint.blue, "Control", when (s.controlStyle) { "trackpad" -> "Trackpad"; "touch" -> "Touch"; else -> "Dial" }) { open = "control" }
@@ -253,7 +264,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     SetHead("Data & help")
     SetCard {
         if (manage != null) { SetRow(Ico.TV, SetTint.blue, "TVs", "${vm.devices.size}", onClick = manage); SetLine() }
-        SetRow(Ico.BACKUP, SetTint.green, "Backup & restore") { open = "backup" }
+        SetRow(Ico.BACKUP, SetTint.green, "Backup & restore", lock(com.krishna.miniremote.Paid.BACKUP)?.let { com.krishna.miniremote.Tier.of(it.level)?.label }) { paid(com.krishna.miniremote.Paid.BACKUP) { open = "backup" } }
         if (com.krishna.miniremote.BuildConfig.SELF_UPDATE) { SetLine()
         SetRow(Ico.REFRESH, SetTint.orange, "Updates", when (vm.update) { is RemoteVM.Update.Ready -> "Ready"; else -> if (s.autoUpdate) "Auto" else "Off" }) { open = "updates" } }
         if (openPrivacy != null) { SetLine(); SetRow(Ico.SHIELD, SetTint.grey, "Privacy & data", onClick = openPrivacy) }
@@ -266,11 +277,12 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     }
     Row(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         LineIcon(Ico.SHIELD, SubInk, 17.dp)
-        Text("No account · no ads or tracking", color = SubInk, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+        Text("No account · No ads or tracking", color = SubInk, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
     }
     Spacer(Modifier.height(8.dp))
 
     when (open) {
+        "unlock" -> UnlockSheet(u, accent, null) { open = null }
         "profile" -> ProfileEditSheet(vm, accent) { open = null }
         "tv" -> SetSheet("TV controls", "How the phone works with the TV.", { open = null }) {
             SetCard {
@@ -287,14 +299,14 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
             SetCard(Modifier.padding(top = 0.dp)) {
                 Choice("Dial", "Arrows and OK; turn for volume", s.controlStyle == "dial", accent, Ico.DIAL) { vm.update(s.copy(controlStyle = "dial")) }
                 SetLine()
-                Choice("Trackpad", "Swipe to move, tap to select", s.controlStyle == "trackpad", accent, Ico.TRACKPAD) { vm.update(s.copy(controlStyle = "trackpad")) }
+                Choice("Trackpad", "Swipe to move, tap to select", s.controlStyle == "trackpad", accent, Ico.TRACKPAD, lock(com.krishna.miniremote.Paid.TRACKPAD)) { paid(com.krishna.miniremote.Paid.TRACKPAD) { vm.update(vm.settings.copy(controlStyle = "trackpad")) } }
                 SetLine()
-                Choice("Touch", "Big swipe area, four keys", s.controlStyle == "touch", accent, Ico.TRACKPAD) { vm.update(s.copy(controlStyle = "touch")) }
+                Choice("Touch", "Big swipe area, four keys", s.controlStyle == "touch", accent, Ico.TRACKPAD, lock(com.krishna.miniremote.Paid.TOUCH)) { paid(com.krishna.miniremote.Paid.TOUCH) { vm.update(vm.settings.copy(controlStyle = "touch")) } }
             }
         }
         "apps" -> SetSheet("Quick access", "Where your apps sit.", { open = null }) {
             SetCard {
-                Choice("Home page", "Swipe across the circles", s.appsIn != "more", accent, Ico.HOME) { vm.update(s.copy(appsIn = "home")) }
+                Choice("Home page", "Swipe across the circles", s.appsIn != "more", accent, Ico.HOME, lock(com.krishna.miniremote.Paid.HOME_APPS)) { paid(com.krishna.miniremote.Paid.HOME_APPS) { vm.update(vm.settings.copy(appsIn = "home")) } }
                 SetLine()
                 Choice("More sheet", "At the top of More", s.appsIn == "more", accent, Ico.MORE) { vm.update(s.copy(appsIn = "more")) }
             }
@@ -328,13 +340,13 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
             SetCard {
                 SetToggle(Ico.LAYERS, SetTint.grey, "Depth", "Raised keys with soft shadows", s.depth) { vm.update(s.copy(depth = it)) }
             }
-            SetHead("Theme")
+            LockedHead("Theme", lock(com.krishna.miniremote.Paid.THEMES), accent)
             run {
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Palettes.all.forEach { p ->
                         val sel = s.theme == p.key
                         // A little remote in the theme's colours: screen, a key row and a dial.
-                        Column(Modifier.weight(1f).selectable(sel, role = Role.RadioButton) { vm.update(s.copy(theme = p.key)) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).selectable(sel, role = Role.RadioButton) { if (!sel) paid(com.krishna.miniremote.Paid.THEMES) { vm.update(vm.settings.copy(theme = p.key)) } }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
                                 Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(16.dp))
                                     .then(if (p.key == "auto") Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(
@@ -355,12 +367,12 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                     }
                 }
             }
-            SetHead("Accent colour")
+            LockedHead("Accent colour", lock(com.krishna.miniremote.Paid.ACCENTS), accent)
             SetCard {
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp, vertical = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     ACCENTS.forEach { (name, hex) ->
                         val sel = s.accentHex.equals(hex, true)
-                        Box(Modifier.size(42.dp).selectable(sel, role = Role.RadioButton) { vm.update(s.copy(accentHex = hex)) }.semantics { contentDescription = name },
+                        Box(Modifier.size(42.dp).selectable(sel, role = Role.RadioButton) { if (!sel) paid(com.krishna.miniremote.Paid.ACCENTS) { vm.update(vm.settings.copy(accentHex = hex)) } }.semantics { contentDescription = name },
                             contentAlignment = Alignment.Center) {
                             Box(Modifier.size(30.dp).background(accentColor(hex), CircleShape))
                             if (sel) Box(Modifier.requiredSize(40.dp).border(2.dp, T.Ink, CircleShape))
@@ -423,6 +435,14 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
             if (openLicenses != null) SetCard { SetRow(Ico.LIST, SetTint.grey, "Licences") { open = null; openLicenses() } }
         }
     }
+    want?.let { (x, go) -> UnlockSheet(u, accent, x) { want = null; if (u.has(x)) go() } }
+}
+
+/** A group's heading, with a lock beside it while the group isn't unlocked. */
+@Composable
+private fun LockedHead(text: String, lock: com.krishna.miniremote.Paid?, accent: Color) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+    Box(Modifier.weight(1f)) { SetHead(text) }
+    if (lock != null) LockPill(lock, accent)
 }
 
 /** Back up the whole setup to a file, or load one. */
