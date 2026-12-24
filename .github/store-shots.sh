@@ -29,7 +29,7 @@ shoot() {
     a shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
     a shell am start -n $PKG/.IconPebble -e shot "store-$s" >/dev/null
     for _ in $(seq 1 30); do a shell dumpsys window | grep -q "mCurrentFocus.*$PKG/" && break; sleep 1; done
-    sleep 10
+    sleep 14
     if [ "${s#light-}" = keys ]; then a shell input text "cooking%sshows"; sleep 3; fi
     bar; sleep 1
     timeout 40 adb exec-out screencap -p > "shots/$dir/$s.png"
