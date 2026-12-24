@@ -329,6 +329,7 @@ extension ContentView {
             case "news": Shot.openSetting = "news"; startRoute = [.settings]; showDevices = true
             case "log": vm.startLog(); Shot.openSetting = "log"; startRoute = [.settings]; showDevices = true
             case "privacy": startRoute = [.settings, .privacy]; showDevices = true
+            case "policy": startRoute = [.settings, .privacy, .policy]; showDevices = true
             case "licenses": startRoute = [.settings, .licenses]; showDevices = true
             case "keys": showKeys = true
             default: break

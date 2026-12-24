@@ -16,7 +16,11 @@ targets:
   MiniRemote:
     type: application
     platform: iOS
-    sources: [MiniRemote]
+    sources:
+      - MiniRemote
+      # The privacy policy, shown inside the app (Settings, Privacy & data).
+      - path: ../PRIVACY.md
+        buildPhase: resources
     info:
       path: MiniRemote/Info.plist
       properties:

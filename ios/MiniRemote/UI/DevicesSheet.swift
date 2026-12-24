@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-enum Route: Hashable { case device(String), local, scan, manual, pair(String), settings, privacy, licenses, gestures }
+enum Route: Hashable { case device(String), local, scan, manual, pair(String), settings, privacy, policy, licenses, gestures }
 
 /** The TV sheet: your TVs, adding and pairing a TV, and (behind the gear) Settings. */
 struct DevicesSheet: View {
@@ -76,7 +76,8 @@ struct DevicesSheet: View {
                         case .manual: ManualPage(vm: vm, path: $path)
                         case .pair(let id): PairPage(vm: vm, accent: accent, id: id)
                         case .settings: SettingsPage(vm: vm, accent: accent, path: $path).modifier(PlainBack(on: inPanel, back: closeSettings))
-                        case .privacy: PrivacyPage(vm: vm)
+                        case .privacy: PrivacyPage(vm: vm, path: $path)
+                        case .policy: PolicyPage()
                         case .licenses: LicensesPage()
                         case .gestures: GesturesPage(accent: accent, trackpad: Unlocks.shared.level >= Level.control("trackpad"))
                         }
@@ -633,14 +634,13 @@ private struct SettingsSheets: View {
     private func set(_ change: (inout Settings) -> Void) { var s = vm.settings; change(&s); vm.update(s) }
     @Environment(\.openURL) private var openURL
 
-    /** An email to SUPPORT_EMAIL when set, else a new GitHub issue, with a few details filled in. */
+    /** An email to SUPPORT_EMAIL, with a few details filled in. */
     private func contact(_ kind: String) {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let details = "\n\n---\nMini Remote \(v) · iOS \(UIDevice.current.systemVersion) · \(UIDevice.current.model)" + (vm.active.map { " · TV: \($0.brand.label)" } ?? "")
         let body = (kind == "Bug report" ? "What happened:\n\nWhat you expected:\n\nSteps to see it again:\n" : kind == "Feature request" ? "What you'd like:\n\nWhy it would help:\n" : "") + details
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
-        let link = SUPPORT_EMAIL.isEmpty ? "\(SUPPORT_ISSUES)?title=\(enc(kind + ": "))&body=\(enc(body))"
-            : "mailto:\(SUPPORT_EMAIL)?subject=\(enc("Mini Remote: " + kind))&body=\(enc(body))"
+        let link = "mailto:\(SUPPORT_EMAIL)?subject=\(enc("Mini Remote: " + kind))&body=\(enc(body))"
         if let u = URL(string: link) { openURL(u) }
     }
 
@@ -901,8 +901,8 @@ struct ProfileFile: FileDocument {
 
 private struct PrivacyPage: View {
     @ObservedObject var vm: RemoteModel
+    @Binding var path: [Route]
     @State private var ask: String?
-    @Environment(\.openURL) private var openURL
     var body: some View {
         Page {
             Card {
@@ -914,7 +914,7 @@ private struct PrivacyPage: View {
             }
             .padding(.top, 8)
             // App Store guideline 5.1.1: the policy must be easy to reach inside the app.
-            WideButton(title: "Read the full privacy policy", kind: .secondary) { if let u = URL(string: PRIVACY_URL) { openURL(u) } }
+            WideButton(title: "Read the full privacy policy", kind: .secondary) { path.append(.policy) }
             WideButton(title: "Forget all TVs", kind: .secondary) { ask = "tvs" }
             WideButton(title: "Erase all data", kind: .danger) { ask = "all" }
         }
@@ -931,6 +931,13 @@ private struct PrivacyPage: View {
     private struct Ask: Identifiable { let id: String }
 }
 
+private struct PolicyPage: View {
+    var body: some View {
+        Page { PolicyText() }
+            .navigationTitle("Privacy policy").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 private struct LicensesPage: View {
     var body: some View {
         Page {
@@ -944,11 +951,8 @@ private struct LicensesPage: View {
     }
 }
 
-/** Where Help & feedback goes: an email address (when set), else new issues on GitHub. */
+/** Where Help & feedback goes. */
 let SUPPORT_EMAIL = "iamyourdev123@gmail.com"
-/** The privacy policy, the same page the store listings link to. */
-let PRIVACY_URL = "https://github.com/krishnaar21/mini-remote/blob/main/PRIVACY.md"
-let SUPPORT_ISSUES = "https://github.com/krishnaar21/mini-remote/issues/new"
 
 private struct CoversSheet: ViewModifier {
     let on: Bool

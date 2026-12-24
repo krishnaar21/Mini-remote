@@ -18,7 +18,7 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
           # A ready-to-open Xcode project (no git, Homebrew or XcodeGen needed on the Mac).
-          mkdir -p shots && zip -qr shots/MiniRemote-Xcode.zip MiniRemote MiniRemote.xcodeproj project.yml
+          mkdir -p shots && cd .. && zip -qr ios/shots/MiniRemote-Xcode.zip PRIVACY.md ios/MiniRemote ios/MiniRemoteTests ios/MiniRemote.storekit ios/MiniRemote.xcodeproj ios/project.yml
       - name: Pick and boot an iPhone simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17 Pro"))][0].udid // empty')
@@ -41,7 +41,7 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
           i=1
-          for s in home depth touch touchdepth welcome welcome2 welcome3 welcome4 tour page2 page3 more moreapps depthmore sleep keys apps devices scan settings settingsheet settingsheet2 gestures privacy log news light navy; do
+          for s in home depth touch touchdepth welcome welcome2 welcome3 welcome4 tour page2 page3 more moreapps depthmore sleep keys apps devices scan settings settingsheet settingsheet2 gestures privacy policy log news light navy; do
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
             SIMCTL_CHILD_SHOT=$s xcrun simctl launch "$UDID" "$BID"
             sleep 6
