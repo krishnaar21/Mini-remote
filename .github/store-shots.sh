@@ -36,8 +36,10 @@ shoot() {
   done
 }
 size() { a shell wm size "$1"; a shell wm density "$2"; sleep 4; }
-size 1080x2100 420
+# The tall 20:9 shape of current large phones.
+size 1344x2992 480
 shoot phone home light navy touch trackpad page2 page3 apps devices keys sleep settingsheet more live welcome
+if [ "${PHONE_ONLY:-false}" != true ]; then
 # 7 inch: 600 dp wide. 10 inch: 800 dp wide, and on its side.
 size 1080x1920 288
 shoot tablet7 home light devices settingsheet touch sleep
@@ -45,5 +47,6 @@ size 1440x2560 288
 shoot tablet10 home light devices settingsheet touch sleep
 size 2560x1440 288
 shoot tablet10-landscape home light devices settingsheet touch sleep
+fi
 a shell wm size reset; a shell wm density reset
 ls -laR shots
