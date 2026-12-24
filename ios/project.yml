@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "0.2.0"
+    MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     DEVELOPMENT_TEAM: ""
@@ -21,6 +21,8 @@ targets:
       path: MiniRemote/Info.plist
       properties:
         CFBundleDisplayName: Mini Remote
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -35,3 +37,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.krishna.miniremote
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # The trial and the purchase, against Apple's local test store (MiniRemote.storekit): nothing is charged.
+  MiniRemoteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - MiniRemoteTests
+      - path: MiniRemote.storekit
+        buildPhase: resources
+    dependencies: 
+      - target: MiniRemote
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.krishna.miniremote.tests
+schemes:
+  MiniRemote:
+    build:
+      targets:
+        MiniRemote: all
+        MiniRemoteTests: [test]
+    run:
+      config: Debug
+      storeKitConfiguration: MiniRemote.storekit
+    test:
+      targets: [MiniRemoteTests]

@@ -24,14 +24,14 @@ struct DevicesSheet: View {
     /** The pages showing, so the sheet opens on the same one when the iPhone is turned. */
     static var resume: [Route] = []
 
-    /** The bar with the title and buttons, the grabber above it, and room at the foot. */
-    private let chrome: CGFloat = 96
+    /** The bar with the title and buttons, and the grabber above it. */
+    private let chrome: CGFloat = 73
 
     /** Fits the page showing; Settings (and the pages under it) are long, so they get the full height. */
     private var detent: PresentationDetent {
         if path.contains(.settings) { return .large }
         guard let h = heights[path.last.map { "\($0)" } ?? "root"] else { return .large }
-        return .height(max(260, h + chrome))
+        return .height(max(180, h + chrome - Foot.inset))
     }
 
     /**
@@ -149,12 +149,13 @@ private struct Page<Content: View>: View {
                 // In the side panel the strip beside the camera is the outer margin: the inner side gets the same.
                 .padding(left ? .trailing : .leading, margin > 0 ? margin + Panel.own - Panel.barInset(margin) : 24)
                 .padding(left ? .leading : .trailing, margin > 0 ? 0 : 24)
-                .padding(.top, 12).padding(.bottom, 32)
+                .padding(.top, 12).padding(.bottom, Foot.margin)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { report(key, $0) }
                 // On its side, long text keeps a comfortable line length.
                 .frame(maxWidth: vertical == .compact ? 640 : nil).frame(maxWidth: vertical == .compact ? .infinity : nil)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .toFoot()
         .focusEffectDisabled()
         .background(T.sheet.ignoresSafeArea())
     }
@@ -475,7 +476,7 @@ private struct PairPage: View {
                 }
                 }
                 // Every state (connecting, code, error) gets the same height, so the sheet doesn't jump between them.
-                .frame(maxWidth: .infinity, minHeight: 290, alignment: .top)
+                .frame(maxWidth: .infinity, minHeight: 290)
             }
             .navigationTitle(vm.pairPrompt != nil ? "Enter the code" : (active && vm.link == .ready ? "Connected" : "Connect \(shortName(d.name, d.brand.label))"))
             .navigationBarTitleDisplayMode(.inline)
@@ -501,6 +502,7 @@ struct IconTile: View {
 private struct SettingsPage: View {
     @ObservedObject var vm: RemoteModel
     @ObservedObject private var trace = Trace.shared
+    @ObservedObject private var shop = Shop.shared
     let accent: Color
     @Binding var path: [Route]
     @State private var open: String?
@@ -513,6 +515,11 @@ private struct SettingsPage: View {
 
     private func row(_ sym: String, _ title: String, _ value: String? = nil, _ action: @escaping () -> Void) -> some View {
         SRow(symbol: sym, title: title, value: value, action: action)
+    }
+
+    private var bought: String {
+        if case .trial(let end) = shop.access { return "Trial · \(Access.left(until: end))" }
+        return shop.access == .owned ? "Purchased" : ""
     }
 
     /** Two cards side by side, with their headings. */
@@ -553,19 +560,22 @@ private struct SettingsPage: View {
         let privacy = row("hand.raised", "Privacy & data") { path.append(.privacy) }
         let help = row("questionmark.bubble", "Help & feedback") { open = "support" }
         let log = row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
+        let news = row("sparkles", "What's new") { open = "news" }
+        let buy = row("bag", "Purchase", bought) { open = "buy" }
         let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {
             VStack(spacing: 18) {
                 if side {
                     pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
                     pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look }
-                    SCard { about }.padding(.top, 14)
+                    SHead(text: "Mini Remote"); SCard { news; SLine(); buy; SLine(); about }
                 } else {
                     SHead(text: "Remote"); remote
                     SHead(text: "TV"); tv
                     SHead(text: "Look"); look
                     SHead(text: "Data & help")
-                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); about }
+                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log }
+                    SHead(text: "Mini Remote"); SCard { news; SLine(); buy; SLine(); about }
                 }
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
@@ -790,6 +800,8 @@ private struct SettingsSheets: View {
                     }
                 }
                 SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
+            case "news": WhatsNewSheet()
+            case "buy", "owned": PurchaseSheet(shop: .shared)
             case "backup":
                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)
                 SCard {
@@ -811,7 +823,7 @@ private struct SettingsSheets: View {
                 }
             }
         }
-        .padding(.horizontal, 24).padding(.bottom, 32)
+        .padding(.horizontal, 24).padding(.bottom, Foot.margin)
         .tint(T.ink)
         .fitSheet()
         .holdsPanel(which == "backup")
@@ -847,7 +859,8 @@ private struct PrivacyPage: View {
                 InfoBlock("Stored on this phone", "Your TVs' names and addresses and their pairing keys, in the Keychain (this device only, never synced or backed up), plus quick access, channels and settings."); RowDivider()
                 InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the App Store, the apps' own websites or Google's favicon service; only the app's name or website is asked for."); RowDivider()
                 InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. No audio is saved."); RowDivider()
-                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos.")
+                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos."); RowDivider()
+                InfoBlock("Purchase", "The free trial and the purchase go through Apple, with your Apple Account. The app sees only whether you have them, never your name or how you paid.")
             }
             .padding(.top, 8)
             WideButton(title: "Forget all TVs", kind: .secondary) { ask = "tvs" }
@@ -870,7 +883,7 @@ private struct LicensesPage: View {
     var body: some View {
         Page {
             Card {
-                InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit: part of iOS.")
+                InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit, StoreKit: part of iOS.")
             }
             .padding(.top, 8)
             Text("The iOS app uses no third-party code, fonts or images. App logos are not bundled.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)

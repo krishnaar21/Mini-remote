@@ -21,6 +21,11 @@ Every push to `main` builds an APK and publishes it here:
 The `ios/` folder has the same app for iPhone, written natively in SwiftUI with Apple frameworks only (no third-party code). It supports Roku, Samsung, LG and Android / Google TV, like the Android app.
 - **Build:** `brew install xcodegen && cd ios && xcodegen generate`, then open `MiniRemote.xcodeproj` in Xcode. CI (`Build iOS`) compiles it on GitHub's macOS runners and uploads an **unsigned** `MiniRemote-unsigned.ipa`.
 - **Install:** an iPhone only runs signed apps. Either open the project in Xcode on a Mac and run it on your phone (a free Apple ID works for 7-day installs), sign the unsigned IPA with a tool such as Sideloadly or AltStore, or use a paid Apple Developer account for TestFlight.
+- **Trial and purchase:** free for 3 days, then a one-time $2 purchase (`Shop.swift`), both through Apple's in-app purchase. Builds from Xcode with no App Store products use a pretend, free purchase. Other builds need two **non-consumable** in-app purchases in App Store Connect (paid developer account), or they can't be unlocked:
+  - `com.krishna.miniremote.trial`: price $0, reference name "3-day Trial" (the form App Review guideline 3.1.1 asks for).
+  - `com.krishna.miniremote.full`: price $2.00.
+- **Tests:** `xcodebuild test` runs the trial and purchase against Apple's local test store (`ios/MiniRemote.storekit`).
+- **What's new:** add a release to `Release.all` (`ShopViews.swift`) when `MARKETING_VERSION` in `project.yml` goes up.
 - **iOS differences:** no in-app updater (iOS doesn't allow it); the phone's volume buttons can't be taken over (Apple doesn't allow it); voice search uses the keyboard's dictation mic; app logos aren't downloaded (TV-provided icons still show).
 
 ## Privacy

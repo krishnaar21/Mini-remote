@@ -23,14 +23,31 @@ struct FitSheet: ViewModifier {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .toFoot()
         .defaultScrollAnchor(center && vertical == .compact ? .center : .top, for: .alignment)
         .background(T.sheet)
-        .panelDetent(.height(max(180, h + 12)))
+        .panelDetent(.height(max(120, h - Foot.inset)))
         .grabber()
     }
 }
 
+/**
+ * The foot of a sheet. The system adds the strip for the home bar under a sheet's own height; with
+ * the sheet's margin on top of that, every sheet ended in a band of empty space. Content now runs
+ * into the strip, and its own margin (the same as at the sides) is all there is under it.
+ */
+enum Foot {
+    static let margin: CGFloat = 24
+    /** The home bar's strip on this iPhone, upright (none with a Home button). */
+    static var inset: CGFloat {
+        let w = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return w?.safeAreaInsets.bottom ?? 34
+    }
+}
+
 extension View {
+    /** Lets a sheet's scrolling content reach the sheet's bottom edge (the keyboard still pushes it up). */
+    func toFoot() -> some View { ignoresSafeArea(.container, edges: .bottom) }
     func fitSheet(center: Bool = false, file: String = #fileID, line: Int = #line) -> some View { modifier(FitSheet(key: "\(file):\(line)", center: center)) }
 }
 
@@ -210,7 +227,7 @@ struct MoreSheet: View {
                 // Move around the TV and select without going back.
                 if !inPanel { NavPad(vm: vm).padding(.top, 24) }
             }
-            .padding(.horizontal, 24).padding(.bottom, 20)
+            .padding(.horizontal, 24).padding(.bottom, Foot.margin)
         .fitSheet()
         .onAppear { vm.loadInputs() }
     }

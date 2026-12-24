@@ -7,7 +7,14 @@ final class IntentInbox {
     static let shared = IntentInbox()
     var model: RemoteModel?
     var pending: ((RemoteModel) -> Void)?
-    func run(_ f: @escaping (RemoteModel) -> Void) { if let m = model { f(m) } else { pending = f } }
+    /** Not before it's known that the trial is running or the app is bought; locked, the app just opens on that screen. */
+    func run(_ f: @escaping (RemoteModel) -> Void) {
+        Task {
+            await Shop.shared.checked()
+            guard !Shop.shared.locked else { return }
+            if let m = model { f(m) } else { pending = f }
+        }
+    }
 }
 
 struct OpenOnTVIntent: AppIntent {
