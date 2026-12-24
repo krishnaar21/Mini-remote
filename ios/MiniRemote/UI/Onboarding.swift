@@ -9,14 +9,14 @@ import SwiftUI
 struct OnboardingView: View {
     let accent: Color
     let onDone: () -> Void
-    @State private var page = 0
+    @State private var page = welcomePage
     @Environment(\.verticalSizeClass) private var vertical
 
     private let slides: [(String, String, String)] = [
-        ("Your TV remote, on your iPhone", "Control Google TV, Android TV, Roku, Samsung and LG TVs: no account, no ads.", "dial"),
-        ("Same Wi-Fi as your TV", "Turn the TV on and keep your iPhone on the same Wi-Fi. Mini Remote finds it; Google TVs show a code to pair once.", "wifi"),
-        ("Swipe, tap, turn", "Swipe or tap the arrows on the dial, tap OK to select and hold it to talk. Turn your finger round the ring for volume.", "gesture"),
-        ("Your apps, one tap away", "Your favourite apps are at the top of More. Swipe across the circles for more keys. Search types on the TV from your iPhone's keyboard.", "apps"),
+        ("Your TV remote, on your iPhone", "Works with Google TV, Android TV, Roku, Samsung and LG. No account, no ads.", "dial"),
+        ("Same Wi-Fi as your TV", "Turn the TV on and join the same Wi-Fi. Mini Remote finds it, and you pair only once.", "pair"),
+        ("Swipe, tap, turn", "Swipe or tap the arrows to move. Tap OK to select, or hold it to talk. Turn the ring for volume.", "gesture"),
+        ("Your apps, one tap away", "Your apps are in More, and more keys are a swipe away. Search types from your iPhone's keyboard on Google TV, Roku and LG.", "apps"),
     ]
 
     var body: some View {
@@ -63,45 +63,142 @@ struct OnboardingView: View {
 
     @ViewBuilder private func art(_ kind: String) -> some View {
         switch kind {
-        case "dial", "gesture":
-            ZStack {
-                Circle().stroke(T.ink.opacity(0.12), lineWidth: 3).frame(width: 196, height: 196)
-                Circle().trim(from: 0, to: 0.6).stroke(accent, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(90)).frame(width: 196, height: 196)
-                Circle().fill(T.container).frame(width: 160, height: 160)
-                Circle().fill(T.highest).frame(width: 62, height: 62)
-                Text("OK").font(.system(size: 15, weight: .semibold)).foregroundStyle(T.dim)
-                ForEach(0..<4, id: \.self) { i in
-                    Image(systemName: ["chevron.up", "chevron.right", "chevron.down", "chevron.left"][i]).font(.system(size: 15, weight: .semibold)).foregroundStyle(T.ink)
-                        .offset(x: [0, 58, 0, -58][i], y: [-58, 0, 58, 0][i])
-                }
-                if kind == "gesture" {
-                    Image(systemName: "hand.point.up.left.fill").font(.system(size: 40)).foregroundStyle(accent).offset(x: 40, y: 54)
-                    Image(systemName: "arrow.left.and.right").font(.system(size: 18, weight: .bold)).foregroundStyle(accent).offset(x: 0, y: 36)
-                }
+        case "dial": DialArt(accent: accent)
+        case "gesture": GestureArt(accent: accent)
+        case "pair": PairArt()
+        default: AppsArt(accent: accent)
+        }
+    }
+}
+
+#if DEBUG
+/** Screenshot runs open the welcome on any page: SHOT=welcome2 to welcome4. */
+private var welcomePage: Int { ProcessInfo.processInfo.environment["SHOT"].flatMap { $0.hasPrefix("welcome") ? Int($0.dropFirst(7)) : nil }.map { $0 - 1 } ?? 0 }
+#else
+private let welcomePage = 0
+#endif
+
+/** The remote's own dial, small: arrows, OK, and the ring filled to [level] from the bottom with the volume at its foot. */
+private struct DialArt: View {
+    let accent: Color
+    var level: CGFloat = 0.24
+    var lit = false
+    var body: some View {
+        ZStack {
+            Circle().stroke(T.highest.opacity(0.55), lineWidth: 3).frame(width: 196, height: 196)
+            Circle().trim(from: 0, to: level).stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(90)).frame(width: 196, height: 196)
+            Circle().fill(T.high).frame(width: 172, height: 172).depth(Circle())
+            Circle().fill(T.highest).frame(width: 66, height: 66)
+            Text("OK").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.dim)
+            ForEach(0..<4, id: \.self) { i in
+                Image(systemName: ["chevron.up", "chevron.right", "chevron.down", "chevron.left"][i]).font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(lit && i == 1 ? accent : T.dim)
+                    .offset(x: [0, 64, 0, -64][i], y: [-64, 0, 64, 0][i])
             }
-        case "wifi":
-            ZStack {
-                Circle().fill(accent.opacity(0.07)).frame(width: 190, height: 190)
-                Circle().fill(accent.opacity(0.12)).frame(width: 140, height: 140)
-                VStack(spacing: 4) {
-                    Image(systemName: "wifi").font(.system(size: 30, weight: .semibold)).foregroundStyle(accent)
-                    Image(systemName: "tv").font(.system(size: 56, weight: .light)).foregroundStyle(T.ink)
+            Text("\(Int((level * 100).rounded()))").font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(T.dim)
+                .padding(.horizontal, 8).background(Capsule().fill(T.screen)).offset(y: 98)
+        }
+        .frame(width: 216, height: 216)
+        .accessibilityHidden(true)
+    }
+}
+
+/** The dial at work, looping: a swipe to the right, then a turn of the ring. Still, with Reduce Motion on. */
+private struct GestureArt: View {
+    let accent: Color
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        TimelineView(.animation(paused: still)) { tl in
+            let t = still ? 0.8 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4.2) / 4.2
+            // The volume slides back down unseen between loops, while the finger is away.
+            let level = 0.24 + 0.26 * (t < 0.5 ? 1 - span(t, 0.4, 0.5) : span(t, 0.52, 0.82))
+            let swipe = span(t, 0.08, 0.32), a1 = seen(t, 0.04, 0.42)
+            DialArt(accent: accent, level: CGFloat(level), lit: (0.2...0.42).contains(t))
+                .overlay {
+                    ZStack {
+                        Capsule().fill(accent.opacity(0.5 * a1)).frame(width: 10 + 76 * swipe, height: 10).offset(x: -38 + 38 * swipe, y: 48)
+                        finger(a1).offset(x: -38 + 76 * swipe, y: 48)
+                        let ang = (90 + 360 * level) * .pi / 180
+                        finger(seen(t, 0.5, 0.94)).offset(x: 98 * cos(ang), y: 98 * sin(ang))
+                    }
                 }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func span(_ t: Double, _ a: Double, _ b: Double) -> Double { let x = min(1, max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x) }
+    /** The finger fades in at [a] and out by [b]. */
+    private func seen(_ t: Double, _ a: Double, _ b: Double) -> Double { min(1, max(0, min((t - a) / 0.04, (b - t) / 0.06))) }
+    private func finger(_ a: Double) -> some View {
+        ZStack {
+            Circle().fill(T.ink.opacity(0.2)).frame(width: 34, height: 34)
+            Circle().fill(T.ink.opacity(0.92)).frame(width: 18, height: 18)
+        }
+        .opacity(a)
+    }
+}
+
+/** What pairing looks like on each kind of TV. */
+private struct PairArt: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            row("Google TV, Android TV", "Type the code it shows", "number")
+            row("Samsung, LG", "Choose Allow or Yes on the TV", "checkmark")
+            row("Roku", "Connects straight away", "wifi")
+        }
+        .frame(maxWidth: 320)
+    }
+
+    private func row(_ tv: String, _ how: String, _ symbol: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(T.ink)
+                .frame(width: 42, height: 42).background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(T.high))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tv).font(.system(size: 15, weight: .semibold)).foregroundStyle(T.ink)
+                Text(how).font(.system(size: 13)).foregroundStyle(T.dim)
             }
-        default:
-            let colours: [UInt32] = [0xE50914, 0xFF0000, 0x1A98FF, 0x1DB954, 0x6B21A8, 0x0E2A5C, 0xE5A00D]
-            VStack(spacing: 12) {
-                ForEach(0..<2, id: \.self) { r in
-                    HStack(spacing: 12) {
-                        ForEach(0..<4, id: \.self) { c in
-                            let i = r * 4 + c
-                            if i < 7 { Circle().fill(Color(hex: colours[i])).frame(width: 56, height: 56) }
-                            else { Image(systemName: "square.grid.2x2").font(.system(size: 20)).foregroundStyle(T.ink).frame(width: 56, height: 56).background(Circle().fill(T.key)) }
-                        }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(T.container))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/** The search box and a row of apps, drawn with plain symbols (no other company's logo or colours). */
+private struct AppsArt: View {
+    let accent: Color
+    private static let apps: [(String, UInt32?)] = [
+        ("play", 0xE5484D), ("tv", 0x3E63DD), ("waveform", 0x2B9A66), ("star", 0x8E4EC6),
+        ("sun.max", 0xCC4E00), ("sparkle", 0x0D74CE), ("square.stack.3d.up", 0xC2298A), ("square.grid.2x2", nil),
+    ]
+    var body: some View {
+        VStack(spacing: 14) {
+            ForEach(0..<2, id: \.self) { r in
+                HStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { c in
+                        let (symbol, colour) = Self.apps[r * 4 + c]
+                        Image(systemName: symbol).font(.system(size: 22, weight: .medium)).foregroundStyle(colour == nil ? T.ink : .white)
+                            .frame(width: 60, height: 60)
+                            .background(Circle().fill(colour.map { Color(hex: $0) } ?? T.high).depth(Circle()))
+                        if c < 3 { Spacer(minLength: 0) }
                     }
                 }
             }
+            HStack(spacing: 0) {
+                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(T.dim)
+                Rectangle().fill(accent).frame(width: 2, height: 20).padding(.leading, 12)
+                Text("Search or type").font(.system(size: 15)).foregroundStyle(T.dim).padding(.leading, 3)
+                Spacer(minLength: 0)
+                Image(systemName: "mic").font(.system(size: 17)).foregroundStyle(T.ink)
+            }
+            .padding(.horizontal, 16).frame(height: 52)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(T.high))
+            .padding(.top, 6)
         }
+        .frame(maxWidth: 290)
+        .accessibilityHidden(true)
     }
 }
 
@@ -137,18 +234,18 @@ struct CoachTour: View {
 
     /** The tour, in screen order: top bar, the middle, the keys, the bottom line, then Settings. nil styles: every style. */
     private static let steps: [(id: String, title: String, text: String, round: Bool, styles: Set<String>?)] = [
-        ("tv", "Your TV", "Tap to find and pair your TV. A green dot means it's connected.", false, nil),
+        ("tv", "Your TV", "Tap to find, pair or switch TVs. A green dot means it's connected.", false, nil),
         ("power", "Power", "Turns the TV off, or back on.", true, nil),
         ("dial", "Move and select", "Swipe or tap the arrows to move. Tap OK to select, hold it to talk.", true, ["dial"]),
         ("dial", "Volume", "Run your finger round the ring to change the volume.", true, ["dial"]),
         ("dial", "Swipe to move", "Slide to move, tap to select. Two fingers up or down for volume.", false, pads),
-        ("search", "Search", "Type on your iPhone and it goes to the TV.", true, nil),
-        ("voice", "Voice", "Tap and speak to search by voice.", true, nil),
-        ("more", "More", "Subtitles, inputs, sleep timer and all your apps.", true, nil),
+        ("search", "Search", "Type here instead of on the TV. Not on Samsung yet.", true, nil),
+        ("voice", "Voice", "Tap and talk to your TV, or to its search.", true, nil),
+        ("more", "More", "Subtitles, audio, inputs and all your apps.", true, nil),
         ("keys", "More keys", "Swipe sideways for more keys.", false, ["dial", "trackpad"]),
         ("keys", "Home, Back and volume", "The keys you use most, always in reach.", false, ["touch"]),
         ("pills", "Pages", "Tap for the next page of keys.", false, nil),
-        ("tv", "Settings", "Tap your TV, then the gear, to change the remote's style, colours and apps.", false, nil),
+        ("tv", "Settings", "Tap your TV, then the gear, to change how the remote looks and works.", false, nil),
     ]
 
     var body: some View {

@@ -310,7 +310,7 @@ extension ContentView {
             case "touchtour": var st = vm.settings; st.controlStyle = "touch"; st.toured = false; vm.update(st)
             case "touch", "touchlive": var st = vm.settings; st.controlStyle = "touch"; vm.update(st)
             case "touchdepth": var st = vm.settings; st.controlStyle = "touch"; st.depth = true; vm.update(st)
-            case "welcome": var st = vm.settings; st.onboarded = false; vm.update(st)
+            case "welcome", "welcome2", "welcome3", "welcome4": var st = vm.settings; st.onboarded = false; vm.update(st)
             case "tour": var st = vm.settings; st.toured = false; vm.update(st)
             case "lefthand": var st = vm.settings; st.hand = "left"; vm.update(st)
             case "page2": keyPage = 1

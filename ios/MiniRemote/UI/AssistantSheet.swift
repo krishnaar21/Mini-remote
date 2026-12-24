@@ -41,7 +41,7 @@ struct AssistantSheet: View {
                         .frame(width: 76, height: 76).background(Circle().fill(T.high))
                 }
                 .buttonStyle(Pressable())
-                .accessibilityLabel(on ? "Stop listening" : "Ask the Assistant")
+                .accessibilityLabel(on ? "Stop listening" : "Talk to your TV")
             }
             .frame(height: 150)
             .onAppear { breathe = true }

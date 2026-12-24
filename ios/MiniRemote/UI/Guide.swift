@@ -16,11 +16,13 @@ private let TWO = [
     Move(demo: .twoSide, title: "Channel", text: "Slide two fingers left or right."),
     Move(demo: .twoDouble, title: "Switch pad", text: "Double-tap with two fingers: dial ⇄ trackpad."),
 ]
-private let RING = [Move(demo: .ring, title: "Volume ring", text: "Black layout: turn a finger around the ring. Clockwise is louder.")]
+private let RING = [Move(demo: .ring, title: "Volume ring", text: "On the dial, turn a finger around the ring. Clockwise is louder.")]
 
 /** Gestures sheet: one finger, two fingers, and the ring. */
 struct GesturesPage: View {
     let accent: Color
+    /** Switching to the trackpad is only shown when it's unlocked. */
+    var trackpad = true
     @Environment(\.verticalSizeClass) private var vertical
     var body: some View {
         // On its side: two columns.
@@ -34,12 +36,12 @@ struct GesturesPage: View {
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         SectionTitle(text: "Two fingers")
-                        Card { rows(TWO) }
+                        Card { rows(trackpad ? TWO : TWO.filter { $0.demo != .twoDouble }) }
                         SectionTitle(text: "Ring")
                         Card { rows(RING) }
                     }
                 }
-                Text("Gestures work the same on the dial and the trackpad.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
+                Text("The same moves work in every control style. The ring is on the dial only.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
             }
             .padding(.horizontal, 24).sheetFoot()
         }

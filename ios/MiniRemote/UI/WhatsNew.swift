@@ -22,10 +22,11 @@ let NEWS: [NewsMonth] = [
         NewsItem(symbol: "magnifyingglass", title: "Voice search on LG", text: "Speak into your phone and it's typed into LG Search."),
         NewsItem(symbol: "power", title: "Turn on works first time", text: "Even if the TV was only just plugged in."),
         NewsItem(symbol: "wifi", title: "Finds your TV again", text: "Reconnects by itself when the TV's Wi-Fi address changes."),
+        NewsItem(symbol: "info.circle", title: "Clearer TV help", text: "Power and connection steps match today's Roku, Samsung and LG menus."),
         NewsItem(symbol: "hand.point.up.left", title: "Guided tour", text: "A quick look at every key. Replay it from Help & feedback."),
     ]),
     NewsMonth(name: "November 2026", items: [
-        NewsItem(symbol: "hand.tap", title: "Touch control", text: "One big swipe area with a few keys. Choose it in Control."),
+        NewsItem(symbol: "hand.tap", title: "Touch control", text: "One big swipe area with a few keys. Choose it in Control. Part of the Plus unlock."),
         NewsItem(symbol: "square.3.layers.3d", title: "Depth", text: "Raised keys with soft shadows. Find it in Appearance."),
         NewsItem(symbol: "plus", title: "Older LG TVs", text: "Add one by its IP address if a scan doesn't find it."),
     ]),

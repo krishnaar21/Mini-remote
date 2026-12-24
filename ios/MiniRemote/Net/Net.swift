@@ -88,10 +88,17 @@ enum Http {
         return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
+    /** 403 from a Roku: its own setting turns phone remotes away (its default, Limited, on Roku OS 14.1 and later). Reconnecting won't help. */
+    private static func refused(_ code: Int, _ u: URL) -> UserFacing {
+        code == 403 && u.port == 8060
+            ? UserFacing("This Roku is blocking phone remotes. On the TV, set Control by mobile apps to Enabled (Settings › System › Advanced system settings).", unsupported: true)
+            : UserFacing("The TV said no (\(code))")
+    }
+
     static func get(_ url: String, session: URLSession = plain) async throws -> String {
         guard let u = URL(string: url) else { throw UserFacing("Bad address") }
         let (data, resp) = try await session.data(from: u)
-        guard let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) else { throw UserFacing("The TV said no (\((resp as? HTTPURLResponse)?.statusCode ?? 0))") }
+        guard let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) else { throw refused((resp as? HTTPURLResponse)?.statusCode ?? 0, u) }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -103,7 +110,7 @@ enum Http {
         r.httpBody = Data()
         let (_, resp) = try await plain.data(for: r)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw UserFacing("The TV said no (\(code))") }
+        guard (200..<300).contains(code) else { throw refused(code, u) }
         return code
     }
 }

@@ -78,7 +78,7 @@ struct DevicesSheet: View {
                         case .settings: SettingsPage(vm: vm, accent: accent, path: $path).modifier(PlainBack(on: inPanel, back: closeSettings))
                         case .privacy: PrivacyPage(vm: vm)
                         case .licenses: LicensesPage()
-                        case .gestures: GesturesPage(accent: accent)
+                        case .gestures: GesturesPage(accent: accent, trackpad: Unlocks.shared.level >= Level.control("trackpad"))
                         }
                     }
                     .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close") } }
@@ -847,7 +847,7 @@ private struct SettingsSheets: View {
                 SCard {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("No account, no ads, no analytics or tracking.").font(.system(size: 16)).foregroundStyle(T.ink)
-                        Text("Roku, Samsung, LG, webOS, Android TV, Google TV and the app names and logos shown are trademarks of their owners. Mini Remote is an independent app, not affiliated with or endorsed by them; it uses the TVs' remote-control interfaces on your own network.")
+                        Text("Roku, Samsung, LG, webOS, Android TV, Google TV and the app names and logos shown are trademarks of their owners. Mini Remote is an independent app, not affiliated with, endorsed or sponsored by any of them. It talks to your TVs directly, on your own network.")
                             .font(.system(size: 13)).foregroundStyle(T.sub).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -902,16 +902,19 @@ struct ProfileFile: FileDocument {
 private struct PrivacyPage: View {
     @ObservedObject var vm: RemoteModel
     @State private var ask: String?
+    @Environment(\.openURL) private var openURL
     var body: some View {
         Page {
             Card {
                 InfoBlock("Stored on this phone", "Your TVs' names and addresses and their pairing keys, in the Keychain (this device only, never synced or backed up), plus quick access, channels and settings."); RowDivider()
-                InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the App Store, the apps' own websites or Google's favicon service; only the app's name or website is asked for."); RowDivider()
-                InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. No audio is saved."); RowDivider()
-                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos."); RowDivider()
+                InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the apps' own websites; only the website is asked for."); RowDivider()
+                InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. On Android / Google TV, the Assistant screen sends your voice to the TV, encrypted, while it listens; the TV's own assistant (Gemini or Google Assistant) answers. Mini Remote saves no audio."); RowDivider()
+                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (voice search and talking to the TV, only while listening). No location, contacts or photos."); RowDivider()
                 InfoBlock("Purchases", "Paid through Apple with your Apple Account. The app sees only what you've unlocked, never your name or how you paid.")
             }
             .padding(.top, 8)
+            // App Store guideline 5.1.1: the policy must be easy to reach inside the app.
+            WideButton(title: "Read the full privacy policy", kind: .secondary) { if let u = URL(string: PRIVACY_URL) { openURL(u) } }
             WideButton(title: "Forget all TVs", kind: .secondary) { ask = "tvs" }
             WideButton(title: "Erase all data", kind: .danger) { ask = "all" }
         }
@@ -935,7 +938,7 @@ private struct LicensesPage: View {
                 InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit, StoreKit: part of iOS.")
             }
             .padding(.top, 8)
-            Text("The iOS app uses no third-party code, fonts or images. App logos are not bundled.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
+            Text("The iOS app uses no third-party code or fonts. App logos belong to their owners.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
         }
         .navigationTitle("Open-source licences").navigationBarTitleDisplayMode(.inline)
     }
@@ -943,6 +946,8 @@ private struct LicensesPage: View {
 
 /** Where Help & feedback goes: an email address (when set), else new issues on GitHub. */
 let SUPPORT_EMAIL = "iamyourdev123@gmail.com"
+/** The privacy policy, the same page the store listings link to. */
+let PRIVACY_URL = "https://github.com/krishnaar21/mini-remote/blob/main/PRIVACY.md"
 let SUPPORT_ISSUES = "https://github.com/krishnaar21/mini-remote/issues/new"
 
 private struct CoversSheet: ViewModifier {

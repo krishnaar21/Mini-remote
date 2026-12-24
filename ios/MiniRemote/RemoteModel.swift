@@ -942,8 +942,8 @@ extension RemoteModel {
     /** Where to allow waking over the network, said when a TV in standby didn't wake. */
     private func wakeHint(_ d: Device) -> String {
         switch d.brand {
-        case .LG: return "\(d.name) didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › Devices)."
-        case .SAMSUNG: return "\(d.name) didn't turn on. On the TV, turn on Power On with Mobile (Settings › General › Network › Expert Settings)."
+        case .LG: return "\(d.name) didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › External Devices). On 2025 and newer sets: Settings › Support › IP control settings › Wake on LAN."
+        case .SAMSUNG: return "\(d.name) didn't turn on. On the TV, turn on Power On with Mobile (Settings › Connection › Network › Expert Settings; under General on sets before 2022)."
         case .ROKU: return "\(d.name) didn't turn on. On the TV, turn on Fast TV start (Settings › System › Power)."
         case .ANDROID_TV: return "\(d.name) didn't answer. Use its own remote this time. If it keeps happening, turn on Network standby or Remote start in the TV's settings."
         default: return "\(d.name) didn't turn on. Use the TV's own remote this time."

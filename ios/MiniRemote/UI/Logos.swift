@@ -2,8 +2,13 @@ import SwiftUI
 import UIKit
 
 /**
- * App logos for Quick access and the app tiles: the app's own website icon (apple-touch-icon,
- * 180px, HTTPS), then Google's favicon service. Only the website is contacted. Cached on disk.
+ * App logos for Quick access and the app tiles: the home-screen icon the app's own website offers
+ * browsers (apple-touch-icon, HTTPS), else the app's name in plain text. Only the website is
+ * contacted. Cached on disk.
+ *
+ * Don't take icons from the App Store: Apple allows its artwork only for promoting App Store
+ * content, next to a store badge. Two are shipped in the app because their sites offer none: JioHotstar
+ * and SonyLIV (Krishna's pick, see art). Don't add more: other companies' logos are a review risk (5.2).
  */
 enum Logos {
     /** Official website of each catalog app. */
@@ -11,7 +16,7 @@ enum Logos {
         "netflix": "netflix.com", "youtube": "youtube.com", "prime": "primevideo.com", "hotstar": "jiohotstar.com",
         "disney": "disneyplus.com", "sonyliv": "sonyliv.com", "zee5": "zee5.com", "spotify": "spotify.com",
         "appletv": "tv.apple.com", "ytmusic": "music.youtube.com", "plex": "plex.tv", "hulu": "hulu.com",
-        "max": "max.com", "peacock": "peacocktv.com", "paramount": "paramountplus.com", "tubi": "tubitv.com",
+        "max": "hbomax.com", "peacock": "peacocktv.com", "paramount": "paramountplus.com", "tubi": "tubitv.com",
         "pluto": "pluto.tv", "rokuchannel": "therokuchannel.roku.com",
     ]
 
@@ -25,23 +30,72 @@ enum Logos {
     /** Removes downloaded logos (with "Erase all data"). */
     static func clear() { try? FileManager.default.removeItem(at: dir); mem.removeAllObjects() }
 
+    /** Artwork shipped with the app (Assets: logo-<key>): squares whose own gradient already runs to the edges. */
+    static func art(_ key: String) -> UIImage? { key == "hotstar" || key == "sonyliv" ? UIImage(named: "logo-\(key)") : nil }
+
     static func icon(site: String) async -> UIImage? {
+        if let key = sites.first(where: { $0.value == site })?.key, let a = art(key) { return a }
         guard !site.isEmpty, site.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }) else { return nil }
         if let m = mem.object(forKey: site as NSString) { return m }
         let file = dir.appendingPathComponent(site + ".png")
         if let d = try? Data(contentsOf: file), let img = UIImage(data: d) { mem.setObject(img, forKey: site as NSString); return img }
         let www = site.filter { $0 == "." }.count == 1 ? "www." + site : site
-        for url in ["https://\(www)/apple-touch-icon.png", "https://\(site)/apple-touch-icon.png",
-                    "https://www.google.com/s2/favicons?domain=\(site)&sz=256"] {
-            guard let u = URL(string: url) else { continue }
-            var r = URLRequest(url: u); r.timeoutInterval = 8
-            guard let (data, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200,
-                  resp.url?.scheme == "https", data.count < 400_000, let img = UIImage(data: data), img.size.width * img.scale >= 96 else { continue }
-            try? data.write(to: file)
-            mem.setObject(img, forKey: site as NSString)
-            return img
+        for url in ["https://\(www)/apple-touch-icon.png", "https://\(site)/apple-touch-icon.png", "https://\(www)/apple-touch-icon-precomposed.png"] {
+            if let u = URL(string: url), let img = await take(u, file, site) { return img }
+        }
+        // Not at the usual address: ask the home page where its icon is, as a browser does.
+        guard let home = URL(string: "https://\(www)/"), let (html, page) = await fetch(home, max: 2_000_000) else { return nil }
+        for u in iconLinks(String(decoding: html.prefix(300_000), as: UTF8.self), page: page) {
+            if let img = await take(u, file, site) { return img }
         }
         return nil
+    }
+
+    private static func fetch(_ u: URL, max: Int) async -> (Data, URL)? {
+        var r = URLRequest(url: u); r.timeoutInterval = 8
+        guard let (data, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200,
+              let at = resp.url, at.scheme == "https", data.count < max else { return nil }
+        return (data, at)
+    }
+
+    /** The picture at [u], kept as [site]'s icon, unless it's too small to be a logo. */
+    private static func take(_ u: URL, _ file: URL, _ site: String) async -> UIImage? {
+        guard let (data, _) = await fetch(u, max: 400_000), let img = UIImage(data: data), img.size.width * img.scale >= 96 else { return nil }
+        try? data.write(to: file)
+        mem.setObject(img, forKey: site as NSString)
+        return img
+    }
+
+    private static func attr(_ tag: String, _ name: String) -> String? {
+        firstMatch("(?i)\\s\(name)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", in: tag)?[1].trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+    }
+
+    /** The icons a page names for home screens (apple-touch-icon, or an icon of 96 px and up), best first; HTTPS only. */
+    static func iconLinks(_ html: String, page: URL) -> [URL] {
+        var found: [(url: URL, touch: Bool, px: Int)] = []
+        for m in allMatches("(?i)(<link\\b[^>]*>)", in: html) {
+            guard let rel = attr(m[1], "rel")?.lowercased().split(separator: " ") else { continue }
+            let px = attr(m[1], "sizes").flatMap { Int($0.lowercased().prefix { $0 != "x" }) } ?? 0
+            let touch = rel.contains { $0.hasPrefix("apple-touch-icon") }
+            guard touch || (rel.contains("icon") && px >= 96), let href = attr(m[1], "href")?.replacingOccurrences(of: "&amp;", with: "&"),
+                  let u = URL(string: href, relativeTo: page)?.absoluteURL, u.scheme == "https", !found.contains(where: { $0.url == u }) else { continue }
+            found.append((u, touch, px))
+        }
+        return found.sorted { $0.touch != $1.touch ? $0.touch : $0.px > $1.px }.prefix(3).map(\.url)
+    }
+
+    /**
+     * An app's name on one or two short lines, for a tile without a logo ("Prime Video" is Prime /
+     * Video, "JioHotstar" is Jio / Hotstar), or nil if it's too long to read there.
+     */
+    static func nameLines(_ name: String) -> [String]? {
+        let words = name.replacingOccurrences(of: "(?<=\\p{Ll}{2})(?=\\p{Lu})", with: " ", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return nil }
+        let lines = words.count == 1 ? words : (1..<words.count)
+            .map { [words[..<$0].joined(separator: " "), words[$0...].joined(separator: " ")] }
+            .min { a, b in a.map(\.count).max()! < b.map(\.count).max()! }!
+        return lines.allSatisfy { $0.count <= 10 } ? lines : nil
     }
 }
 
@@ -58,58 +112,9 @@ struct SiteLogo<Fallback: View>: View {
     }
 }
 
-/* ------------------------------------------------ App Store icons */
-
 extension Logos {
-    /** Apple App Store ids for catalog apps, with a word the listing's name must contain (so a wrong id can't show another app). */
-    static let store: [String: (Int, String)] = [
-        "netflix": (363590051, "netflix"), "youtube": (544007664, "youtube"), "prime": (545519333, "prime"),
-        "hotstar": (934459219, "hotstar"), "disney": (1446075923, "disney"), "sonyliv": (587794258, "sony"),
-        "zee5": (743691886, "zee"), "spotify": (324684580, "spotify"), "appletv": (1174078549, "tv"),
-        "ytmusic": (1017492454, "music"), "plex": (383457673, "plex"), "hulu": (376510438, "hulu"),
-        "max": (971265422, "max"), "peacock": (1508186374, "peacock"), "paramount": (530168168, "paramount"),
-        "tubi": (886445756, "tubi"), "pluto": (751712884, "pluto"),
-    ]
-
-    /** The app's official icon from its App Store listing (iTunes lookup), cached on disk. */
-    static func storeIcon(_ key: String) async -> UIImage? {
-        guard let (id, word) = store[key] else { return nil }
-        let k = "ios-\(id)" as NSString
-        if let m = mem.object(forKey: k) { return m }
-        let file = dir.appendingPathComponent("ios-\(id).png")
-        if let d = try? Data(contentsOf: file), let img = UIImage(data: d) { mem.setObject(img, forKey: k); return img }
-        for country in ["in", "us"] {
-            guard let u = URL(string: "https://itunes.apple.com/lookup?id=\(id)&country=\(country)"),
-                  let (data, _) = try? await URLSession.shared.data(from: u),
-                  let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let item = (o["results"] as? [[String: Any]])?.first,
-                  (item["trackName"] as? String)?.lowercased().contains(word) == true,
-                  let art = item["artworkUrl512"] as? String, art.hasPrefix("https://"), art.contains("mzstatic.com") else { continue }
-            let small = (art as NSString).deletingLastPathComponent + "/256x256bb.png"
-            for url in [small, art] {
-                guard let iu = URL(string: url), let (img, resp) = try? await URLSession.shared.data(from: iu),
-                      (resp as? HTTPURLResponse)?.statusCode == 200, img.count < 600_000, let ui = UIImage(data: img) else { continue }
-                try? img.write(to: file)
-                mem.setObject(ui, forKey: k)
-                return ui
-            }
-        }
-        return nil
-    }
-
-    /** Artwork shipped with the app (Assets: logo-<key>), full-bleed squares chosen by hand. */
-    static func bundled(_ key: String) -> UIImage? { UIImage(named: "logo-\(key)") }
-
-    /** The best icon for a catalog app: artwork shipped with the app, then the App Store, then its website. */
-    static func best(_ key: String) async -> UIImage? {
-        if let b = bundled(key) { return b }
-        if let s = await storeIcon(key) { return s }
-        if let site = sites[key] { return await icon(site: site) }
-        return nil
-    }
-
     /** How an icon sits on a tile: drawn to fill it (its background carried to the edges), or as a plate on the tile's colour. */
-    enum Fit { case extend(UIImage), plate(Color?) }
+    enum Fit { case extend(UIImage), plate(Color?), art(UIImage) }
 
 
     /**
@@ -350,7 +355,7 @@ struct TvAppsIcon: View {
 
 /**
  * A quick access app as a tile (circle on Home, rounded square in More): its official icon,
- * edges extended to fill the tile; or the icon as a plate on the app's colour; or initials.
+ * edges extended to fill the tile; or the icon as a plate on the app's colour; or its name.
  */
 struct AppTile: View {
     let s: Shortcut
@@ -372,8 +377,10 @@ struct AppTile: View {
         ZStack {
             // Under a logo drawn to fill the tile, no base: its antialiased edge would show the grey
             // as a light ring round the circle.
-            if case .extend = fit {} else { shape.fill(bg) }
+            switch fit { case .extend, .art: EmptyView(); default: shape.fill(bg) }
             switch fit {
+            // Shipped artwork covers the whole tile: made to be cut to a circle or a wider square.
+            case .art(let img): Color.clear.overlay { Image(uiImage: img).resizable().scaledToFill() }
             // Made for this exact tile size, so it's shown as it is (never stretched or cropped).
             case .extend(let img): Image(uiImage: img).resizable()
             case .plate(let edge):
@@ -385,9 +392,18 @@ struct AppTile: View {
             case nil where s.kind == .app && Catalog.isTvAppList(s.name):
                 TvAppsIcon(size: size * 0.46, color: .white)
             case nil:
-                Text(s.kind == .channel ? s.value : String(s.name.prefix(2)).uppercased())
-                    .font(.system(size: size * 0.26, weight: .bold, design: s.kind == .channel ? .monospaced : .default))
-                    .foregroundStyle(cat.map { Color(hex: $0.ink) } ?? .white)
+                let ink = cat.map { Color(hex: $0.ink) } ?? .white
+                if s.kind == .app, let lines = Logos.nameLines(s.name) {
+                    // Sized to fit; capitals are wider, so they count as one and a quarter letters.
+                    let widest = lines.map { $0.reduce(0) { $0 + ($1.isUppercase ? 1.25 : 1) } }.max() ?? 1
+                    Text(lines.joined(separator: "\n"))
+                        .font(.system(size: min(size * 0.72 / (widest * 0.58), size * 0.23), weight: .bold))
+                        .multilineTextAlignment(.center).lineLimit(2).foregroundStyle(ink)
+                } else {
+                    Text(s.kind == .channel ? s.value : String(s.name.prefix(2)).uppercased())
+                        .font(.system(size: size * 0.26, weight: .bold, design: s.kind == .channel ? .monospaced : .default))
+                        .foregroundStyle(ink)
+                }
             }
         }
         .frame(width: square ? nil : size, height: size)
@@ -396,7 +412,8 @@ struct AppTile: View {
         .contentShape(shape)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: "\(s.id)-\(Int(width))") {
-            guard width > 0, let key = cat?.key, let img = await Logos.best(key) else { return }
+            if let key = cat?.key, let a = Logos.art(key) { fit = .art(a); return }
+            guard width > 0, let key = cat?.key, let site = Logos.sites[key], let img = await Logos.icon(site: site) else { return }
             image = img
             fit = Logos.fit(img, width: width, height: size, scale: scale)
         }
