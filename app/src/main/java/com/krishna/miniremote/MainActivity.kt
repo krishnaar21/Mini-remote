@@ -49,8 +49,11 @@ class MainActivity : ComponentActivity() {
             val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             val adb = android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1
             if (debuggable && adb && s.length <= 24) {
-                vm.screenshotDemo(trackpad = s == "trackpad", live = s == "live")
-                com.krishna.miniremote.ui.Shot.name = s
+                // "store-…": the same screens for the Play Store listing, with no other company's apps on them.
+                val store = s.startsWith("store-")
+                val name = s.removePrefix("store-")
+                vm.screenshotDemo(trackpad = name == "trackpad", live = name == "live", store = store)
+                com.krishna.miniremote.ui.Shot.name = name
             }
         }
         if (ours && intent?.getBooleanExtra(Updater.EXTRA_INSTALL, false) == true) {
