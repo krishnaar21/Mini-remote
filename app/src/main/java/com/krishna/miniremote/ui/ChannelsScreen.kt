@@ -395,7 +395,7 @@ private fun AppSheet(e: AppEntry, accent: Color, logosOn: Boolean, onOpen: () ->
         onDismissRequest = onClose, sheetState = state, containerColor = SheetBg, contentColor = T.Ink,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 6.dp, bottom = 24.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 6.dp, bottom = sheetFoot())) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(e.bg), contentAlignment = Alignment.Center) {
                     val short: @Composable () -> Unit = { Text(e.name.take(2).uppercase(), color = e.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
@@ -538,7 +538,7 @@ private fun QuickActionsSheet(
         onDismissRequest = onClose, sheetState = state, containerColor = SheetBg, contentColor = T.Ink,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 6.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 6.dp, bottom = sheetFoot()), horizontalAlignment = Alignment.CenterHorizontally) {
             QuickTile(s, T.Ink, icon, logoOn, onClick = { onOpen(); onClose() }, onLongPress = {})
             Text(when (s.kind) { ShortcutKind.CHANNEL -> "Channel ${s.value}"; else -> cat?.vendor?.ifEmpty { null } ?: s.brand?.label ?: "App" },
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
@@ -696,7 +696,7 @@ private fun AddShortcutSheet(vm: RemoteVM, accent: Color, start: ShortcutKind, o
         onDismissRequest = onClose, sheetState = state, containerColor = T.Bg, contentColor = T.Ink,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
+        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
             Text("Add", color = T.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
             SegRow("Type", listOf(ShortcutKind.CHANNEL to "TV channel", ShortcutKind.APP to "App"), kind) { kind = it; value = "" }
             Spacer(Modifier.height(16.dp))
