@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import com.krishna.miniremote.ACCENTS
 import com.krishna.miniremote.Brand
 import com.krishna.miniremote.Device
+import com.krishna.miniremote.Later
 import com.krishna.miniremote.HAPTIC_STRENGTHS
 import com.krishna.miniremote.Link
 import com.krishna.miniremote.PairPrompt
@@ -249,12 +250,17 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
         SetRow(Ico.GRID, SetTint.purple, "Quick access", if (s.appsIn == "more") "More sheet" else "Home page") { open = "apps" }
         if (openGestures != null) { SetLine(); SetRow(Ico.TRACKPAD, SetTint.teal, "Gestures", onClick = openGestures) }
     }
-    SetHead("TV")
-    SetCard {
-        val on = listOf(s.volumeKeys, s.autoKeyboard, s.notifRemote, s.autoClose).count { it }
-        SetRow(Ico.TV, SetTint.blue, "TV controls", "$on of 4 on") { open = "tv" }
-        SetLine()
-        SetRow(Ico.SPEAKER, SetTint.red, "Touch & sound", listOf(if (s.haptics) "Haptics" else null, if (s.sound) "Sound" else null).filterNotNull().joinToString(", ").ifEmpty { "Off" }) { open = "feel" }
+    // Held back for now (see Later); the heading goes when both rows do.
+    if (Later.TV_CONTROLS || Later.TOUCH_SOUND) {
+        SetHead("TV")
+        SetCard {
+            if (Later.TV_CONTROLS) {
+                val on = listOf(s.volumeKeys, s.autoKeyboard, s.notifRemote, s.autoClose).count { it }
+                SetRow(Ico.TV, SetTint.blue, "TV controls", "$on of 4 on") { open = "tv" }
+            }
+            if (Later.TV_CONTROLS && Later.TOUCH_SOUND) SetLine()
+            if (Later.TOUCH_SOUND) SetRow(Ico.SPEAKER, SetTint.red, "Touch & sound", listOf(if (s.haptics) "Haptics" else null, if (s.sound) "Sound" else null).filterNotNull().joinToString(", ").ifEmpty { "Off" }) { open = "feel" }
+        }
     }
     SetHead("Look")
     SetCard {

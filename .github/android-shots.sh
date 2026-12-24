@@ -41,4 +41,22 @@ for s in home depth flat welcome tour page2 page3 more moreapps depthmore sleep 
   timeout 40 adb exec-out screencap -p > "shots/$(printf %02d $i)-$s.png"
   i=$((i+1))
 done
+# Turned on its side. "turned-phone" must stay upright. The other two use the "turned" shot, which
+# doesn't ask to stay upright, because Android 16 ignores that on tablets: a tablet, then a
+# window too short for the upright remote.
+a shell settings put system accelerometer_rotation 0
+turned() {
+  a shell am force-stop $PKG
+  a shell settings put system user_rotation 1
+  a shell am start -n $PKG/.IconPebble -e shot "$2" >/dev/null
+  sleep 20
+  bar; sleep 1
+  timeout 40 adb exec-out screencap -p > "shots/turned-$1.png"
+}
+turned phone home
+a shell wm size 1440x2560; a shell wm density 288; sleep 4
+turned tablet turned
+a shell wm size reset; a shell wm density reset; sleep 4
+turned short turned
+a shell settings put system user_rotation 0
 ls -la shots
