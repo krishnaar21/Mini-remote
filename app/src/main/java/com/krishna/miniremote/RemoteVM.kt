@@ -136,76 +136,21 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
     /* ------------------------------------------------------------ updates */
 
-    sealed interface Update {
-        data object Idle : Update
-        data object Checking : Update
-        data object UpToDate : Update
-        data class Downloading(val info: Updater.Info, val progress: Float) : Update
-        data class Ready(val info: Updater.Info, val apk: java.io.File) : Update
-        data class Failed(val message: String) : Update
-    }
-    var update by mutableStateOf<Update>(Update.Idle); private set
-    private var updateJob: Job? = null
+    /** Google Play has downloaded a newer version, which opens after a restart (see AppUpdates). */
+    var updateReady by mutableStateOf(false); private set
+    private var updateLater = false
 
-    /** Looks for a newer build and downloads it. [manual] = the user asked (so "up to date" is shown). */
-    private var lastCheck = 0L
-    /** Set when the "update ready" notification was tapped before the download finished. */
-    private var installWhenReady = false
+    fun updateDownloaded() { if (!updateLater && !shot) updateReady = true }
 
-    /** Checks again when the app comes back, at most every 30 minutes (auto updates only). */
-    fun maybeCheckForUpdate() {
-        val u = update
-        if (!settings.autoUpdate || u is Update.Ready || u is Update.Downloading) return
-        if (System.currentTimeMillis() - lastCheck > 30 * 60_000L) checkForUpdate()
-    }
+    /** Not now: it isn't offered again until the app is next started. */
+    fun dismissUpdate() { updateLater = true; updateReady = false }
 
-    /** The update notification was tapped: install now, or as soon as the download is done. */
-    fun installFromNotification() { if (update is Update.Ready) installUpdate() else { installWhenReady = true; checkForUpdate() } }
-
-    fun checkForUpdate(manual: Boolean = false) {
-        // The Play Store build never updates itself: Play does that.
-        if (!BuildConfig.SELF_UPDATE || shot || updateJob?.isActive == true) return
-        val ctx = getApplication<Application>()
-        lastCheck = System.currentTimeMillis()
-        updateJob = viewModelScope.launch {
-            update = Update.Checking
-            update = runCatching<Update> {
-                val info = Updater.check(ctx) ?: return@runCatching Update.UpToDate
-                update = Update.Downloading(info, 0f)
-                var last = 0f
-                val apk = Updater.download(ctx, info) { p ->
-                    // Only repaint every 2% so the download doesn't flood the UI thread.
-                    if (p - last >= 0.02f || p >= 1f) { last = p; update = Update.Downloading(info, p) }
-                }
-                withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.verify(ctx, apk, info) }
-                Updater.notify(ctx, "Update ${info.name} is ready", "Tap to install the new Mini Remote.",
-                    android.content.Intent(ctx, MainActivity::class.java).putExtra(Updater.EXTRA_INSTALL, true)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                Update.Ready(info, apk)
-            }.getOrElse { e ->
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                if (manual) Update.Failed(e.message ?: "Couldn't check for updates") else Update.Idle
-            }
-            if (!manual && (update == Update.UpToDate || update is Update.Failed)) update = Update.Idle
-            if (installWhenReady && update is Update.Ready) { installWhenReady = false; installUpdate() }
-        }
-    }
-
-    /** Starts Android's installer, or first sends the user to allow installs from this app. */
-    fun installUpdate() {
-        val r = update as? Update.Ready ?: return
-        val ctx = getApplication<Application>()
-        runCatching {
-            if (!Updater.canInstall(ctx)) { Updater.openInstallPermission(ctx); say("Allow installs, then tap Install again") }
-            else Updater.install(ctx, r.apk)
-        }.onFailure { say("Couldn't open the installer") }
-    }
-
-    fun dismissUpdate() { if (update !is Update.Downloading) update = Update.Idle }
+    /** Screenshot runs only. */
+    fun previewUpdate() { if (shot) updateReady = true }
 
     /**
-     * Help & feedback: an email to [SUPPORT_EMAIL] when one is set, otherwise a new issue on the
-     * app's GitHub page, with the subject and a few details (app version, phone, TV type) filled in.
+     * Help & feedback: an email to [SUPPORT_EMAIL], with the subject and a few details (app version,
+     * phone, TV type) filled in.
      */
     fun contact(kind: String) {
         val ctx = getApplication<Application>()
@@ -218,20 +163,11 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             else -> ""
         } + details
         val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
-        val uri = if (SUPPORT_EMAIL.isNotBlank()) "mailto:$SUPPORT_EMAIL?subject=${enc("Mini Remote: $kind")}&body=${enc(body)}"
-            else "$SUPPORT_ISSUES?title=${enc("$kind: ")}&body=${enc(body)}"
+        val uri = "mailto:$SUPPORT_EMAIL?subject=${enc("Mini Remote: $kind")}&body=${enc(body)}"
         runCatching {
-            ctx.startActivity(android.content.Intent(if (uri.startsWith("mailto:")) android.content.Intent.ACTION_SENDTO else android.content.Intent.ACTION_VIEW,
-                android.net.Uri.parse(uri)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { say("No email or browser app to send it with") }
-    }
-
-    /** Opens the full privacy policy in the browser. */
-    fun openPrivacyPolicy() {
-        runCatching {
-            getApplication<Application>().startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse(uri))
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { say("No browser app to open it with") }
+        }.onFailure { say("No email app to send it with. Write to $SUPPORT_EMAIL") }
     }
 
     /** Settings › Troubleshooting log: starts a recording, headed by this phone's setup. */
@@ -253,7 +189,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val f = withContext(kotlinx.coroutines.Dispatchers.IO) { Trace.finish(ctx) } ?: return@launch say("The log is empty")
             runCatching {
-                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.updates", f)
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.share", f)
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_STREAM, uri)
@@ -271,7 +207,11 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun discardLog() { Trace.discard(getApplication()); say("Log deleted") }
 
     init {
-        if (settings.autoUpdate) checkForUpdate()
+        // Older versions updated themselves from GitHub: clear the file and notification channel they left.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { java.io.File(app.cacheDir, "updates").deleteRecursively() }
+            runCatching { app.getSystemService(android.app.NotificationManager::class.java).deleteNotificationChannel("updates") }
+        }
         applyFeel(settings)
         viewModelScope.launch {
             for (k in queue) {
@@ -486,7 +426,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     /** Screenshot runs: two pretend TVs, apps, inputs and what's playing, as on the iOS run. */
     fun screenshotDemo(trackpad: Boolean, live: Boolean, store: Boolean = false, light: Boolean = false) {
         shot = true
-        updateJob?.cancel(); update = Update.Idle
         startDemo()
         devices = listOf(
             Device("demo", "Living Room TV", "192.168.1.20", Brand.ANDROID_TV),
@@ -1193,7 +1132,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         Vault.destroy()
         shortcuts = emptyList()
         settings = unlocks.allowed(Settings()); applyFeel(settings)
-        runCatching { java.io.File(getApplication<Application>().cacheDir, "updates").deleteRecursively() }
         Logos.clear(getApplication())
         Trace.discard(getApplication())
         say("All data erased")
@@ -1562,7 +1500,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 .put("haptics", st.haptics).put("hapticStrength", st.hapticStrength.toDouble())
                 .put("sound", st.sound).put("soundLevel", st.soundLevel.toDouble())
                 .put("accentHex", st.accentHex).put("scrubStepDp", st.scrubStepDp.toDouble())
-                .put("keepAwake", st.keepAwake).put("autoUpdate", st.autoUpdate)
+                .put("keepAwake", st.keepAwake)
                 .put("controlStyle", st.controlStyle).put("layout", st.layout).put("appsIn", st.appsIn)
                 .put("volumeKeys", st.volumeKeys).put("logos", st.logos)
                 .put("autoKeyboard", st.autoKeyboard).put("notifRemote", st.notifRemote).put("autoClose", st.autoClose).put("theme", st.theme))
@@ -1587,7 +1525,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             accentHex = j.optString("accentHex", d.accentHex).let { h -> ACCENTS.firstOrNull { it.second.equals(h, true) }?.second ?: d.accentHex },
             scrubStepDp = f("scrubStepDp", d.scrubStepDp).coerceIn(24f, 60f),
             keepAwake = j.optBoolean("keepAwake", d.keepAwake),
-            autoUpdate = j.optBoolean("autoUpdate", d.autoUpdate),
             controlStyle = j.optString("controlStyle", d.controlStyle).takeIf { it == "dial" || it == "trackpad" || it == "touch" } ?: d.controlStyle,
             layout = j.optString("layout", d.layout).takeIf { it == "strip" || it == "cards" } ?: d.layout,
             appsIn = j.optString("appsIn", d.appsIn).takeIf { it == "home" || it == "more" } ?: d.appsIn,
@@ -1674,11 +1611,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     init { autoConnect() }
 }
 
-/** Where Help & feedback goes: an email address (when set), else new issues on GitHub. */
+/** Where Help & feedback goes. */
 const val SUPPORT_EMAIL = "iamyourdev123@gmail.com"
-/** The privacy policy, the same page the store listings link to. */
-const val PRIVACY_URL = "https://github.com/krishnaar21/mini-remote/blob/main/PRIVACY.md"
-const val SUPPORT_ISSUES = "https://github.com/krishnaar21/mini-remote/issues/new"
 
 /** [this] and what caused it, a few levels down. */
 private fun Throwable.causes(): Sequence<Throwable> = generateSequence(this) { it.cause }.take(8)

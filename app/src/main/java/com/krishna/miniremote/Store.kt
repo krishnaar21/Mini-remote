@@ -45,7 +45,6 @@ class Store(ctx: Context) {
             scrubStepDp = p.getFloat("step", d.scrubStepDp).coerceIn(24f, 60f),
             gyro = p.getBoolean("gyro", d.gyro),
             keepAwake = p.getBoolean("awake", d.keepAwake),
-            autoUpdate = p.getBoolean("autoupdate", d.autoUpdate),
             controlStyle = p.getString("control", d.controlStyle)?.takeIf { it == "dial" || it == "trackpad" || it == "touch" } ?: d.controlStyle,
             profileName = p.getString("profileName", d.profileName) ?: d.profileName,
             profileEmail = p.getString("profileEmail", d.profileEmail) ?: d.profileEmail,
@@ -69,7 +68,6 @@ class Store(ctx: Context) {
         .putBoolean("sound", s.sound).putFloat("soundLevel", s.soundLevel)
         .putString("accent", s.accentHex).putFloat("step", s.scrubStepDp)
         .putBoolean("gyro", s.gyro).putBoolean("awake", s.keepAwake)
-        .putBoolean("autoupdate", s.autoUpdate)
         .putString("control", s.controlStyle).putString("profileName", s.profileName).putString("profileEmail", s.profileEmail)
         .putBoolean("volumeKeys", s.volumeKeys).putBoolean("logos", s.logos).putString("layout", s.layout).putString("appsIn", s.appsIn)
         .putBoolean("autoKeyboard", s.autoKeyboard).putBoolean("notifRemote", s.notifRemote).putBoolean("autoClose", s.autoClose).putBoolean("onboarded", s.onboarded).putBoolean("toured2", s.toured).putBoolean("depth", s.depth).putString("theme", s.theme).apply()
