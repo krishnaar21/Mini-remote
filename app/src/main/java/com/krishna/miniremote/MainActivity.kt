@@ -101,13 +101,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Set here rather than in the manifest, where it would hide the app on Google Play from
-        // devices without a portrait screen. (Android 16 ignores it on tablets; see HomeScreen.)
-        if (!Later.LANDSCAPE) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         enableEdgeToEdge()
         AppIcon.reconcile(this)
         Outside.vm = java.lang.ref.WeakReference(vm)
         handle(intent)
+        // Set here rather than in the manifest, where it would hide the app on Google Play from
+        // devices without a portrait screen. (Android 16 ignores it on tablets; see HomeScreen.)
+        // The "turned" screenshots skip it, to show what those tablets do.
+        if (!Later.LANDSCAPE && com.krishna.miniremote.ui.Shot.name != "turned") requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         // Android 13+: ask once so a ready update can show a notification.
         if (((vm.settings.autoUpdate && BuildConfig.SELF_UPDATE) || vm.settings.notifRemote) && android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
