@@ -284,7 +284,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        autoConnect()
         viewModelScope.launch {
             for (op in textOps) {
                 val a = adapter
@@ -356,24 +355,26 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun autoConnect() {
         if (link == Link.READY || link == Link.CONNECTING || autoJob?.isActive == true) return
         val list = (listOfNotNull(active) + devices.filter { it.id != activeId }).filter(::paired)
-        if (list.isEmpty()) { active?.let { if (link == Link.IDLE) connect(it) }; return }
+        if (list.isEmpty()) { active?.let { if (link == Link.IDLE) connect(it, quiet = false, byUser = false) }; return }
         autoJob = viewModelScope.launch {
             for (d in list) {
                 if (reachable(d)) {
                     if (link == Link.READY || link == Link.CONNECTING) return@launch
-                    if (d.id == activeId) connect(d) else select(d)
+                    if (d.id != activeId) { activeId = d.id; store.saveActive(d.id) }
+                    connect(d, quiet = false, byUser = false)
                     return@launch
                 }
             }
-            // None answered: try the chosen one anyway, so its status and error show.
-            active?.let { if (link == Link.IDLE || link == Link.ERROR) connect(it) }
+            // None answered: try the chosen one anyway (it may have moved), so its status shows. No toast.
+            active?.let { if (link == Link.IDLE || link == Link.ERROR) connect(it, quiet = false, byUser = false) }
         }
     }
 
     fun press(key: RemoteKey, quiet: Boolean = false) {
         if (demo) { feel.fire(Feel.PRESS); if (key == RemoteKey.MUTE) muted = !muted; if (key == RemoteKey.PLAY_PAUSE) playing = !playing; nudgeVolume(key); if (!quiet) say(key.word, key); return }
         if (active == null) { feel.fire(Feel.ERROR); say("Choose a TV first"); return }
-        if (link == Link.ERROR) active?.let { connect(it) }
+        if (link != Link.READY && !btReady) notices.keyPressed()
+        if (link == Link.ERROR) active?.let { connect(it, quiet = false, byUser = false) }
         if (link != Link.READY) active?.bt?.let { a -> bt?.connect(a) }
         feel.fire(if (key == RemoteKey.POWER) Feel.HEAVY else Feel.PRESS)
         if (key == RemoteKey.MUTE) muted = !muted
@@ -576,6 +577,9 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Whether a failed connection gets a message (see [ConnectNotices]). */
+    private val notices = ConnectNotices()
+
     fun connect(d: Device) = connect(d, quiet = false)
 
     /** What the connecting screen says while it works (e.g. looking for a TV that moved). */
@@ -640,7 +644,11 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         } finally { connectNote = null }
     }
 
-    private fun connect(d0: Device, quiet: Boolean) {
+    /**
+     * [quiet]: a redial, tried a few times before giving up. [byUser]: someone asked for this TV and
+     * is waiting for the answer; otherwise a failure only shows on the remote, not as a message.
+     */
+    private fun connect(d0: Device, quiet: Boolean, byUser: Boolean = !quiet) {
         // Always the saved copy: a reconnect must carry the pin and token saved since (or the TV asks to pair again).
         val d = devices.firstOrNull { it.id == d0.id } ?: d0
         if (d.id != appsFor) { tvApps = emptyList(); appsFor = null }
@@ -658,6 +666,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 adapter = a
                 refreshVolume(0)
                 link = Link.READY
+                notices.connected()
                 viewModelScope.launch { runCatching { a.isOn() }.getOrNull()?.let { on -> if (adapter === a) tvOn = on } }
                 fetchName(d) // a saved TV still called "Google TV" / "LG TV" gets its own name
                 redials = 0
@@ -667,6 +676,12 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             }
             /** A quick refusal shouldn't flash: the connecting state stays up for a moment. */
             suspend fun settle() { val shown = System.currentTimeMillis() - started; if (shown < 900) delay(900 - shown) }
+            fun failed(msg: String, needsUser: Boolean = false, action: ToastAction? = null) {
+                lastError = msg
+                if (action == null && waking(d)) return // Turn on has its own messages
+                val show = notices.shouldShow(d.id, msg, byUser, needsUser, android.os.SystemClock.elapsedRealtime())
+                if (show) { say(msg, action = action); feel.fire(Feel.ERROR) } else Trace.log("link", "Not shown: $msg")
+            }
             try {
                 finish(open(d), d)
             } catch (e: CancellationException) {
@@ -677,10 +692,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                 if (paired(d)) relocate(d)?.let { (m, a) -> finish(a, m); return@launch }
                 link = Link.ERROR
                 // LG and Samsung wait for Yes / Allow on the TV, so a timeout there is usually that.
-                val msg = if (d.brand == Brand.LG || d.brand == Brand.SAMSUNG) "${d.name} didn't answer in time. If the TV asked, choose ${if (d.brand == Brand.LG) "Yes" else "Allow"} and try again."
-                    else "${d.name} didn't answer in time"
-                lastError = msg
-                if (!waking(d)) { say(msg); feel.fire(Feel.ERROR) }
+                failed(if (d.brand == Brand.LG || d.brand == Brand.SAMSUNG) "No answer from ${d.name}. If the TV asks, choose ${if (d.brand == Brand.LG) "Yes" else "Allow"}."
+                    else cantReach(d))
             } catch (e: Exception) {
                 Trace.error("link", "Connect to ${d.host} failed", e)
                 val movable = mayHaveMoved(e)
@@ -696,14 +709,17 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                     e.isCertChanged() -> "${d.name}'s certificate changed. Remove and add it again if you reset it."
                     e.causes().any { it is javax.net.ssl.SSLException } && e.causes().none { it is java.net.ConnectException || it is java.net.NoRouteToHostException || it is java.net.SocketTimeoutException } ->
                         "${d.name} answered, but the secure connection failed."
-                    else -> "Couldn't find ${d.name} on this Wi-Fi. Check the TV is on and on the same Wi-Fi as this phone."
+                    else -> cantReach(d)
                 }
-                lastError = msg
-                if (e is com.krishna.miniremote.net.NeedsRepair) { say(msg, action = ToastAction("Re-pair") { repair(d) }); feel.fire(Feel.ERROR) }
-                else if (!waking(d)) { say(msg); feel.fire(Feel.ERROR) }
+                failed(msg, needsUser = e is UserFacing || e.isCertChanged(),
+                    action = if (e is com.krishna.miniremote.net.NeedsRepair) ToastAction("Re-pair") { repair(d) } else null)
             }
         }
     }
+
+    /** The TV isn't there: short enough to read whole in a toast. */
+    private fun cantReach(d: Device) =
+        if (Discovery.localPrefix() == null) "Your phone isn't on Wi-Fi" else "Can't reach ${d.name}. Is it turned on?"
 
     /** Forgets the pairing with this TV and connects again, so it shows a new code to enter. */
     fun repair(d: Device) {
@@ -1429,14 +1445,14 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         sleepJob = viewModelScope.launch {
             while (System.currentTimeMillis() < at) delay(1000)
             sleepAt = null
-            if (active != null) { if (link != Link.READY) active?.let { connect(it) }; delay(1500); press(RemoteKey.POWER, quiet = true) }
+            if (active != null) { if (link != Link.READY) active?.let { connect(it, quiet = false, byUser = false) }; delay(1500); press(RemoteKey.POWER, quiet = true) }
         }
     }
 
     /** Sends a key from outside the app's screen (notification, tile): connects first if needed. */
     fun remoteKey(k: RemoteKey) {
         val d = active ?: return
-        if (link != Link.READY) { connect(d); viewModelScope.launch { repeat(60) { if (link == Link.READY) { press(k, quiet = true); return@launch }; delay(100) } } }
+        if (link != Link.READY) { connect(d, quiet = false, byUser = false); viewModelScope.launch { repeat(60) { if (link == Link.READY) { press(k, quiet = true); return@launch }; delay(100) } } }
         else press(k, quiet = true)
     }
 
@@ -1444,7 +1460,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     fun launchWhenReady(id: String) {
         val s = shortcuts.firstOrNull { it.id == id } ?: return
         viewModelScope.launch {
-            if (link != Link.READY) { active?.let { if (link != Link.CONNECTING) connect(it) } }
+            if (link != Link.READY) { active?.let { if (link != Link.CONNECTING) connect(it, quiet = false, byUser = false) } }
             repeat(100) { if (link == Link.READY) { launch(s); return@launch }; delay(100) }
             say("Couldn't reach the TV")
         }
@@ -1636,6 +1652,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
     fun btForget(d: Device) { updateDevice(d.id) { it.copy(bt = null) }; say("Bluetooth forgotten. Remove Mini Remote on the TV too.") }
 
+    // Last, once every property above exists: with a TV that isn't paired yet, connecting starts right here.
+    init { autoConnect() }
 }
 
 /** Where Help & feedback goes: an email address (when set), else new issues on GitHub. */

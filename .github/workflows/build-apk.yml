@@ -35,6 +35,8 @@ jobs:
           else
             echo "::warning::SIGNING_KEYSTORE_BASE64 secret is missing, so this APK uses a throwaway key and won't install over earlier builds."
           fi
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}

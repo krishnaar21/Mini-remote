@@ -73,4 +73,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Renders app logos from Simple Icons (SVG). Apache 2.0.
     implementation("com.caverock:androidsvg-aar:1.4")
+    testImplementation("junit:junit:4.13.2")
 }
