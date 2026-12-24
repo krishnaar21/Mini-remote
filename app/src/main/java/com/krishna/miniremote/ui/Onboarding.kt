@@ -83,13 +83,13 @@ private class Slide(val title: String, val text: String, val art: @Composable (C
  * typing), each with a picture. Skip or Get started ends it; the guided tour follows.
  */
 @Composable
-fun Onboarding(accent: Color, onDone: () -> Unit) {
+fun Onboarding(accent: Color, homeApps: Boolean = true, onDone: () -> Unit) {
     val slides = remember {
         listOf(
             Slide("Your TV remote, on your phone", "Control Google TV, Android TV, Roku, Samsung and LG TVs: no account, no ads.") { a -> DialArt(a) },
             Slide("Same Wi-Fi as your TV", "Turn the TV on and keep your phone on the same Wi-Fi. Mini Remote finds it; Google TVs show a code to pair once.") { a -> TvIllustration(a) },
             Slide("Swipe, tap, turn", "Swipe or tap the arrows on the dial, tap OK to select and hold it to talk. Turn your finger round the ring for volume.") { a -> GestureArt(a) },
-            Slide("Your apps, one tap away", "Swipe across the circles for more keys and your favourite apps. Search types on the TV from your phone's keyboard.") { a -> AppsArt(a) },
+            Slide("Your apps, one tap away", (if (homeApps) "Swipe across the circles for more keys and your favourite apps." else "Your favourite apps are in More, and more keys are a swipe away.") + " Search types on the TV from your phone's keyboard.") { a -> AppsArt(a) },
         )
     }
     val pager = rememberPagerState { slides.size }
