@@ -1348,14 +1348,16 @@ internal fun LicensesPage() {
 /** Privacy & data: what's kept, what goes online, permissions, and the erase buttons. */
 @Composable
 internal fun PrivacyPage(vm: RemoteVM) {
+    // The Play Store build has no updater of its own, so it doesn't mention one.
+    val selfUpdate = com.krishna.miniremote.BuildConfig.SELF_UPDATE
     Group {
         InfoBlock("Storage", "TVs, pairing keys (encrypted), quick access and settings. On this phone only; never backed up.")
         Divider()
-        InfoBlock("Network", "Only TVs on your Wi-Fi. Updates from GitHub; logos from Google Play, Simple Icons, the apps' own websites or Google's favicon service. Both optional.")
+        InfoBlock("Network", "Only TVs on your Wi-Fi. ${if (selfUpdate) "Updates from GitHub (optional). " else ""}App logos (optional) from Google Play, Simple Icons, the apps' own websites, Google's favicon service or Apple's App Store.")
         Divider()
-        InfoBlock("Voice", "The mic listens only while you tap it in Search. Speech is turned into text on the phone where possible (otherwise by the phone's speech service); only the text goes to your TV. Nothing is saved.")
+        InfoBlock("Voice", "The mic listens only while you tap it in Search. Speech is turned into text on the phone where possible (otherwise by the phone's speech service); only the text goes to your TV. On Android / Google TV, the Assistant screen sends your voice to the TV, encrypted, while it listens. Nothing is saved.")
         Divider()
-        InfoBlock("Permissions", "Network, Bluetooth (only if you pair a TV over Bluetooth), microphone (voice search and talking to the TV, only while listening), vibration, notifications (updates, the remote), installing updates. No location, contacts or files.")
+        InfoBlock("Permissions", "Network, Bluetooth (only if you pair a TV over Bluetooth), microphone (voice search and talking to the TV, only while listening), vibration, notifications (${if (selfUpdate) "updates, " else ""}the remote)${if (selfUpdate) ", installing updates" else ""}. No location, contacts or files.")
     }
     var ask by remember { mutableStateOf<String?>(null) }
     Btn("Forget all TVs", kind = 1) { ask = "tvs" }

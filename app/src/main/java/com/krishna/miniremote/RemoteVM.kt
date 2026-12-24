@@ -466,7 +466,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     var shot = false; private set
 
     /** Screenshot runs: two pretend TVs, apps, inputs and what's playing, as on the iOS run. */
-    fun screenshotDemo(trackpad: Boolean, live: Boolean) {
+    fun screenshotDemo(trackpad: Boolean, live: Boolean, store: Boolean = false) {
         shot = true
         updateJob?.cancel(); update = Update.Idle
         startDemo()
@@ -491,6 +491,28 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             TvApp("com.amazon.amazonvideo.livingroom", "Prime Video"), TvApp("com.disney.disneyplus", "Disney+"),
             TvApp("com.spotify.tv.android", "Spotify"), TvApp("com.plexapp.android", "Plex"),
         )
+        if (store) storeDemo()
+    }
+
+    /** Play Store screenshots: made-up apps, since Play doesn't allow other companies' logos there. */
+    private fun storeDemo() {
+        devices = listOf(
+            Device("demo", "Living Room TV", "192.168.1.20", Brand.ANDROID_TV),
+            Device("demo2", "Bedroom TV", "192.168.1.31", Brand.SAMSUNG),
+            Device("demo3", "Kitchen TV", "192.168.1.32", Brand.ROKU),
+            Device("demo4", "Study TV", "192.168.1.33", Brand.LG),
+        )
+        settings = settings.copy(logos = false)
+        if (nowOn?.live != true) nowOn = NowOn("Movie night", false, 1_204_000, 2_710_000)
+        inputs = listOf(
+            com.krishna.miniremote.net.TvInput("h1", "HDMI 1 · Console"),
+            com.krishna.miniremote.net.TvInput("h2", "HDMI 2"),
+            com.krishna.miniremote.net.TvInput("tv", "Antenna"),
+        )
+        val names = listOf("Movies", "Series", "Music", "Sports", "News", "Kids", "Cooking", "Travel",
+            "Photos", "Games", "Podcasts", "Fitness", "Weather", "Radio", "Nature", "Comedy")
+        tvApps = names.map { TvApp("demo.${it.lowercase()}", it) }
+        shortcuts = names.take(8).map { Shortcut("s-$it", ShortcutKind.APP, it, "demo.${it.lowercase()}", Brand.ANDROID_TV, pinned = true) }
     }
 
     /** Back to the real app: your saved TVs (none if you have none yet), connecting as usual. */
