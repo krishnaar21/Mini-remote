@@ -604,6 +604,13 @@ private fun edgeColour(b: ImageBitmap): Color? = runCatching {
     Color(px.sumOf { android.graphics.Color.red(it) } / 4, px.sumOf { android.graphics.Color.green(it) } / 4, px.sumOf { android.graphics.Color.blue(it) } / 4)
 }.getOrNull()
 
+/** Logo artwork shipped with the app, by catalogue slug: squares whose own gradient already runs to the edges. */
+private fun bundledLogo(slug: String?): Int? = when (slug) {
+    "sonyliv" -> com.krishna.miniremote.R.drawable.logo_sonyliv
+    "hotstar" -> com.krishna.miniremote.R.drawable.logo_hotstar
+    else -> null
+}
+
 @Composable
 private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp, enabled: Boolean, site: String? = null, bleed: Boolean = false, onFill: (Boolean) -> Unit = {}, fallback: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -612,8 +619,14 @@ private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp
     var bmp by remember(slug, hex, site) { mutableStateOf<ImageBitmap?>(null) }
     var full by remember(slug, hex, site) { mutableStateOf(false) }
     var real by remember(slug, hex, site) { mutableStateOf(false) }
+    var art by remember(slug, hex, site) { mutableStateOf(false) }
     LaunchedEffect(slug, hex, enabled, site) {
         if (!enabled) { bmp = null; return@LaunchedEffect }
+        val shipped = bundledLogo(slug)?.let { id ->
+            withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeResource(ctx.resources, id) }.getOrNull() }
+        }
+        art = shipped != null
+        if (shipped != null) { bmp = shipped.asImageBitmap(); full = true; real = true; return@LaunchedEffect }
         // The open Simple Icons mark first, then the icon the app's own website offers.
         val mono = slug?.let { Logos.get(ctx, it, hex, px) }
         if (mono != null) { bmp = mono.asImageBitmap(); full = false; real = false; return@LaunchedEffect }
@@ -624,6 +637,11 @@ private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp
     // No logo (yet, or logos are off): the tile shows its own colour again.
     LaunchedEffect(b == null) { if (b == null) onFill(false) }
     if (b == null) fallback()
+    // Shipped artwork covers the whole tile as it is: made to be cut to a circle or a wider square.
+    else if (art && bleed) {
+        LaunchedEffect(Unit) { onFill(true) }
+        Image(b, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
     // On a quick access circle or square the real icon fills the tile: its background carries
     // to the edge, or (busy artwork) it sits whole on a soft blur of itself.
     else if (real && bleed) {
