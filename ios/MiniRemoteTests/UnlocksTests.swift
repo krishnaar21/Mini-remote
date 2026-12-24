@@ -21,6 +21,25 @@ final class LevelTests: XCTestCase {
         XCTAssertFalse(Level.two >= Level.backup); XCTAssertTrue(Level.five >= Level.backup)
     }
 
+    func testMovingUpCostsTheDifference() {
+        XCTAssertEqual(Level.two.toBuy(from: .free), "com.krishna.miniremote.unlock2")
+        XCTAssertEqual(Level.two.toBuy(from: .one), "com.krishna.miniremote.upgrade1to2")
+        XCTAssertEqual(Level.five.toBuy(from: .two), "com.krishna.miniremote.upgrade2to5")
+        XCTAssertNil(Level.one.toBuy(from: .two)); XCTAssertNil(Level.five.toBuy(from: .five))
+    }
+
+    func testWhatPurchasesAddUpTo() {
+        func level(_ ids: String...) -> Level { .of(owned: Set(ids.map { "com.krishna.miniremote." + $0 })) }
+        XCTAssertEqual(level(), .free)
+        XCTAssertEqual(level("unlock1", "upgrade1to2"), .two)
+        XCTAssertEqual(level("unlock1", "upgrade1to5"), .five)
+        XCTAssertEqual(level("unlock1", "upgrade1to2", "upgrade2to5"), .five)
+        XCTAssertEqual(level("unlock2", "upgrade2to5"), .five)
+        // An upgrade whose first purchase was refunded.
+        XCTAssertEqual(level("upgrade1to5"), .free)
+        XCTAssertEqual(level("unlock1", "upgrade2to5"), .one)
+    }
+
     func testLockedChoicesAreKeptUntilPaidFor() {
         let saved = look("touch", "home", "light", "0A84FF"), inUse = saved.allowed(.free)
         var new = inUse; new.haptics = false
@@ -55,10 +74,11 @@ final class UnlocksTests: XCTestCase {
         XCTAssertEqual(Level.paid.map { shop.price($0) }, ["$1.00", "$2.00", "$5.00"])
         XCTAssertEqual(shop.level, .free)
         await shop.buy(.one); XCTAssertEqual(shop.level, .one)
+        XCTAssertEqual(shop.price(.two), "$1.00"); XCTAssertEqual(shop.price(.five), "$4.00")
         await shop.buy(.five); XCTAssertEqual(shop.level, .five)
         // A reinstall finds it again.
         let again = Unlocks(); await again.refresh(); XCTAssertEqual(again.level, .five)
-        let t = try XCTUnwrap(store.allTransactions().first { $0.productIdentifier == Level.five.id })
+        let t = try XCTUnwrap(store.allTransactions().first { $0.productIdentifier == Level.upgradeID(.one, .five) })
         try store.refundTransaction(identifier: t.identifier)
         for _ in 0..<40 where shop.level == .five { try await Task.sleep(nanoseconds: 50_000_000); await shop.refresh() }
         XCTAssertEqual(shop.level, .one)

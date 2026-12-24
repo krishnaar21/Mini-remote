@@ -584,7 +584,7 @@ private struct SettingsPage: View {
                     SHead(text: "Data & help")
                     SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); support; SLine(); about }
                 }
-                Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
+                Label("No account · Nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
             }
             .padding(.horizontal, 20).padding(.top, side ? 0 : 8).sheetFoot()

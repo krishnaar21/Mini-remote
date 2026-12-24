@@ -46,6 +46,51 @@
       "productID": "com.krishna.miniremote.unlock5",
       "referenceName": "Full unlock",
       "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.00",
+      "familyShareable": false,
+      "internalID": "6E1B0C71",
+      "localizations": [
+        {
+          "description": "From Basic to Plus, for the difference",
+          "displayName": "Basic to Plus",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.krishna.miniremote.upgrade1to2",
+      "referenceName": "Basic to Plus upgrade",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "4.00",
+      "familyShareable": false,
+      "internalID": "6E1B0C72",
+      "localizations": [
+        {
+          "description": "From Basic to Full, for the difference",
+          "displayName": "Basic to Full",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.krishna.miniremote.upgrade1to5",
+      "referenceName": "Basic to Full upgrade",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "3.00",
+      "familyShareable": false,
+      "internalID": "6E1B0C73",
+      "localizations": [
+        {
+          "description": "From Plus to Full, for the difference",
+          "displayName": "Plus to Full",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.krishna.miniremote.upgrade2to5",
+      "referenceName": "Plus to Full upgrade",
+      "type": "NonConsumable"
     }
   ],
   "settings": {},
