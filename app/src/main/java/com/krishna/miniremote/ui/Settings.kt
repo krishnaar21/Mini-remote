@@ -127,7 +127,10 @@ internal fun SetSheet(title: String, sub: String?, onClose: () -> Unit, content:
         onDismissRequest = onClose, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
         shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
+        // A long list stops below the status bar, at the height Settings itself does, and scrolls.
+        val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp -
+            androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - 28.dp
+        Column(Modifier.heightIn(max = maxH).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
             SheetTitle(title, sub, Modifier.padding(top = 12.dp, bottom = 2.dp))
             content()
         }

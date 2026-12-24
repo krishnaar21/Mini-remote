@@ -29,7 +29,7 @@ internal val NEWS = listOf(
         NewsItem(Ico.SEARCH, "Voice search on LG", "Speak into your phone and it's typed into LG Search."),
         NewsItem(Ico.POWER, "Turn on works first time", "Even if the TV was only just plugged in."),
         NewsItem(Ico.WIFI, "Finds your TV again", "Reconnects by itself when the TV's Wi-Fi address changes."),
-        NewsItem(Ico.TRACKPAD, "Guided tour", "A quick look at every key. Replay it from Help & feedback."),
+        NewsItem(Ico.INFO, "Guided tour", "A quick look at every key. Replay it from Help & feedback."),
     )),
     NewsMonth("November 2026", listOf(
         NewsItem(Ico.TRACKPAD, "Touch control", "One big swipe area with a few keys. Choose it in Control."),
