@@ -2,11 +2,11 @@ package com.krishna.miniremote
 
 /** What costs money, and from which tier up it's included. Everything else in the app is free. */
 enum class Paid(val level: Int, val what: String) {
-    HOME_APPS(1, "Quick access on the home page"),
-    TRACKPAD(1, "Trackpad"),
-    TOUCH(2, "Touch"),
-    THEMES(2, "All themes"),
-    ACCENTS(2, "All accent colours"),
+    TRACKPAD(1, "Trackpad control"),
+    HOME_APPS(1, "Quick access on the Home page"),
+    TOUCH(2, "Touch control"),
+    THEMES(2, "Every theme"),
+    ACCENTS(2, "Every accent colour"),
     BACKUP(5, "Backup & restore"),
 }
 
@@ -14,8 +14,15 @@ enum class Paid(val level: Int, val what: String) {
 enum class Tier(val level: Int, val label: String) {
     STARTER(1, "Basic"), PLUS(2, "Plus"), FULL(5, "Full");
 
-    /** What this one adds to the one before. */
-    val adds: List<Paid> get() = Paid.entries.filter { it.level == level }
+    /** Everything this one opens. */
+    val included: List<Paid> get() = Paid.entries.filter { it.level <= level }
+
+    /** One short line, so every row on the unlock sheet is as tall as the next. [owned]: the level they have already. */
+    fun brief(owned: Int): String = when (this) {
+        STARTER -> "Trackpad and home page apps"
+        PLUS -> if (owned == STARTER.level) "Adds Touch, themes, colours" else "Basic, Touch, themes, colours"
+        FULL -> if (owned == PLUS.level) "Adds Backup & restore" else "Plus, and Backup & restore"
+    }
 
     companion object { fun of(level: Int): Tier? = entries.firstOrNull { it.level == level } }
 }
