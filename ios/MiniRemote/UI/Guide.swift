@@ -43,6 +43,7 @@ struct GesturesPage: View {
             }
             .padding(.horizontal, 24).sheetFoot()
         }
+        .footScroll()
         .background(T.sheet.ignoresSafeArea())
         .navigationTitle("Gestures").navigationBarTitleDisplayMode(.inline)
     }

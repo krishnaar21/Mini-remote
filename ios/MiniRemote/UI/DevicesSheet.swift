@@ -155,6 +155,7 @@ private struct Page<Content: View>: View {
                 // On its side, long text keeps a comfortable line length.
                 .frame(maxWidth: vertical == .compact ? 640 : nil).frame(maxWidth: vertical == .compact ? .infinity : nil)
         }
+        .footScroll()
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { bar = $0; tell() }
         .scrollBounceBehavior(.basedOnSize)
         .focusEffectDisabled()
@@ -577,6 +578,7 @@ private struct SettingsPage: View {
             }
             .padding(.horizontal, 20).padding(.top, side ? 0 : 8).sheetFoot()
         }
+        .footScroll()
         .background(T.sheet.ignoresSafeArea())
         .focusEffectDisabled()
         .coversSheet(open != nil)

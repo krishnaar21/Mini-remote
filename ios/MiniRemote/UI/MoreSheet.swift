@@ -4,6 +4,7 @@ import SwiftUI
  * The space under a sheet's last item; every sheet uses this one. iOS already adds the home
  * indicator's own strip below a sheet's height, over the keyboard too, so this makes up the
  * difference to the side margin (24): the strip is taller, so the content runs a little into it.
+ * That's why every sheet's ScrollView is [footScroll]: some iPhones clip it above the strip.
  * In the side panel over the keyboard there's no strip: the last button gets a small gap of its own.
  */
 struct SheetFoot: ViewModifier {
@@ -24,6 +25,8 @@ struct SheetFoot: ViewModifier {
 
 extension View {
     func sheetFoot() -> some View { modifier(SheetFoot()) }
+    /** On a sheet's ScrollView: its last item shows whole where it runs into the strip (the sheet still clips it). */
+    func footScroll() -> some View { scrollClipDisabled() }
 }
 
 /**
@@ -49,6 +52,7 @@ struct FitSheet: ViewModifier {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .footScroll()
         .defaultScrollAnchor(center && vertical == .compact ? .center : .top, for: .alignment)
         .background(T.sheet)
         .panelDetent(.height(max(120, h)))
