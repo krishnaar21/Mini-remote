@@ -24,10 +24,13 @@ struct DevicesSheet: View {
     /** The pages showing, so the sheet opens on the same one when the iPhone is turned. */
     static var resume: [Route] = []
 
-    /** Fits the page showing; Settings (and the pages under it) are long, so they get the full height. */
+    /**
+     * Fits the page showing; Settings (and the pages under it) are long, so they get the full height.
+     * A page not measured yet starts at a middling height: from full height the sheet could stay there.
+     */
     private var detent: PresentationDetent {
         if path.contains(.settings) { return .large }
-        guard let h = heights[path.last.map { "\($0)" } ?? "root"] else { return .large }
+        guard let h = heights[path.last.map { "\($0)" } ?? "root"] else { return .height(420) }
         return .height(max(200, h))
     }
 
@@ -141,9 +144,8 @@ private struct Page<Content: View>: View {
     @Environment(\.panelMargin) private var margin
     @Environment(\.panelLeft) private var left
     @State private var h: CGFloat = 0
-    /** The title bar's real height (with the grabber), so the sheet is no taller than it needs. */
-    @State private var bar: CGFloat = 0
-    private func tell() { if h > 0 && bar > 0 { report(key, h + bar) } }
+    /** The title bar's real height (with the grabber), so the sheet is no taller than it needs. About right until it's measured. */
+    @State private var bar: CGFloat = 64
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content() }
@@ -151,11 +153,17 @@ private struct Page<Content: View>: View {
                 .padding(left ? .trailing : .leading, margin > 0 ? margin + Panel.own - Panel.barInset(margin) : 24)
                 .padding(left ? .leading : .trailing, margin > 0 ? 0 : 24)
                 .padding(.top, 12).sheetFoot()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0; tell() }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h = $0 }
                 // On its side, long text keeps a comfortable line length.
                 .frame(maxWidth: vertical == .compact ? 640 : nil).frame(maxWidth: vertical == .compact ? .infinity : nil)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { bar = $0; tell() }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { if $0 > 0 { bar = $0 } }
+        // While a sheet opens it's laid out a few times in a row (its first width, then with the status bar
+        // counted in the title bar), and iOS can miss a height set straight after another. So only a size that stays is told.
+        .task(id: h + bar) {
+            guard h > 0, (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
+            report(key, h + bar)
+        }
         .scrollBounceBehavior(.basedOnSize)
         .focusEffectDisabled()
         .background(T.sheet.ignoresSafeArea())
