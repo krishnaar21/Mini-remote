@@ -27,8 +27,15 @@ def shot(name):
 def nodes():
     adb("shell", "rm", "-f", "/sdcard/ui.xml")
     adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", t=40)
-    try: return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+    try: found = list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
     except ET.ParseError: return []
+    # A slow emulator can say its own home screen isn't responding, which covers the app.
+    # If it is ever Mini Remote that hangs, leave the message up so the check fails.
+    texts = [n.get("text") or "" for n in found]
+    if any(t.endswith("isn't responding") and not t.startswith("Mini Remote") for t in texts):
+        tap(next(n for n in found if n.get("text") == "Wait"))
+        return []
+    return found
 
 
 def find(*want, prefix=False):
