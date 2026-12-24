@@ -35,8 +35,6 @@ jobs:
           else
             echo "::warning::SIGNING_KEYSTORE_BASE64 secret is missing, so this APK uses a throwaway key and won't install over earlier builds."
           fi
-      - name: Test the trial clock
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
@@ -89,4 +87,4 @@ jobs:
           gh release delete latest-build --cleanup-tag --yes || true
           gh release create latest-build MiniRemote.apk version.json MiniRemote-play.aab MiniRemote-release.apk \
             --title "Latest build" \
-            --notes "Built from commit ${GITHUB_SHA::7} (versionCode ${GITHUB_RUN_NUMBER}). MiniRemote.apk: install on Android (allow unknown apps); it updates itself. MiniRemote-play.aab: signed bundle to upload to Google Play. MiniRemote-release.apk: the same release build as an APK (3-day trial; buying works only when installed from Google Play)."
+            --notes "Built from commit ${GITHUB_SHA::7} (versionCode ${GITHUB_RUN_NUMBER}). MiniRemote.apk: install on Android (allow unknown apps); it updates itself. MiniRemote-play.aab: signed bundle to upload to Google Play. MiniRemote-release.apk: the same release build as an APK."

@@ -228,11 +228,6 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     val accentName = ACCENTS.firstOrNull { it.second.equals(s.accentHex, true) }?.first ?: "Custom"
 
     // In groups under grey headings, as on iOS. (The profile lives on in backups, not here.)
-    // The Play build, until it's bought: how much of the trial is left, and the way to buy.
-    val lic = vm.license
-    if (lic.access == com.krishna.miniremote.License.Access.TRIAL) SetCard(Modifier.padding(bottom = 24.dp)) {
-        SetRow(Ico.SHIELD, SetTint.green, "Free trial", com.krishna.miniremote.Trial.label(lic.left)) { open = "unlock" }
-    }
     SetHead("Remote", first = true)
     SetCard {
         SetRow(if (s.controlStyle == "dial") Ico.DIAL else Ico.TRACKPAD, SetTint.blue, "Control", when (s.controlStyle) { "trackpad" -> "Trackpad"; "touch" -> "Touch"; else -> "Dial" }) { open = "control" }
@@ -267,7 +262,11 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
         SetLine()
         SetRow(Ico.LIST, SetTint.grey, "Troubleshooting log", if (com.krishna.miniremote.Trace.recording) "Recording" else "Off") { open = "log" }
         SetLine()
-        SetRow(Ico.INFO, SetTint.grey, "About", if (lic.sells && lic.access == com.krishna.miniremote.License.Access.FULL) "$version · Unlocked" else version) { open = "about" }
+        SetRow(Ico.INFO, SetTint.grey, "About", version) { open = "about" }
+    }
+    // Only where Google Play offers the amounts: never in the GitHub build.
+    if (vm.support.tips.isNotEmpty()) SetCard {
+        SetRow(Ico.HEART, SetTint.pink, "Support Mini Remote", sub = "Optional. The app stays free.") { open = "support-us" }
     }
     Row(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         LineIcon(Ico.SHIELD, SubInk, 17.dp)
@@ -276,7 +275,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
     Spacer(Modifier.height(8.dp))
 
     when (open) {
-        "unlock" -> UnlockSheet(lic, accent) { open = null }
+        "support-us" -> SupportSheet(vm.support, accent, vm.shot) { open = null }
         "profile" -> ProfileEditSheet(vm, accent) { open = null }
         "tv" -> SetSheet("TV controls", "How the phone works with the TV.", { open = null }) {
             SetCard {

@@ -33,18 +33,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     val feel = FeelEngine(app)
     init { Trace.init(app) }
-    /** The guided tour's pretend TV: shows the remote as it is when connected; nothing is sent or saved. Declared first: init reads it. */
-    var demo by mutableStateOf(false); private set
-    /** The free trial and the purchase (Play build only; the GitHub build is always unlocked). */
-    val license = License(app, viewModelScope)
-    /** Trial over (or not begun): nothing reaches a TV. The tour's pretend TV still works. */
-    private fun barred() = !demo && !license.check()
-    /** Bumps to open the unlock sheet (the reminder's button). */
-    var unlockAsk by mutableIntStateOf(0); private set
-    /** On the trial's last day, once: a reminder with a way to buy. */
-    fun remindTrial() {
-        if (license.remindOnce()) say("Free trial: ${Trial.label(license.left).lowercase()}", action = ToastAction("Unlock") { unlockAsk++ })
-    }
+    /** Optional support payments (Play build only). */
+    val support = Support(app, viewModelScope)
 
     var settings by mutableStateOf(store.loadSettings()); private set
     var devices by mutableStateOf(store.loadDevices()); private set
@@ -366,7 +356,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
      * the others. Runs on launch and when the app comes back. Never starts a new pairing.
      */
     fun autoConnect() {
-        if (barred()) return
         if (link == Link.READY || link == Link.CONNECTING || autoJob?.isActive == true) return
         val list = (listOfNotNull(active) + devices.filter { it.id != activeId }).filter(::paired)
         if (list.isEmpty()) { active?.let { if (link == Link.IDLE) connect(it) }; return }
@@ -384,7 +373,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     }
 
     fun press(key: RemoteKey, quiet: Boolean = false) {
-        if (barred()) return
         if (demo) { feel.fire(Feel.PRESS); if (key == RemoteKey.MUTE) muted = !muted; if (key == RemoteKey.PLAY_PAUSE) playing = !playing; nudgeVolume(key); if (!quiet) say(key.word, key); return }
         if (active == null) { feel.fire(Feel.ERROR); say("Choose a TV first"); return }
         if (link == Link.ERROR) active?.let { connect(it) }
@@ -458,8 +446,10 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     private fun menuUsed() { if (menuUntil != 0L) menuUntil = System.currentTimeMillis() + menuIdle }
 
     fun scrubTick(key: RemoteKey) {
-        if (barred()) return
         userAt = System.currentTimeMillis(); menuUsed(); feel.fire(Feel.TICK); nudgeVolume(key); if (!demo) queue.trySend(key) }
+
+    /** The guided tour's pretend TV: shows the remote as it is when connected; nothing is sent or saved. */
+    var demo by mutableStateOf(false); private set
 
     fun startDemo() {
         if (demo) return
@@ -505,15 +495,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         )
         if (store) storeDemo()
         if (light) settings = settings.copy(theme = "light")
-    }
-
-    /** The trial ran out with the app open: let go of the TV and stop anything still running. */
-    fun lock() {
-        if (demo) return
-        connectJob?.cancel(); autoJob?.cancel(); wakeJob?.cancel()
-        sleepJob?.cancel(); sleepJob = null; sleepAt = null
-        closeAssistant(); btCancelPairing(); bt?.stop()
-        disconnect()
     }
 
     /** Play Store screenshots: made-up apps, since Play doesn't allow other companies' logos there. */
@@ -662,7 +643,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     }
 
     private fun connect(d0: Device, quiet: Boolean) {
-        if (barred()) return
         // Always the saved copy: a reconnect must carry the pin and token saved since (or the TV asks to pair again).
         val d = devices.firstOrNull { it.id == d0.id } ?: d0
         if (d.id != appsFor) { tvApps = emptyList(); appsFor = null }
@@ -936,7 +916,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
     /** Runs [block] on the connected TV, reporting problems as a toast. */
     private fun act(fail: String, block: suspend (RemoteAdapter) -> Unit) {
-        if (barred()) return
         if (demo) { say("Demo: nothing is sent to a TV"); return }
         val d = active ?: run { feel.fire(Feel.ERROR); say("Choose a TV first"); return }
         val a = adapter
@@ -1188,7 +1167,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         say("All data erased")
     }
 
-    override fun onCleared() { adapter?.close(); bt?.stop(); license.close() }
+    override fun onCleared() { adapter?.close(); bt?.stop(); support.close() }
 
     /* ---------------------------------------------------- wake, voice, more */
 
@@ -1245,7 +1224,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
      * network address (every Android TV) gave up without trying to connect.
      */
     fun wake() {
-        if (barred()) return
         val d = active ?: run { say("Choose a TV first"); return }
         feel.fire(Feel.HEAVY)
         wakeJob?.cancel()
@@ -1622,7 +1600,6 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
     /** Starts the Bluetooth remote (if any TV uses it) and reconnects to the TV in use. */
     fun btResume() {
-        if (barred()) return
         val b = bt ?: return
         if (devices.none { it.bt != null } && btPairing == null) return
         if (!btPermitted() || !b.enabled) return

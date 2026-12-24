@@ -40,8 +40,6 @@ android {
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
             // Sideloaded builds update themselves from the GitHub release.
             buildConfigField("boolean", "SELF_UPDATE", "true")
-            // Not sold: always unlocked, with no payment code inside.
-            buildConfigField("boolean", "PAID", "false")
         }
         release {
             // The Play Store build: signed with the same key (Play's upload key), no self-updater
@@ -49,8 +47,6 @@ android {
             // exactly like the builds that have been tested on phones.
             if (signingKeystore != null) signingConfig = signingConfigs.getByName("stable")
             buildConfigField("boolean", "SELF_UPDATE", "false")
-            // Sold through Google Play: 3-day trial, then one purchase (see License).
-            buildConfigField("boolean", "PAID", "true")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -78,7 +74,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Renders app logos from Simple Icons (SVG). Apache 2.0.
     implementation("com.caverock:androidsvg-aar:1.4")
-    // The purchase, in the Play Store build only.
+    // Support payments, in the Play Store build only.
     "releaseImplementation"("com.android.billingclient:billing:9.2.1")
-    testImplementation("junit:junit:4.13.2")
 }
