@@ -569,6 +569,7 @@ private struct SettingsPage: View {
         let privacy = row("hand.raised", "Privacy & data") { path.append(.privacy) }
         let help = row("questionmark.bubble", "Help & feedback") { open = "support" }
         let log = row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
+        let news = row("sparkles", "What's new") { open = "news" }
         let support = row("heart", "Support Mini Remote") { open = "tip" }
         let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {
@@ -576,15 +577,18 @@ private struct SettingsPage: View {
                 if side {
                     pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
                     if showTV { pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look } } else { SHead(text: "Look"); look }
-                    SCard { support; SLine(); about }.padding(.top, 14)
+                    SHead(text: "Mini Remote")
+                    SCard { news; SLine(); support; SLine(); about }
                 } else {
                     SHead(text: "Remote"); remote
                     if showTV { SHead(text: "TV"); tv }
                     SHead(text: "Look"); look
                     SHead(text: "Data & help")
-                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); support; SLine(); about }
+                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log }
+                    SHead(text: "Mini Remote")
+                    SCard { news; SLine(); support; SLine(); about }
                 }
-                Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
+                Label("No account · Nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
             }
             .padding(.horizontal, 20).padding(.top, side ? 0 : 8).sheetFoot()
@@ -827,6 +831,9 @@ private struct SettingsSheets: View {
                     }
                 }
                 SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
+            case "news":
+                SheetTitle(title: "What's new", sub: "The latest changes to Mini Remote.").padding(.top, 28)
+                NewsList()
             case "tip": SupportSheet(accent: accent)
             case "backup":
                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)

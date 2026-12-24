@@ -137,7 +137,7 @@ final class RemoteModel: ObservableObject {
             let s = self.chosen.allowed(l)
             if s != self.settings { self.settings = s }
         }
-        if let d = active { connect(d) }
+        if let d = active { connect(d, quiet: false, byUser: false) }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.resumed() }
         }
@@ -153,7 +153,8 @@ final class RemoteModel: ObservableObject {
             nudgeVolume(key); if !quiet { say(key.word, key) }; return
         }
         guard let d = active else { feel.fire(.error); say("Choose a TV first"); return }
-        if link == .error { connect(d) }
+        if link != .ready { notices.keyPressed() }
+        if link == .error { connect(d, quiet: false, byUser: false) }
         feel.fire(key == .power ? .heavy : .press)
         if key == .mute { muted.toggle() }
         if key == .volUp { muted = false }
@@ -194,7 +195,7 @@ final class RemoteModel: ObservableObject {
         demo = false
         link = .idle; tvVolume = nil; nowOn = nil; muted = false; playing = false
         devices = store.loadDevices(); activeId = store.activeId
-        if let d = active { connect(d) }
+        if let d = active { connect(d, quiet: false, byUser: false) }
     }
 
     /* ------------------------------------------------- idle TV menus */
@@ -292,6 +293,9 @@ final class RemoteModel: ObservableObject {
             self.connect(d, quiet: true)
         }
     }
+
+    /** Whether a failed connection gets a message (see [ConnectNotices]). */
+    private var notices = ConnectNotices()
 
     func connect(_ d: Device) { connect(d, quiet: false) }
 
@@ -393,7 +397,16 @@ final class RemoteModel: ObservableObject {
         return nil
     }
 
-    private func connect(_ d0: Device, quiet: Bool) {
+    /** The TV isn't there: short enough to read whole in a toast. */
+    private func cantReach(_ d: Device) -> String {
+        Discovery.localPrefix() == nil ? "Your iPhone isn't on Wi-Fi" : "Can't reach \(d.name). Is it turned on?"
+    }
+
+    /**
+     * [quiet]: a redial, tried a few times before giving up. [byUser]: someone asked for this TV and
+     * is waiting for the answer (nil = not a redial); otherwise a failure only shows on the remote.
+     */
+    private func connect(_ d0: Device, quiet: Bool, byUser: Bool? = nil) {
         // Always the saved copy: a reconnect must carry the pin and token saved since (or the TV asks to pair again).
         let d = devices.first { $0.id == d0.id } ?? d0
         if d.id != appsFor { tvApps = []; appsFor = nil }
@@ -411,6 +424,7 @@ final class RemoteModel: ObservableObject {
                 self.adapter = a
                 self.link = .ready
                 self.redials = 0
+                self.notices.connected()
                 self.refreshVolume(after: 0)
                 Task { if let on = await a.isOn(), self.adapter === a { self.tvOn = on } }
                 // Remember the TV's network address so it can be woken later.
@@ -446,16 +460,26 @@ final class RemoteModel: ObservableObject {
                 if Task.isCancelled { return }
                 self.link = .error
                 let msg: String
-                if let u = error as? UserFacing { msg = u.message }
+                let u = error as? UserFacing
+                if u?.noAnswer == true {
+                    // LG and Samsung wait for Yes / Allow on the TV, so a timeout there is usually that.
+                    msg = d.brand == .LG || d.brand == .SAMSUNG
+                        ? "No answer from \(d.name). If the TV asks, choose \(d.brand == .LG ? "Yes" : "Allow")."
+                        : self.cantReach(d)
+                } else if let u { msg = u.message }
                 else if error is CertChanged { msg = "\(d.name)'s certificate changed. Remove and add it again if you reset it." }
                 else if let u = error as? URLError, u.code.rawValue <= -1200 && u.code.rawValue >= -1206 {
                     msg = "\(d.name) answered, but the secure connection failed."
-                } else { msg = "Couldn't find \(d.name) on this Wi-Fi. Check the TV is on and on the same Wi-Fi as this iPhone." }
+                } else { msg = self.cantReach(d) }
                 self.lastError = msg
-                if (error as? UserFacing)?.repair == true {
-                    self.say(msg, action: ToastAction(label: "Re-pair") { [weak self] in self?.repair(d) })
-                    self.feel.fire(.error)
-                } else if !self.waking(d) { self.say(msg); self.feel.fire(.error) }
+                let repair = u?.repair == true
+                if !repair && self.waking(d) { return } // Turn on has its own messages
+                let needsUser = (u != nil && u?.noAnswer != true) || error is CertChanged
+                guard self.notices.shouldShow(d.id, msg, byUser: byUser ?? !quiet, needsUser: needsUser) else {
+                    Trace.shared.log("link", "Not shown: \(msg)"); return
+                }
+                self.say(msg, action: repair ? ToastAction(label: "Re-pair") { [weak self] in self?.repair(d) } : nil)
+                self.feel.fire(.error)
             }
         }
     }
@@ -1126,14 +1150,14 @@ extension RemoteModel {
         sleepTask = Task {
             while Date() < at { try? await Task.sleep(nanoseconds: 1_000_000_000); if Task.isCancelled { return } }
             sleepAt = nil
-            if let d = active { if link != .ready { connect(d) }; try? await Task.sleep(nanoseconds: 1_500_000_000); press(.power, quiet: true) }
+            if let d = active { if link != .ready { connect(d, quiet: false, byUser: false) }; try? await Task.sleep(nanoseconds: 1_500_000_000); press(.power, quiet: true) }
         }
     }
 
     /** From Siri / Shortcuts: opens a Quick access or catalog app by name once the TV is connected. */
     func openByName(_ name: String) {
         Task {
-            if link != .ready, let d = active, link != .connecting { connect(d) }
+            if link != .ready, let d = active, link != .connecting { connect(d, quiet: false, byUser: false) }
             for _ in 0..<100 { if link == .ready { break }; try? await Task.sleep(nanoseconds: 100_000_000) }
             guard link == .ready else { say("Couldn't reach the TV"); return }
             let n = name.lowercased()
@@ -1317,4 +1341,33 @@ struct ToastAction: Equatable {
     let label: String
     let run: @MainActor () -> Void
     static func == (a: ToastAction, b: ToastAction) -> Bool { a.id == b.id }
+}
+
+/**
+ * Decides when a failed connection is worth a message. The remote already shows "Can't reach …"
+ * where the dial is, so a toast is only for someone who is waiting for the TV:
+ * - they asked for it (picked the TV, Try again): always;
+ * - they pressed a key while it was away: once a minute at most;
+ * - the app tried by itself (opened, came back, link dropped): never, unless the user has to do
+ *   something about it (pair again, allow it on the TV), and then once until it connects.
+ */
+struct ConnectNotices {
+    private var keyWaiting = false
+    private var said: String?
+    private var saidAt = Date.distantPast
+
+    /** A key was pressed that couldn't be sent. */
+    mutating func keyPressed() { keyWaiting = true }
+
+    mutating func connected() { keyWaiting = false; said = nil }
+
+    mutating func shouldShow(_ tvId: String, _ msg: String, byUser: Bool, needsUser: Bool, now: Date = Date()) -> Bool {
+        let waiting = keyWaiting
+        keyWaiting = false
+        let what = "\(tvId)|\(msg)"
+        let again = said == what
+        let show = byUser || (waiting && (!again || now.timeIntervalSince(saidAt) >= 60)) || (needsUser && !again)
+        if show { said = what; saidAt = now }
+        return show
+    }
 }

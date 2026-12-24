@@ -12,7 +12,21 @@ enum Level: Int, CaseIterable, Comparable {
 
     static let paid: [Level] = [.one, .two, .five]
     var id: String { "com.krishna.miniremote.unlock\(rawValue)" }
-    static func of(id: String) -> Level? { paid.first { $0.id == id } }
+
+    /** Moving up from a level already paid for costs the difference, through a purchase of its own. */
+    static let upgrades: [(from: Level, to: Level)] = [(.one, .two), (.one, .five), (.two, .five)]
+    static func upgradeID(_ from: Level, _ to: Level) -> String { "com.krishna.miniremote.upgrade\(from.rawValue)to\(to.rawValue)" }
+    static var ids: [String] { paid.map(\.id) + upgrades.map { upgradeID($0.from, $0.to) } }
+
+    /** What someone at [level] buys to get this one; nil if they have it already. */
+    func toBuy(from level: Level) -> String? { level >= self ? nil : level == .free ? id : Level.upgradeID(level, self) }
+
+    /** The level these purchases add up to. An upgrade counts only on top of the level it starts from. */
+    static func of(owned: Set<String>) -> Level {
+        var best = paid.last { owned.contains($0.id) } ?? .free
+        for u in upgrades where best >= u.from && owned.contains(upgradeID(u.from, u.to)) { best = max(best, u.to) }
+        return best
+    }
 
     var symbol: String { self == .one ? "cup.and.saucer" : self == .two ? "popcorn" : "gift" }
     var title: String { self == .one ? "Basic" : self == .two ? "Plus" : "Full" }
@@ -78,8 +92,11 @@ final class Unlocks: ObservableObject {
 
     var busy: Bool { paying != nil || restoring }
 
-    /** As the App Store writes it where the buyer is: $2.00, ₹199.00, 1,99 €. */
-    func price(_ l: Level) -> String? { products[l.id]?.displayPrice ?? (pretend ? "$\(l.rawValue).00" : nil) }
+    /** What [l] costs from here (the difference, if a lower one is owned), as the App Store writes it where the buyer is: $2.00, ₹199.00, 1,99 €. */
+    func price(_ l: Level) -> String? {
+        guard let id = l.toBuy(from: level) else { return nil }
+        return products[id]?.displayPrice ?? (pretend ? "$\(l.rawValue - level.rawValue).00" : nil)
+    }
 
     /** From launch: what's been bought, and changes that arrive later (Ask to Buy, refunds, another iPhone). */
     func watch() {
@@ -103,9 +120,11 @@ final class Unlocks: ObservableObject {
         #if DEBUG
         if pretend { best = Level(rawValue: UserDefaults.standard.integer(forKey: "pretend.level")) ?? .free }
         #endif
+        var owned: Set<String> = []
         for await r in Transaction.currentEntitlements {
-            if case .verified(let t) = r, t.revocationDate == nil, let l = Level.of(id: t.productID) { best = max(best, l) }
+            if case .verified(let t) = r, t.revocationDate == nil { owned.insert(t.productID) }
         }
+        best = max(best, Level.of(owned: owned))
         if best != level { level = best }
         UserDefaults.standard.set(best.rawValue, forKey: "level")
     }
@@ -113,7 +132,7 @@ final class Unlocks: ObservableObject {
     /** Asked each time the sheet opens, so a change of App Store country shows. */
     func load() async {
         if products.isEmpty && !pretend { state = .loading }
-        let l = (try? await Product.products(for: Level.paid.map(\.id))) ?? []
+        let l = (try? await Product.products(for: Level.ids)) ?? []
         if !l.isEmpty { products = Dictionary(uniqueKeysWithValues: l.map { ($0.id, $0) }); pretend = false }
         #if DEBUG
         if products.isEmpty { pretend = true }
@@ -135,7 +154,7 @@ final class Unlocks: ObservableObject {
             return
         }
         #endif
-        guard let p = products[l.id] else { return }
+        guard let id = l.toBuy(from: level), let p = products[id] else { return }
         do {
             switch try await p.purchase() {
             case .success(.verified(let t)): await t.finish(); await refresh()
@@ -201,7 +220,8 @@ struct SupportSheet: View {
     private var message: String {
         if let n = shop.note { return n }
         if shop.state == .unavailable { return "Couldn't reach the App Store. Check your connection and try again." }
-        return shop.pretend ? "Test build: nothing is charged." : "Paid once, through Apple. No subscription."
+        if shop.pretend { return "Test build: nothing is charged." }
+        return shop.level == .one || shop.level == .two ? "You pay only the difference. Paid once, through Apple. No subscription." : "Paid once, through Apple. No subscription."
     }
 
     private func row(_ l: Level) -> some View {
