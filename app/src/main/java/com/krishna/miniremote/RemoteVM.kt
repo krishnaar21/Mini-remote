@@ -466,7 +466,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     var shot = false; private set
 
     /** Screenshot runs: two pretend TVs, apps, inputs and what's playing, as on the iOS run. */
-    fun screenshotDemo(trackpad: Boolean, live: Boolean, store: Boolean = false) {
+    fun screenshotDemo(trackpad: Boolean, live: Boolean, store: Boolean = false, light: Boolean = false) {
         shot = true
         updateJob?.cancel(); update = Update.Idle
         startDemo()
@@ -492,6 +492,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
             TvApp("com.spotify.tv.android", "Spotify"), TvApp("com.plexapp.android", "Plex"),
         )
         if (store) storeDemo()
+        if (light) settings = settings.copy(theme = "light")
     }
 
     /** Play Store screenshots: made-up apps, since Play doesn't allow other companies' logos there. */

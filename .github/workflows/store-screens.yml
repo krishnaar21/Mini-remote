@@ -1,6 +1,11 @@
 name: Store screenshots
 on:
   workflow_dispatch:
+    inputs:
+      phone_only:
+        description: Skip the tablet sizes
+        type: boolean
+        default: false
 
 # Actions are pinned to exact commits: this workflow can push to the repo, so a
 # hijacked action tag must not be able to change what runs here.
@@ -36,6 +41,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Take screenshots on an emulator
+        env:
+          PHONE_ONLY: ${{ inputs.phone_only }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34

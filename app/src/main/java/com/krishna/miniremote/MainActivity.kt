@@ -50,9 +50,11 @@ class MainActivity : ComponentActivity() {
             val adb = android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1
             if (debuggable && adb && s.length <= 24) {
                 // "store-…": the same screens for the Play Store listing, with no other company's apps on them.
+                // "store-light-…": those in the light theme.
                 val store = s.startsWith("store-")
-                val name = s.removePrefix("store-")
-                vm.screenshotDemo(trackpad = name == "trackpad", live = name == "live", store = store)
+                val light = s.startsWith("store-light-")
+                val name = s.removePrefix("store-").removePrefix("light-")
+                vm.screenshotDemo(trackpad = name == "trackpad", live = name == "live", store = store, light = light)
                 com.krishna.miniremote.ui.Shot.name = name
             }
         }

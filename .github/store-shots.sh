@@ -29,15 +29,18 @@ shoot() {
     a shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
     a shell am start -n $PKG/.IconPebble -e shot "store-$s" >/dev/null
     for _ in $(seq 1 30); do a shell dumpsys window | grep -q "mCurrentFocus.*$PKG/" && break; sleep 1; done
-    sleep 10
-    if [ "$s" = keys ]; then a shell input text "cooking%sshows"; sleep 3; fi
+    sleep 14
+    if [ "${s#light-}" = keys ]; then a shell input text "cooking%sshows"; sleep 3; fi
     bar; sleep 1
     timeout 40 adb exec-out screencap -p > "shots/$dir/$s.png"
   done
 }
 size() { a shell wm size "$1"; a shell wm density "$2"; sleep 4; }
-size 1080x2100 420
-shoot phone home light navy touch trackpad page2 page3 apps devices keys sleep settingsheet more live welcome
+# The tall 20:9 shape of current large phones.
+size 1344x2992 480
+shoot phone home light navy touch trackpad page2 page3 apps devices keys sleep settingsheet more live welcome \
+  light-devices light-touch light-trackpad light-keys light-apps light-sleep light-settingsheet light-live
+if [ "${PHONE_ONLY:-false}" != true ]; then
 # 7 inch: 600 dp wide. 10 inch: 800 dp wide, and on its side.
 size 1080x1920 288
 shoot tablet7 home light devices settingsheet touch sleep
@@ -45,5 +48,6 @@ size 1440x2560 288
 shoot tablet10 home light devices settingsheet touch sleep
 size 2560x1440 288
 shoot tablet10-landscape home light devices settingsheet touch sleep
+fi
 a shell wm size reset; a shell wm density reset
 ls -laR shots
