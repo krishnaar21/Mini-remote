@@ -111,7 +111,10 @@ def tv(brand, connected, keys):
             field(open(f"{OUT}/code").read().strip()); shot("android_tv-code"); press("Connect", "Pair", "Continue")
             heard(brand, "paired True")
         heard(brand, connected, 60)
-        wait("OK", secs=60); shot(f"{brand}-connected")
+        # A TV that answers at once leaves the "is ready" page up until Done.
+        n = wait("OK", "Done")
+        if n.get("text") == "Done": tap(n); wait("OK")
+        shot(f"{brand}-connected")
         press("OK"); heard(brand, keys[0]); press("Up"); heard(brand, keys[1])
         # Closed and opened again: the saved TV, its token and its certificate must all still load.
         os.rename(f"{OUT}/{brand}.log", f"{OUT}/{brand}-first.log")
@@ -152,6 +155,29 @@ def privacy():
     assert len(text) > 400, f"the policy looks empty: {text}"
 
 
+def more():
+    """The More sheet, with quick access at its top."""
+    press("More: ", prefix=True)
+    return wait("QUICK ACCESS")
+
+
+def box(n): return [int(x) for x in re.findall(r"\d+", n.get("bounds"))]
+
+
+def logos():
+    """The two app logos that ship inside the app (shrinking must not drop them)."""
+    fresh()
+    # With no TV yet, the app opens the TV sheet by itself.
+    if find("Close") is not None: press("Close")
+    under = box(more())[3]
+    # The first empty place: a button with no words on it.
+    spots = [n for n in nodes() if n.get("clickable") == "true" and not n.get("text") and not n.get("content-desc") and box(n)[1] >= under]
+    tap(spots[0]); wait("Add to quick access"); shot("apps")
+    scroll_to("JioHotstar"); scroll_to("SonyLIV"); time.sleep(1); shot("apps-picked")
+    adb("shell", "input", "keyevent", "4"); time.sleep(2)
+    more(); wait("JioHotstar"); wait("SonyLIV"); time.sleep(2); shot("logos")
+
+
 def crashes():
     t = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
     open(f"{OUT}/crash.txt", "w").write(t)
@@ -171,6 +197,7 @@ checks = {
     "Unlock sheet": buying,
     "Reviewer page": reviewer,
     "Privacy policy": privacy,
+    "App logos": logos,
     "No crashes": crashes,
 }
 bad = 0
