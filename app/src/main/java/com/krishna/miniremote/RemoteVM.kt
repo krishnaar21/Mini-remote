@@ -217,6 +217,14 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         }.onFailure { say("No email or browser app to send it with") }
     }
 
+    /** Opens the full privacy policy in the browser. */
+    fun openPrivacyPolicy() {
+        runCatching {
+            getApplication<Application>().startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { say("No browser app to open it with") }
+    }
+
     /** Settings › Troubleshooting log: starts a recording, headed by this phone's setup. */
     fun startLog() {
         val s = settings
@@ -271,7 +279,7 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
                     feel.fire(Feel.ERROR); say("The TV didn't answer")
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
                     Trace.error("key", "${k.name} failed", e)
-                    if (e is Unsupported) { feel.fire(Feel.ERROR); say(e.message ?: "Not supported") }
+                    if (e is Unsupported || e is com.krishna.miniremote.net.Blocked) { feel.fire(Feel.ERROR); say(e.message ?: "Not supported") }
                     else active?.let { d ->
                         // The socket died under us: reconnect quietly, then send this key again.
                         adapter = null; redials = 0
@@ -1192,8 +1200,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
     /** Where to allow waking over the network, said when a TV in standby didn't wake. */
     private fun wakeHint(d: Device) = when (d.brand) {
-        Brand.LG -> "${d.name} didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › Devices)."
-        Brand.SAMSUNG -> "${d.name} didn't turn on. On the TV, turn on Power On with Mobile (Settings › General › Network › Expert Settings)."
+        Brand.LG -> "${d.name} didn't turn on. On the TV, turn on TV On With Mobile (Settings › General › External Devices). On 2025 and newer sets: Settings › Support › IP control settings › Wake on LAN."
+        Brand.SAMSUNG -> "${d.name} didn't turn on. On the TV, turn on Power On with Mobile (Settings › Connection › Network › Expert Settings; under General on sets before 2022)."
         Brand.ROKU -> "${d.name} didn't turn on. On the TV, turn on Fast TV start (Settings › System › Power)."
         Brand.ANDROID_TV -> "${d.name} didn't answer. Use its own remote this time. If it keeps happening, turn on Network standby or Remote start in the TV's settings."
         else -> "${d.name} didn't turn on. Use the TV's own remote this time."
@@ -1640,6 +1648,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
 
 /** Where Help & feedback goes: an email address (when set), else new issues on GitHub. */
 const val SUPPORT_EMAIL = "iamyourdev123@gmail.com"
+/** The privacy policy, the same page the store listings link to. */
+const val PRIVACY_URL = "https://github.com/krishnaar21/mini-remote/blob/main/PRIVACY.md"
 const val SUPPORT_ISSUES = "https://github.com/krishnaar21/mini-remote/issues/new"
 
 /** [this] and what caused it, a few levels down. */

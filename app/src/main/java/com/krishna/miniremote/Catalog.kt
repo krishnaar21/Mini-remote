@@ -43,7 +43,7 @@ object Catalog {
         CatalogApp("disney", "Disney+", 0xFF0E2A5C, 0xFFFFFFFF,
             mapOf(R to "291097", S to "3201901017640", L to "com.disney.disneyplus-prod", A to "com.disney.disneyplus"), alts = mapOf(S to listOf("3202009021709", "3202204027038")), vendor = "Disney", link = "https://www.disneyplus.com", logo = "disneyplus", site = "disneyplus.com"),
         CatalogApp("sonyliv", "SonyLIV", 0xFF111111, 0xFFF5F5F5,
-            mapOf(A to "com.sonyliv"), aliases = listOf("Sony LIV"), vendor = "Sony Pictures Networks India", logo = "sonyliv", site = "sonyliv.com"),
+            mapOf(A to "com.sonyliv"), aliases = listOf("Sony LIV"), vendor = "Culver Max Entertainment", logo = "sonyliv", site = "sonyliv.com"),
         CatalogApp("zee5", "ZEE5", 0xFF6B21A8, 0xFFFFFFFF,
             mapOf(S to "3201810017104", A to "com.graymatrix.did"), vendor = "Zee Entertainment", logo = "zee5", site = "zee5.com"),
         CatalogApp("spotify", "Spotify", 0xFF1DB954, 0xFF0B0B0B,
@@ -56,8 +56,8 @@ object Catalog {
             mapOf(R to "13535", S to "3201512006963", L to "cdp-30", A to "com.plexapp.android"), vendor = "Plex, Inc.", logo = "plex", site = "plex.tv"),
         CatalogApp("hulu", "Hulu", 0xFF1CE783, 0xFF0B0B0B,
             mapOf(R to "2285", S to "3201601007625", A to "com.hulu.livingroomplus"), vendor = "Hulu, LLC", logo = "hulu", site = "hulu.com"),
-        CatalogApp("max", "Max", 0xFF002BE7, 0xFFFFFFFF,
-            mapOf(R to "61322", S to "3202301029760", A to "com.wbd.stream"), alts = mapOf(S to listOf("3201601007230")), aliases = listOf("HBO Max"), vendor = "Warner Bros. Discovery", logo = "max", site = "max.com"),
+        CatalogApp("max", "HBO Max", 0xFF0B0B0B, 0xFFFFFFFF,
+            mapOf(R to "61322", S to "3202301029760", A to "com.wbd.stream"), alts = mapOf(S to listOf("3201601007230")), aliases = listOf("Max"), vendor = "Home Box Office, Inc.", logo = "hbomax", site = "hbomax.com"),
         CatalogApp("peacock", "Peacock", 0xFF0B0B0B, 0xFFFFFFFF,
             mapOf(R to "593099", S to "3202006020991", A to "com.peacocktv.peacockandroid"), aliases = listOf("Peacock TV"), vendor = "NBCUniversal", logo = "peacock", site = "peacocktv.com"),
         CatalogApp("paramount", "Paramount+", 0xFF0064FF, 0xFFFFFFFF,
@@ -111,21 +111,4 @@ object Catalog {
 
     /** Tile colours for an app by name: its catalog colours, or a known brand's. */
     fun tileFor(title: String): Pair<Long, Long>? = byName(title)?.let { it.bg to it.ink } ?: tiles[norm(title)]
-
-    /**
-     * Each app's phone package on Google Play: its listing always exists and carries the
-     * maker's full-colour icon (TV-only packages often have no web listing).
-     */
-    private val iconPkgs = mapOf(
-        "netflix" to "com.netflix.mediaclient", "youtube" to "com.google.android.youtube",
-        "prime" to "com.amazon.avod.thirdpartyclient", "hotstar" to "in.startv.hotstar",
-        "disney" to "com.disney.disneyplus", "sonyliv" to "com.sonyliv", "zee5" to "com.graymatrix.did",
-        "spotify" to "com.spotify.music", "ytmusic" to "com.google.android.apps.youtube.music",
-        "plex" to "com.plexapp.android", "hulu" to "com.hulu.plus", "max" to "com.wbd.stream",
-        "peacock" to "com.peacocktv.peacockandroid", "paramount" to "com.cbs.app", "tubi" to "com.tubitv",
-        "pluto" to "tv.pluto.android", "rokuchannel" to "com.roku.web.trc",
-    )
-
-    /** Package whose Google Play icon to show for [c]. */
-    fun iconPkg(c: CatalogApp): String? = iconPkgs[c.key] ?: c.ids[Brand.ANDROID_TV]?.takeIf { "://" !in it }
 }

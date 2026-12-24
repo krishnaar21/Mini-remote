@@ -28,6 +28,9 @@ open class UserFacing(msg: String) : Exception(msg)
 
 class Unsupported(msg: String) : UserFacing(msg)
 
+/** The TV's own settings turn phone remotes away: reconnecting won't help, so the message says what to change. */
+class Blocked(msg: String) : UserFacing(msg)
+
 /** The TV says the app it was asked to open isn't installed (LG error -101). */
 class NotInstalled : UserFacing("That app isn't installed on this TV")
 
@@ -194,13 +197,18 @@ class RokuAdapter(private val host: String) : RemoteAdapter {
     override suspend fun connect() {
         withContext(Dispatchers.IO) {
             val r = Request.Builder().url("http://$host:8060/query/device-info").build()
-            Net.plain.newCall(r).execute().use { if (!it.isSuccessful) error("Roku didn't answer (${it.code})") }
+            Net.plain.newCall(r).execute().use { check(it); if (!it.isSuccessful) error("Roku didn't answer (${it.code})") }
         }
+    }
+
+    /** 403: the Roku's own setting turns phone remotes away (its default, Limited, on Roku OS 14.1 and later). */
+    private fun check(res: Response) {
+        if (res.code == 403) throw Blocked("This Roku is blocking phone remotes. On the TV, set Control by mobile apps to Enabled (Settings › System › Advanced system settings).")
     }
 
     private suspend fun post(path: String) = withContext(Dispatchers.IO) {
         val r = Request.Builder().url("http://$host:8060/$path").post(ByteArray(0).toRequestBody()).build()
-        Net.plain.newCall(r).execute().use { res: Response -> if (!res.isSuccessful) error("Roku error ${res.code}") }
+        Net.plain.newCall(r).execute().use { res: Response -> check(res); if (!res.isSuccessful) error("Roku error ${res.code}") }
     }
 
     private suspend fun get(path: String): String = withContext(Dispatchers.IO) {

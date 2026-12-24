@@ -19,12 +19,12 @@ Nothing is backed up to the cloud or copied to a new phone. Use **Settings › P
 ## Network connections
 - **Your TVs**, on your home Wi-Fi only. The app refuses public internet addresses for TV control and scans only your phone's local Wi-Fi subnet when you search for TVs.
 - **GitHub** (github.com), to check for and download app updates, when Automatic updates is on. **GitHub version only:** the Google Play version updates through Google Play and never contacts GitHub.
-- **Google Play** (the app's public listing, by its Android package name, for its real icon), **Simple Icons** (cdn.simpleicons.org), the **apps' own websites** (their app icon, e.g. netflix.com/apple-touch-icon.png), **Google's favicon service** (www.google.com/s2/favicons) and **Apple's App Store** (itunes.apple.com), to download app logos, when App logos is on. Only the app's name or website (for example "netflix" or "hotstar.com") is requested.
+- **Simple Icons** (cdn.simpleicons.org) and the **apps' own websites** (their home-screen icon, e.g. disneyplus.com/apple-touch-icon.png), to download app logos, when App logos is on. Only the app's name or website address is requested.
 
 ## Voice search
 The microphone is used only while you tap the mic in the Search panel, and it stops when you finish speaking or tap it again. Android's speech recognizer turns speech into text, on the phone where possible (otherwise through your phone's speech service, for example Google's). Mini Remote receives only the text and types it on your TV.
 
-On Android / Google TV, the Assistant screen works like the mic on the TV's own remote: while it listens, your voice is sent over the encrypted connection to your TV, and the TV's Google Assistant handles it. No audio is saved by Mini Remote.
+On Android / Google TV, the Assistant screen works like the mic on the TV's own remote: while it listens, your voice is sent over the encrypted connection to your TV, and the TV's own assistant (Gemini or Google Assistant) handles it under Google's privacy policy. No audio is saved by Mini Remote.
 
 ## Older TVs
 Pairing with Samsung, LG and Android / Google TVs is encrypted, and the app refuses a TV whose certificate changes. Roku TVs and LG TVs from before about 2018 only accept unencrypted commands, so someone already on your Wi-Fi could see key presses and text sent to those TVs. Avoid typing passwords on them from any remote app.

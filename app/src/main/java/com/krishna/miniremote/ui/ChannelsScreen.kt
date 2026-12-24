@@ -114,8 +114,6 @@ private class AppEntry(
     val logo: String? = null,
     /** The app's website, for its icon when Simple Icons has none. */
     val site: String? = null,
-    /** Android package name, for the app's real icon from Google Play. */
-    val pkg: String? = null,
     val vendor: String? = null,
     val version: String? = null,
     /** true / false when the TV lists its apps; null when it can't tell. */
@@ -176,7 +174,7 @@ fun ChannelsScreen(vm: RemoteVM, accent: Color, openDevices: () -> Unit, picking
             AppEntry(
                 key = "tv:${app.id}", name = app.name, bg = tint(app.name), ink = inkFor(app.name), icon = app.icon,
                 logo = Catalog.byName(app.name)?.logo ?: Logos.slugFor(app.name),
-                pkg = Catalog.byName(app.name)?.let { Catalog.iconPkg(it) } ?: if (brand == Brand.ANDROID_TV) app.id else null,
+                site = Catalog.byName(app.name)?.site,
                 version = app.version, installed = true, pinned = pin != null, pinnedAs = pin,
                 storeId = if (brand == Brand.ROKU) app.id else null,
                 open = { vm.launchApp(app.name, app.id) }, pin = { vm.pinTvApp(app) }, unpin = { pin?.let { vm.setPinned(it, false) } },
@@ -187,7 +185,7 @@ fun ChannelsScreen(vm: RemoteVM, accent: Color, openDevices: () -> Unit, picking
     val popular = Catalog.apps.filter { brand == null || it.ids.containsKey(brand) || Catalog.onTv(it, brand, vm.tvApps) != null }.map { c ->
         val pin = vm.pinnedCatalog(c)
         AppEntry(
-            key = "cat:${c.key}", name = c.name, bg = Color(c.bg), ink = Color(c.ink), vendor = c.vendor.ifEmpty { null }, logo = c.logo, site = c.site.ifEmpty { null }, pkg = Catalog.iconPkg(c),
+            key = "cat:${c.key}", name = c.name, bg = Color(c.bg), ink = Color(c.ink), vendor = c.vendor.ifEmpty { null }, logo = c.logo, site = c.site.ifEmpty { null },
             installed = vm.installed(c), pinned = pin != null, pinnedAs = pin,
             storeId = brand?.let { b -> if (b == Brand.ROKU || b == Brand.ANDROID_TV) c.ids[b] else null },
             open = { vm.launchCatalog(c) }, pin = { vm.pinCatalog(c) }, unpin = { pin?.let { vm.setPinned(it, false) } },
@@ -197,7 +195,7 @@ fun ChannelsScreen(vm: RemoteVM, accent: Color, openDevices: () -> Unit, picking
         AppEntry(
             key = "add:${s.id}", name = s.name, bg = tint(s.name), ink = inkFor(s.name), badge = s.brand?.label, pinned = s.pinned, pinnedAs = s.takeIf { it.pinned },
             logo = Logos.slugFor(s.name),
-            pkg = Catalog.byName(s.name)?.let { Catalog.iconPkg(it) } ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null,
+            site = Catalog.byName(s.name)?.site,
             storeId = if (s.brand == Brand.ROKU || s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null,
             open = { vm.launch(s) }, pin = { vm.setPinned(s, true) }, unpin = { vm.setPinned(s, false) }, delete = { vm.removeShortcut(s) },
         )
@@ -399,7 +397,7 @@ private fun AppSheet(e: AppEntry, accent: Color, logosOn: Boolean, onOpen: () ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(e.bg), contentAlignment = Alignment.Center) {
                     val short: @Composable () -> Unit = { Text(e.name.take(2).uppercase(), color = e.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-                    val logo: @Composable () -> Unit = { AppLogo(e.logo, e.ink, 34.dp, logosOn, e.site, e.pkg, fallback = short) }
+                    val logo: @Composable () -> Unit = { AppLogo(e.logo, e.ink, 34.dp, logosOn, e.site, fallback = short) }
                     if (Catalog.isTvAppList(e.name)) LineIcon(Ico.TV_APPS, e.ink, 32.dp)
                     else if (e.icon != null) TvIcon(e.icon, Modifier.fillMaxSize().padding(6.dp), logo) else logo()
                 }
@@ -476,11 +474,10 @@ private fun QuickTile(s: Shortcut, accent: Color, icon: String?, logoOn: Boolean
                 )
             }
             // The TV's own icon for the app when it has one (Roku, LG); otherwise its initials.
-            // Logo, in order: the TV's own icon, then Simple Icons, then the initials.
+            // Logo, in order: the TV's own icon, then Simple Icons, the app's website icon, the initials.
             val slug = if (s.kind == ShortcutKind.CHANNEL) null else cat?.logo ?: Logos.slugFor(s.name)
-            val pkg = if (s.kind == ShortcutKind.CHANNEL) null else ((cat ?: Catalog.byName(s.name))?.let { Catalog.iconPkg(it) }
-                ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null)
-            val logo: @Composable () -> Unit = { AppLogo(slug, ink, 34.dp, logoOn, cat?.site, pkg, fallback = short) }
+            val site = if (s.kind == ShortcutKind.CHANNEL) null else (cat ?: Catalog.byName(s.name))?.site
+            val logo: @Composable () -> Unit = { AppLogo(slug, ink, 34.dp, logoOn, site, fallback = short) }
             if (s.kind == ShortcutKind.APP && Catalog.isTvAppList(s.name)) LineIcon(Ico.TV_APPS, ink, 34.dp)
             else if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(8.dp), logo) else logo()
         }
@@ -517,9 +514,8 @@ internal fun AppCircle(
                 fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = if (s.kind == ShortcutKind.CHANNEL) Mono else Inter, maxLines = 1)
         }
         val slug = if (s.kind == ShortcutKind.CHANNEL) null else cat?.logo ?: Logos.slugFor(s.name)
-        val pkg = if (s.kind == ShortcutKind.CHANNEL) null else ((cat ?: Catalog.byName(s.name))?.let { Catalog.iconPkg(it) }
-            ?: if (s.brand == Brand.ANDROID_TV) s.value.takeIf { "://" !in it } else null)
-        val logo: @Composable () -> Unit = { AppLogo(slug, ink, size * 0.46f, vm.settings.logos, cat?.site, pkg, bleed = true, onFill = { filled = it }, fallback = short) }
+        val site = if (s.kind == ShortcutKind.CHANNEL) null else (cat ?: Catalog.byName(s.name))?.site
+        val logo: @Composable () -> Unit = { AppLogo(slug, ink, size * 0.46f, vm.settings.logos, site, bleed = true, onFill = { filled = it }, fallback = short) }
         if (s.kind == ShortcutKind.APP && Catalog.isTvAppList(s.name)) LineIcon(Ico.TV_APPS, ink, size * 0.46f)
         else if (icon != null) TvIcon(icon, Modifier.fillMaxSize().padding(10.dp), logo) else logo()
     }
@@ -596,37 +592,21 @@ private fun edgeColour(b: ImageBitmap): Color? = runCatching {
     Color(px.sumOf { android.graphics.Color.red(it) } / 4, px.sumOf { android.graphics.Color.green(it) } / 4, px.sumOf { android.graphics.Color.blue(it) } / 4)
 }.getOrNull()
 
-/** Logo artwork shipped with the app (Sony LIV, JioHotstar), by catalogue slug or Android package. */
-private fun bundledLogo(slug: String?, pkg: String?): Int? = when {
-    slug == "sonyliv" || pkg == "com.sonyliv" -> com.krishna.miniremote.R.drawable.logo_sonyliv
-    slug == "hotstar" || pkg == "in.startv.hotstar" || pkg == "in.startv.hotstar.dplus.tv" -> com.krishna.miniremote.R.drawable.logo_hotstar
-    else -> null
-}
-
 @Composable
-private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp, enabled: Boolean, site: String? = null, pkg: String? = null, bleed: Boolean = false, onFill: (Boolean) -> Unit = {}, fallback: @Composable () -> Unit) {
+private fun AppLogo(slug: String?, ink: Color, size: androidx.compose.ui.unit.Dp, enabled: Boolean, site: String? = null, bleed: Boolean = false, onFill: (Boolean) -> Unit = {}, fallback: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     val hex = String.format("%06X", ink.toArgb() and 0xFFFFFF)
-    var bmp by remember(slug, hex, site, pkg) { mutableStateOf<ImageBitmap?>(null) }
-    var full by remember(slug, hex, site, pkg) { mutableStateOf(false) }
-    var real by remember(slug, hex, site, pkg) { mutableStateOf(false) }
-    LaunchedEffect(slug, hex, enabled, site, pkg) {
+    var bmp by remember(slug, hex, site) { mutableStateOf<ImageBitmap?>(null) }
+    var full by remember(slug, hex, site) { mutableStateOf(false) }
+    var real by remember(slug, hex, site) { mutableStateOf(false) }
+    LaunchedEffect(slug, hex, enabled, site) {
         if (!enabled) { bmp = null; return@LaunchedEffect }
-        // Logos Krishna picked, shipped with the app: used before any downloaded store icon.
-        bundledLogo(slug, pkg)?.let { id ->
-            val img = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { android.graphics.BitmapFactory.decodeResource(ctx.resources, id) }.getOrNull()
-            }
-            if (img != null) { bmp = img.asImageBitmap(); full = true; real = true; return@LaunchedEffect }
-        }
-        // The real app icon first (Google Play), then the Simple Icons mark, then the website icon.
-        val play = pkg?.let { Logos.playIcon(ctx, it) }
-        if (play != null) { bmp = play.asImageBitmap(); full = true; real = true; return@LaunchedEffect }
+        // The open Simple Icons mark first, then the icon the app's own website offers.
         val mono = slug?.let { Logos.get(ctx, it, hex, px) }
-        if (mono != null) { bmp = mono.asImageBitmap(); full = false; return@LaunchedEffect }
+        if (mono != null) { bmp = mono.asImageBitmap(); full = false; real = false; return@LaunchedEffect }
         val icon = site?.let { Logos.siteIcon(ctx, it, px * 2) }
-        bmp = icon?.asImageBitmap(); full = icon != null
+        bmp = icon?.asImageBitmap(); full = icon != null; real = icon != null
     }
     val b = bmp
     // No logo (yet, or logos are off): the tile shows its own colour again.

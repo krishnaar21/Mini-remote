@@ -203,6 +203,7 @@ fun AppShell(vm: RemoteVM) {
             "touch" -> set { it.copy(controlStyle = "touch") }
             "touchdepth" -> set { it.copy(controlStyle = "touch", depth = true) }
             "welcome" -> set { it.copy(onboarded = false) }
+            "welcome2", "welcome3", "welcome4" -> { Shot.welcomePage = s.last().digitToInt() - 1; set { it.copy(onboarded = false) } }
             "tour" -> set { it.copy(toured = false) }
             "page2" -> keyPager.scrollToPage(1)
             "page3" -> keyPager.scrollToPage(2)
@@ -215,6 +216,7 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet" -> { Shot.openSetting = "look"; sheet = Page.Settings }
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
+            "privacy" -> sheet = Page.Privacy
             "log" -> { vm.startLog(); Shot.openSetting = "log"; sheet = Page.Settings }
             "news" -> { Shot.openSetting = "news"; sheet = Page.Settings }
             "keys" -> keys = true
@@ -342,7 +344,7 @@ fun AppShell(vm: RemoteVM) {
             // A pretend TV for the tour, so the remote shows as it does when connected
             // (volume ring, what's playing); it's gone again as soon as the tour ends.
             androidx.compose.runtime.DisposableEffect(Unit) { vm.startDemo(); onDispose { vm.endDemo() } }
-            CoachTour(accent, style) {
+            CoachTour(accent, style, appsInMore = vm.settings.appsIn == "more") {
                 vm.update(vm.settings.copy(toured = true))
                 vm.endDemo()
                 if (vm.active == null) sheet = Page.Devices
