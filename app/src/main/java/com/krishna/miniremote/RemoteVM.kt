@@ -33,8 +33,17 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
     val feel = FeelEngine(app)
     init { Trace.init(app) }
+    /** What's been bought (Play build only; the GitHub build has everything open). */
+    val unlocks = Unlocks(app, viewModelScope) { from, to -> unlocked(from, to) }
 
-    var settings by mutableStateOf(store.loadSettings()); private set
+    /** Bought more: Quick access moves to the home page, since that's what it was for. Refunded: back to the free settings. */
+    private fun unlocked(from: Int, to: Int) {
+        val home = Paid.HOME_APPS.level
+        update(if (home in (from + 1)..to) settings.copy(appsIn = "home") else settings)
+        if (to > from) { feel.fire(Feel.SUCCESS); say("${Tier.of(to)?.label ?: "Everything"} unlocked. Thank you!") }
+    }
+
+    var settings by mutableStateOf(unlocks.allowed(store.loadSettings())); private set
     var devices by mutableStateOf(store.loadDevices()); private set
     var activeId by mutableStateOf(store.activeId()); private set
     var link by mutableStateOf(Link.IDLE); private set
@@ -899,7 +908,8 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { a.backspace(); txCount++ }.onFailure { say(it.message ?: "Not supported") } }
     }
 
-    fun update(s: Settings) {
+    fun update(s0: Settings) {
+        val s = unlocks.allowed(s0)
         settings = s; if (!shot) store.saveSettings(s)
         applyFeel(s)
     }
@@ -1158,14 +1168,14 @@ class RemoteVM(app: Application) : AndroidViewModel(app) {
         store.clearAll()
         Vault.destroy()
         shortcuts = emptyList()
-        settings = Settings(); applyFeel(settings)
+        settings = unlocks.allowed(Settings()); applyFeel(settings)
         runCatching { java.io.File(getApplication<Application>().cacheDir, "updates").deleteRecursively() }
         Logos.clear(getApplication())
         Trace.discard(getApplication())
         say("All data erased")
     }
 
-    override fun onCleared() { adapter?.close(); bt?.stop() }
+    override fun onCleared() { adapter?.close(); bt?.stop(); unlocks.close() }
 
     /* ---------------------------------------------------- wake, voice, more */
 
