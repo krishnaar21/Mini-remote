@@ -127,7 +127,7 @@ fun MoreSheet(vm: RemoteVM, accent: Color, openApps: (Boolean) -> Unit = {}, onC
 
         }
         // Always at hand, under the scrolling keys: move around and select without going back Home.
-        Box(Modifier.fillMaxWidth().background(SheetBg).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp)) { NavPad(vm) }
+        Box(Modifier.fillMaxWidth().background(SheetBg).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = sheetFoot())) { NavPad(vm) }
         }
     }
 }
@@ -262,7 +262,7 @@ internal fun SleepCard(vm: RemoteVM, accent: Color, card: Boolean = true) {
             }
             Text("Keep Mini Remote open (it can be in the background).", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = if (card) 16.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(15, 30, 60, 90).forEach { m ->
                 Box(
                     Modifier.weight(1f).height(38.dp).clip(CircleShape).background(M.High)
@@ -283,7 +283,7 @@ fun SleepSheet(vm: RemoteVM, accent: Color, onClose: () -> Unit) {
         onDismissRequest = onClose, sheetState = st, containerColor = SheetBg, contentColor = T.Ink,
         shape = SheetShape, scrimColor = Color.Black.copy(0.55f), dragHandle = { Grab() },
     ) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = sheetFoot())) {
             SleepArt(accent, Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp).height(120.dp))
             SheetTitle("Sleep timer", "Pick when the TV turns itself off.", Modifier.padding(bottom = 8.dp), center = true, small = true)
             SleepCard(vm, accent, card = false)
