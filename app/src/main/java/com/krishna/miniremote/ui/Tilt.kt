@@ -61,7 +61,7 @@ fun rememberTilt(enabled: Boolean): State<Offset> {
     return tilt
 }
 
-private fun animationsOff(ctx: Context): Boolean =
+internal fun animationsOff(ctx: Context): Boolean =
     runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
 
 /** Soft top highlight that slides with the tilt, like light catching a rubber button. */

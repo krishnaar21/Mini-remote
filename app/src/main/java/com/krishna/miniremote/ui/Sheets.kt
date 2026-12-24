@@ -194,7 +194,7 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                 }
                 Page.Gestures -> {
                     Header("Gestures", ::back, back = ::back)
-                    Body { GesturesPage(accent) }
+                    Body { GesturesPage(accent, vm.unlocks.has(com.krishna.miniremote.Paid.TRACKPAD)) }
                 }
                 Page.Licenses -> {
                     Header("Licences", ::back, back = ::back)
@@ -721,7 +721,7 @@ internal fun PairPage(vm: RemoteVM, d: Device, accent: Color, onClose: () -> Uni
                 Text(buildAnnotatedString {
                     append("1.  Turn the TV on and stay on its home screen.\n2.  Choose ")
                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = T.Ink)) { append(if (d.brand == Brand.SAMSUNG) "Allow" else "Yes") }
-                    append(" when the TV asks to let Remote connect.")
+                    append(" when the TV asks to connect. It may call this app Mini Remote or a mobile device.")
                 }, color = LeadInk, fontSize = 15.sp, lineHeight = 26.sp, modifier = Modifier.padding(bottom = 16.dp))
                 Text(buildAnnotatedString {
                     append("Waiting… ")
@@ -751,9 +751,9 @@ internal fun PairPage(vm: RemoteVM, d: Device, accent: Color, onClose: () -> Uni
 }
 
 internal fun brandHelp(b: Brand): String? = when (b) {
-    Brand.ROKU -> "Roku doesn't need a pairing code. If it can't connect, open Settings › System › Advanced system settings › Control by mobile apps on the TV and choose Default."
-    Brand.SAMSUNG -> "On Samsung, check Settings › General › External Device Manager › Device Connect Manager. Menu names vary by model."
-    Brand.LG -> "On LG, make sure LG Connect Apps / Mobile TV On is turned on. Menu names vary by model."
+    Brand.ROKU -> "Roku doesn't need a pairing code. If keys do nothing, open Settings › System › Advanced system settings › Control by mobile apps › Network access on the TV and choose Enabled. Newer Rokus start on Limited, which ignores them."
+    Brand.SAMSUNG -> "On Samsung, open Settings › Connection › External Device Manager › Device Connect Manager (under General on sets before 2022) and allow Mini Remote. Menu names vary by model."
+    Brand.LG -> "On LG, open Settings › General › External Devices (Devices or Mobile TV On on older sets) and allow mobile apps. Menu names vary by model."
     Brand.ANDROID_TV -> "Make sure the TV is on and on the same Wi-Fi as your phone."
 }
 
@@ -1272,7 +1272,7 @@ fun AssistantSheet(vm: RemoteVM, accent: Color) {
                     Box(Modifier.size(100.dp).background((if (on) accent else T.Ink).copy(alpha = 0.14f), CircleShape))
                     Box(
                         Modifier.size(76.dp).pressable(CARD, CARD_DOWN, null, label = null) { if (on) vm.voiceStop() else vm.voiceStart() }
-                            .semantics { contentDescription = if (on) "Stop listening" else "Ask the Assistant" },
+                            .semantics { contentDescription = if (on) "Stop listening" else "Talk to your TV" },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(Ico.MIC, if (on) accent else T.Ink, 30.dp, stroke = 2.2f) }
                 }
@@ -1355,18 +1355,20 @@ internal fun PrivacyPage(vm: RemoteVM) {
     Group {
         InfoBlock("Storage", "TVs, pairing keys (encrypted), quick access and settings. On this phone only; never backed up.")
         Divider()
-        InfoBlock("Network", "Only TVs on your Wi-Fi. ${if (selfUpdate) "Updates from GitHub (optional). " else ""}App logos (optional) from Google Play, Simple Icons, the apps' own websites, Google's favicon service or Apple's App Store.")
+        InfoBlock("Network", "Only TVs on your Wi-Fi. ${if (selfUpdate) "Updates from GitHub (optional). " else ""}App logos (optional) from Simple Icons or the apps' own websites.")
         Divider()
         // Only the Play Store build sells anything.
         if (vm.unlocks.sells) {
             InfoBlock("Purchases", "What you've unlocked is remembered on this phone. Google Play takes the payment; Mini Remote never sees your card or name. Erasing data keeps your unlocks.")
             Divider()
         }
-        InfoBlock("Voice", "The mic listens only while you tap it in Search. Speech is turned into text on the phone where possible (otherwise by the phone's speech service); only the text goes to your TV. On Android / Google TV, the Assistant screen sends your voice to the TV, encrypted, while it listens. Nothing is saved.")
+        InfoBlock("Voice", "The mic listens only while you tap it in Search. Speech is turned into text on the phone where possible (otherwise by the phone's speech service); only the text goes to your TV. On Android / Google TV, the Assistant screen sends your voice to the TV, encrypted, while it listens; the TV's own assistant (Gemini or Google Assistant) answers. Mini Remote saves nothing.")
         Divider()
         InfoBlock("Permissions", "Network, Bluetooth (only if you pair a TV over Bluetooth), microphone (voice search and talking to the TV, only while listening), vibration, notifications (${if (selfUpdate) "updates, " else ""}the remote)${if (selfUpdate) ", installing updates" else ""}. No location, contacts or files.")
     }
     var ask by remember { mutableStateOf<String?>(null) }
+    // Google Play asks for the policy to be reachable inside the app, not only in the listing.
+    Btn("Read the full privacy policy", kind = 1) { vm.openPrivacyPolicy() }
     Btn("Forget all TVs", kind = 1) { ask = "tvs" }
     Btn("Erase data", kind = 2) { ask = "all" }
     when (ask) {

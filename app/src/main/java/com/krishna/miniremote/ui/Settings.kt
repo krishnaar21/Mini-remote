@@ -444,7 +444,7 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
         "about" -> SetSheet("Mini Remote", "Version $version", { open = null }) {
             Text("No account, no ads, no analytics or tracking.", color = T.Ink, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 2.dp))
             Text("Roku, Samsung, LG, webOS, Android TV, Google TV and the app names and logos shown are trademarks of their owners. " +
-                "Mini Remote is an independent app, not affiliated with or endorsed by them; it uses the TVs' published or documented remote-control interfaces on your own network.",
+                "Mini Remote is an independent app, not affiliated with, endorsed or sponsored by any of them. It talks to your TVs directly, on your own network.",
                 color = Muted, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp))
             if (openLicenses != null) SetCard { SetRow(Ico.LIST, SetTint.grey, "Licences") { open = null; openLicenses() } }
             // For Google's app review, which must see the paid features without paying.

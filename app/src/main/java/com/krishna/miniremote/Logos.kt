@@ -9,6 +9,8 @@ import com.krishna.miniremote.net.bytesUpTo
 import com.krishna.miniremote.net.textUpTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -16,8 +18,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * App logos from Simple Icons (simpleicons.org), an open-source (CC0) set of brand icons,
- * drawn with AndroidSVG. Each logo is fetched once over HTTPS, kept in the app's cache folder,
- * and drawn in the tile's text colour. Brands Simple Icons doesn't carry fall back to initials.
+ * drawn with AndroidSVG in the tile's text colour. Brands it doesn't carry use the icon on their
+ * own website, else the app's name in plain text. Each is fetched once over HTTPS and kept in the app's cache folder.
+ *
+ * Don't take icons from the app stores: Apple allows its App Store artwork only for promoting
+ * App Store content, and Google's terms don't cover copying other apps' icons from Play listings.
+ * Don't ship other companies' logos in the app either.
  * Off with Settings › App logos (then nothing is downloaded).
  */
 object Logos {
@@ -79,9 +85,9 @@ object Logos {
     }
 
     /**
-     * The app's own icon (full colour) for apps Simple Icons doesn't carry: first the official
-     * website's app icon (apple-touch-icon, 180px), then Google's public favicon service. Only
-     * the website is contacted, with no personal data. Cached like the logos.
+     * The app's own icon (full colour) for apps Simple Icons doesn't carry: the home-screen icon
+     * its official website offers browsers (apple-touch-icon, 180px). Only the website is
+     * contacted, with no personal data. Cached like the logos.
      */
     suspend fun siteIcon(ctx: Context, domain: String, px: Int): Bitmap? = withContext(Dispatchers.IO) {
         if (domain.isEmpty() || !domain.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return@withContext null
@@ -95,107 +101,60 @@ object Logos {
         if (bmp == null) {
             val www = if (domain.count { it == '.' } == 1) "www.$domain" else domain
             val tries = listOf(
-                site to "https://$www/apple-touch-icon.png",
-                site to "https://$domain/apple-touch-icon.png",
-                site to "https://$www/apple-touch-icon-precomposed.png",
-                http to "https://www.google.com/s2/favicons?domain=$domain&sz=256",
+                "https://$www/apple-touch-icon.png",
+                "https://$domain/apple-touch-icon.png",
+                "https://$www/apple-touch-icon-precomposed.png",
             )
-            for ((c, url) in tries) {
-                val b = fetchPng(c, url) ?: continue
-                val d = decode(b) ?: continue
+            fun take(url: String): Boolean {
+                val b = fetchPng(site, url) ?: return false
+                val d = decode(b) ?: return false
                 // Too small (or the generic globe) isn't a logo.
-                if (d.width < 96) continue
-                file.writeBytes(b); bmp = d; break
+                if (d.width < 96) return false
+                file.writeBytes(b); bmp = d
+                return true
             }
+            // Not at the usual address: ask the home page where its icon is, as a browser does.
+            if (tries.none(::take)) declaredIcons("https://$www/".toHttpUrl()).any(::take)
         }
-        if (bmp == null) { synchronized(misses) { misses += key }; return@withContext null }
-        mem.put(key, bmp)
-        bmp
+        val found = bmp
+        if (found == null) { synchronized(misses) { misses += key }; return@withContext null }
+        mem.put(key, found)
+        found
     }
+
+    private fun declaredIcons(home: HttpUrl): List<String> = runCatching {
+        site.newCall(Request.Builder().url(home).header("User-Agent", "Mozilla/5.0 (Linux; Android) MiniRemote").build()).execute().use { r ->
+            if (!r.isSuccessful) emptyList() else iconLinks(r.textUpTo(300_000).orEmpty(), r.request.url)
+        }
+    }.getOrDefault(emptyList())
+
+    private val linkTag = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
+    private fun attr(tag: String, name: String): String? =
+        Regex("\\s$name\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOption.IGNORE_CASE).find(tag)
+            ?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+
+    /** The icons a page names for home screens (apple-touch-icon, or an icon of 96px and up), best first; HTTPS only. */
+    internal fun iconLinks(html: String, page: HttpUrl): List<String> = linkTag.findAll(html).mapNotNull { m ->
+        val rel = attr(m.value, "rel")?.lowercase()?.split(' ') ?: return@mapNotNull null
+        val px = attr(m.value, "sizes")?.lowercase()?.substringBefore('x')?.toIntOrNull() ?: 0
+        val touch = rel.any { it.startsWith("apple-touch-icon") }
+        if (!touch && !("icon" in rel && px >= 96)) return@mapNotNull null
+        val url = attr(m.value, "href")?.replace("&amp;", "&")?.let(page::resolve)?.takeIf { it.isHttps } ?: return@mapNotNull null
+        Triple(url.toString(), touch, px)
+    }.sortedWith(compareByDescending<Triple<String, Boolean, Int>> { it.second }.thenByDescending { it.third })
+        .map { it.first }.distinct().take(3).toList()
 
     /**
-     * The app's real icon, the one its makers publish on Google Play, found by Android package
-     * name (the Android TV id, e.g. com.netflix.ninja). Only the package name is sent to Google
-     * Play; the image comes from Google's image host. Cached like the others.
+     * An app's name on one or two short lines, for a tile without a logo ("Prime Video" -> Prime / Video,
+     * "JioHotstar" -> Jio / Hotstar), or null if it's too long to read there.
      */
-    /**
-     * The official app icon from Apple's App Store (iTunes lookup: JSON with a 512 px artwork
-     * link), for apps whose Play listing doesn't give one reliably. Keyed by the Android
-     * package; the result is checked against the expected name so a wrong id can't show
-     * another app's icon.
-     */
-    private val appStore = mapOf(
-        "com.amazon.avod.thirdpartyclient" to (545519333L to "prime"),
-        "in.startv.hotstar" to (934459219L to "hotstar"),
-        "com.sonyliv" to (587794258L to "sony"),
-        "com.graymatrix.did" to (743691886L to "zee"),
-        "com.hulu.plus" to (376510438L to "hulu"),
-        "com.peacocktv.peacockandroid" to (1508186374L to "peacock"),
-    )
-
-    private fun storeIcon(ctx: Context, pkg: String): Bitmap? {
-        val (id, word) = appStore[pkg] ?: return null
-        val file = File(File(ctx.cacheDir, "logos").apply { mkdirs() }, "ios-$id.png")
-        fun decode(b: ByteArray?) = b?.let(::decodeImage)
-        if (file.exists()) decode(file.readBytes())?.let { return it }
-        for (country in listOf("in", "us")) {
-            val json = runCatching {
-                site.newCall(Request.Builder().url("https://itunes.apple.com/lookup?id=$id&country=$country").build()).execute().use { r ->
-                    if (!r.isSuccessful) null else r.textUpTo(200_000)
-                }
-            }.getOrNull() ?: continue
-            val item = runCatching { org.json.JSONObject(json).getJSONArray("results").optJSONObject(0) }.getOrNull() ?: continue
-            if (word !in item.optString("trackName").lowercase()) continue
-            val art = item.optString("artworkUrl512").takeIf { it.startsWith("https://") && "mzstatic.com" in it } ?: continue
-            val url = art.substringBeforeLast('/') + "/256x256bb.png"
-            val b = fetchPng(site, url) ?: fetchPng(site, art) ?: continue
-            val d = decode(b) ?: continue
-            file.writeBytes(b)
-            return d
-        }
-        return null
+    fun nameLines(name: String): List<String>? {
+        val words = name.trim().replace(Regex("(?<=\\p{Ll}{2})(?=\\p{Lu})"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        val lines = if (words.size == 1) words else (1 until words.size)
+            .map { listOf(words.take(it).joinToString(" "), words.drop(it).joinToString(" ")) }.minBy { l -> l.maxOf { it.length } }
+        return lines.takeIf { l -> l.all { it.length <= 10 } }
     }
-
-    suspend fun playIcon(ctx: Context, pkg: String): Bitmap? = withContext(Dispatchers.IO) {
-        if (pkg.isEmpty() || !pkg.all { it.isLetterOrDigit() || it == '.' || it == '_' } || '.' !in pkg) return@withContext null
-        // Apps known to need it: the App Store icon first.
-        if (pkg in appStore) {
-            mem.get("ios:$pkg")?.let { return@withContext it }
-            storeIcon(ctx, pkg)?.let { mem.put("ios:$pkg", it); return@withContext it }
-        }
-        val key = "play:$pkg"
-        mem.get(key)?.let { return@withContext it }
-        if (key in misses) return@withContext null
-        val dir = File(ctx.cacheDir, "logos").apply { mkdirs() }
-        val file = File(dir, "play-$pkg.png")
-        fun decode(b: ByteArray?) = b?.let(::decodeImage)
-        var bmp = if (file.exists()) decode(file.readBytes()) else null
-        if (bmp == null) {
-            val html = runCatching {
-                site.newCall(Request.Builder().url("https://play.google.com/store/apps/details?id=$pkg&hl=en")
-                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36").build()).execute().use { r ->
-                    if (!r.isSuccessful) null else r.textUpTo(600_000)
-                }
-            }.getOrNull()
-            // The listing's og:image is the app icon on play-lh.googleusercontent.com; ask for 256 px.
-            val img = html?.let {
-                (Regex("<meta[^>]*og:image\"[^>]*content=\"(https://play-lh\\.googleusercontent\\.com/[^\"]+)\"").find(it)
-                    ?: Regex("<meta[^>]*content=\"(https://play-lh\\.googleusercontent\\.com/[^\"]+)\"[^>]*og:image").find(it))?.groupValues?.get(1)
-                    ?.takeIf { !it.contains(PLAY_LOGO) }
-                    ?: Regex("(https://play-lh\\.googleusercontent\\.com/[A-Za-z0-9_\\-]+)=[^\"]*\"[^>]*alt=\"Icon image\"").find(it)?.groupValues?.get(1)?.takeIf { !it.contains(PLAY_LOGO) }
-            }
-                ?.substringBefore('=')?.let { "$it=s256" }
-            val b = img?.let { fetchPng(site, it) }
-            val d = decode(b)
-            if (d != null && d.width >= 96) { file.writeBytes(b!!); bmp = d }
-        }
-        if (bmp == null) { synchronized(misses) { misses += key }; return@withContext null }
-        mem.put(key, bmp)
-        bmp
-    }
-
-    /** The Google Play logo's image id: what a blocked or generic page shows instead of the app's icon. */
-    private const val PLAY_LOGO = "OSPwLdQHHx16DNvMT8GxkBvpzj5x9WG9"
 
     /** Removes downloaded logos (with "Erase all data"). */
     fun clear(ctx: Context) { runCatching { File(ctx.cacheDir, "logos").deleteRecursively() }; mem.evictAll() }

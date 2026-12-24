@@ -50,18 +50,20 @@ private val TWO = listOf(
     Move(Demo.TWO_SIDE, "Channel", "Slide two fingers left or right."),
     Move(Demo.TWO_DOUBLE, "Switch pad", "Double-tap with two fingers: dial ⇄ trackpad."),
 )
-private val RING = listOf(Move(Demo.RING, "Volume ring", "Black layout: turn a finger around the ring. Clockwise is louder."))
+private val RING = listOf(Move(Demo.RING, "Volume ring", "On the dial, turn a finger around the ring. Clockwise is louder."))
 
 /** Gestures sheet: one finger, two fingers, and the ring. */
 @androidx.compose.runtime.Composable
-internal fun GesturesPage(accent: Color) {
+internal fun GesturesPage(accent: Color, trackpad: Boolean = true) {
+    // Switching to the trackpad is only shown when it's unlocked.
+    val two = if (trackpad) TWO else TWO.filter { it.demo != Demo.TWO_DOUBLE }
     SectionTitle("One finger")
     Group { ONE.forEachIndexed { i, m -> GestureRow(m, accent, last = i == ONE.lastIndex) } }
     SectionTitle("Two fingers")
-    Group { TWO.forEachIndexed { i, m -> GestureRow(m, accent, last = i == TWO.lastIndex) } }
+    Group { two.forEachIndexed { i, m -> GestureRow(m, accent, last = i == two.lastIndex) } }
     SectionTitle("Ring")
     Group { RING.forEach { GestureRow(it, accent, last = true) } }
-    Hint("Gestures work the same on the dial and the trackpad.", top = 10)
+    Hint("The same moves work in every control style. The ring is on the dial only.", top = 10)
 }
 
 @Composable

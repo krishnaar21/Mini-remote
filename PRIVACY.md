@@ -2,9 +2,9 @@
 
 _Last updated: 24 December 2026_
 
-Mini Remote (Android package `com.krishna.miniremote`) is a TV remote control app by Krishna, the developer. It has no accounts, ads, analytics or tracking, and the developer receives none of your data unless you choose to send it (for example, by emailing for help).
+Mini Remote (Android and iPhone app `com.krishna.miniremote`) is a TV remote control app by Krishna, the developer. It has no accounts, ads, analytics or tracking, and the developer receives none of your data unless you choose to send it (for example, by emailing for help).
 
-The app comes in two versions: one from Google Play and one downloaded from GitHub. They are the same apart from updates and purchases, as noted below: the Google Play version is free with optional one-time unlocks, and the GitHub version has none.
+The Android app comes in two versions: one from Google Play and one downloaded from GitHub. They are the same apart from updates and purchases, as noted below: the Google Play version is free with optional one-time unlocks, and the GitHub version has none.
 
 ## What the app stores, on your phone only
 - The TVs you add: name, brand, local network (IP) address. Each TV's pairing token and security-certificate fingerprint are encrypted with a key held in the phone's secure hardware (Android Keystore).
@@ -20,14 +20,22 @@ Nothing is backed up to the cloud or copied to a new phone. Use **Settings › P
 ## Network connections
 - **Your TVs**, on your home Wi-Fi only. The app refuses public internet addresses for TV control and scans only your phone's local Wi-Fi subnet when you search for TVs.
 - **GitHub** (github.com), to check for and download app updates, when Automatic updates is on. **GitHub version only:** the Google Play version updates through Google Play and never contacts GitHub.
-- **Google Play** (the app's public listing, by its Android package name, for its real icon), **Simple Icons** (cdn.simpleicons.org), the **apps' own websites** (their app icon, e.g. netflix.com/apple-touch-icon.png), **Google's favicon service** (www.google.com/s2/favicons) and **Apple's App Store** (itunes.apple.com), to download app logos, when App logos is on. Only the app's name or website (for example "netflix" or "hotstar.com") is requested.
-
+- **Simple Icons** (cdn.simpleicons.org) and the **apps' own websites** (their home-screen icon, e.g. disneyplus.com/apple-touch-icon.png, or the one their home page names), to download app logos, when App logos is on. Only the app's name or website address is requested.
 - **Google Play purchases** (**Google Play version only**): the app asks the Play Store app on your phone for the prices in your currency and which unlocks your Google account owns. Google handles the payment under its own privacy policy. The app never sees your name, email or card details, and the developer gets only the order records Google Play gives every seller.
 
 ## Voice search
 The microphone is used only while you tap the mic in the Search panel, and it stops when you finish speaking or tap it again. Android's speech recognizer turns speech into text, on the phone where possible (otherwise through your phone's speech service, for example Google's). Mini Remote receives only the text and types it on your TV.
 
-On Android / Google TV, the Assistant screen works like the mic on the TV's own remote: while it listens, your voice is sent over the encrypted connection to your TV, and the TV's Google Assistant handles it. No audio is saved by Mini Remote.
+On Android / Google TV, the Assistant screen works like the mic on the TV's own remote: while it listens, your voice is sent over the encrypted connection to your TV, and the TV's own assistant (Gemini or Google Assistant) handles it under Google's privacy policy. No audio is saved by Mini Remote.
+
+## The iPhone version
+The iPhone app works the same way, with these differences:
+- Pairing keys are kept in the iPhone's Keychain, on that device only. They are never synced or backed up.
+- Quick access items and settings are part of the iPhone's own backup (iCloud or computer), if you have that turned on. TVs and pairing keys are not.
+- App logos come only from the apps' own websites. It doesn't contact Simple Icons or GitHub, and updates come through Apple.
+- Voice search uses Apple's speech recognition, on the iPhone where possible (otherwise through Apple's servers, under Apple's privacy policy).
+- Purchases are optional and go through Apple, with your Apple Account. The app sees only what you've unlocked, never your name or how you paid.
+- It asks for local network, microphone and speech recognition access, each only for the uses above.
 
 ## Older TVs
 Pairing with Samsung, LG and Android / Google TVs is encrypted, and the app refuses a TV whose certificate changes. Roku TVs and LG TVs from before about 2018 only accept unencrypted commands, so someone already on your Wi-Fi could see key presses and text sent to those TVs. Avoid typing passwords on them from any remote app.
