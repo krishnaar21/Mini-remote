@@ -190,6 +190,9 @@ fun AppShell(vm: RemoteVM) {
             else -> connecting = false
         }
     }
+    /** The sheet that sells the app during the trial, opened by the last-day reminder. */
+    var unlock by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.unlockAsk) { if (vm.unlockAsk > 0) unlock = true }
     // CI screenshot runs: open the screen asked for (see Shot).
     LaunchedEffect(Unit) {
         val s = Shot.name ?: return@LaunchedEffect
@@ -229,11 +232,9 @@ fun AppShell(vm: RemoteVM) {
     // The trial ended (or hasn't begun): close everything and let go of the TV. Unlocked: connect.
     val usable = vm.license.usable
     LaunchedEffect(usable) {
-        if (usable) { vm.autoConnect(); vm.remindTrial() }
+        if (usable) { vm.autoConnect(); vm.btResume(); vm.remindTrial() }
         else { sheet = null; more = false; keys = false; apps = false; vm.lock() }
     }
-    var unlock by remember { mutableStateOf(false) }
-    LaunchedEffect(vm.unlockAsk) { if (vm.unlockAsk > 0) unlock = true }
     val tilt = rememberTilt(false) // the flat Material faces have no sheen to tilt
     BackHandler(enabled = !onRemote) { go(Tab.HOME) }
 
