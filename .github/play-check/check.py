@@ -147,7 +147,7 @@ def privacy():
 
 def more():
     """The More sheet, with quick access at its top."""
-    if find("Quick access") is None: press("More", prefix=True)
+    press("More: ", prefix=True)
     return wait("Quick access")
 
 
@@ -157,13 +157,15 @@ def box(n): return [int(x) for x in re.findall(r"\d+", n.get("bounds"))]
 def logos():
     """The two app logos that ship inside the app (shrinking must not drop them)."""
     fresh()
-    for app in ("JioHotstar", "SonyLIV"):
-        under = box(more())[3]
-        # The first empty place: a button with no words on it.
-        spots = [n for n in nodes() if n.get("clickable") == "true" and not n.get("text") and not n.get("content-desc") and box(n)[1] >= under]
-        tap(spots[0]); shot("apps"); scroll_to(app); time.sleep(2)
-        if find("TV channels", "Add channel") is not None: adb("shell", "input", "keyevent", "4"); time.sleep(2)
-    more(); wait("JioHotstar", prefix=True); wait("SonyLIV", prefix=True); time.sleep(2); shot("logos")
+    # With no TV yet, the app opens the TV sheet by itself.
+    if find("Close") is not None: press("Close")
+    under = box(more())[3]
+    # The first empty place: a button with no words on it.
+    spots = [n for n in nodes() if n.get("clickable") == "true" and not n.get("text") and not n.get("content-desc") and box(n)[1] >= under]
+    tap(spots[0]); wait("Add to quick access"); shot("apps")
+    scroll_to("JioHotstar"); scroll_to("SonyLIV"); time.sleep(1); shot("apps-picked")
+    adb("shell", "input", "keyevent", "4"); time.sleep(2)
+    more(); wait("JioHotstar"); wait("SonyLIV"); time.sleep(2); shot("logos")
 
 
 def crashes():
