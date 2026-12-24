@@ -556,19 +556,20 @@ private struct SettingsPage: View {
         let privacy = row("hand.raised", "Privacy & data") { path.append(.privacy) }
         let help = row("questionmark.bubble", "Help & feedback") { open = "support" }
         let log = row("doc.text.magnifyingglass", "Troubleshooting log", trace.recording ? "Recording" : "Off") { open = "log" }
+        let support = row("heart", "Support Mini Remote") { open = "tip" }
         let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {
             VStack(spacing: 18) {
                 if side {
                     pair { SHead(text: "Remote"); remote } _: { SHead(text: "Data & help"); SCard { backup; SLine(); privacy; SLine(); help; SLine(); log } }
                     pair { SHead(text: "TV"); tv } _: { SHead(text: "Look"); look }
-                    SCard { about }.padding(.top, 14)
+                    SCard { support; SLine(); about }.padding(.top, 14)
                 } else {
                     SHead(text: "Remote"); remote
                     SHead(text: "TV"); tv
                     SHead(text: "Look"); look
                     SHead(text: "Data & help")
-                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); about }
+                    SCard { backup; SLine(); privacy; SLine(); help; SLine(); log; SLine(); support; SLine(); about }
                 }
                 Label("No account · nothing leaves your Wi-Fi", systemImage: "lock.shield")
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(T.sub).padding(.top, 18)
@@ -793,6 +794,7 @@ private struct SettingsSheets: View {
                     }
                 }
                 SNote(text: "The file stays on this iPhone until you share it. It has the app and iOS versions, your TVs' brand, name and Wi-Fi address, the keys sent and any errors. Never what you type, pairing codes or passwords.")
+            case "tip": SupportSheet(accent: accent)
             case "backup":
                 SheetTitle(title: "Backup & restore", sub: "Everything in one file.").padding(.top, 28)
                 SCard {
@@ -850,7 +852,8 @@ private struct PrivacyPage: View {
                 InfoBlock("Stored on this phone", "Your TVs' names and addresses and their pairing keys, in the Keychain (this device only, never synced or backed up), plus quick access, channels and settings."); RowDivider()
                 InfoBlock("Network", "Controls only TVs on your home Wi-Fi; public addresses are refused. App logos come from the App Store, the apps' own websites or Google's favicon service; only the app's name or website is asked for."); RowDivider()
                 InfoBlock("Voice", "The mic listens only while Voice mode is on in Search. Speech becomes text on this iPhone where possible (otherwise through Apple's speech service); only the text goes to your TV. No audio is saved."); RowDivider()
-                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos.")
+                InfoBlock("Permissions", "Local network (find and control TVs), microphone and speech recognition (Voice mode, while listening). No location, contacts or photos."); RowDivider()
+                InfoBlock("Tips", "Optional, and paid through Apple with your Apple Account. The app never sees your name or how you paid.")
             }
             .padding(.top, 8)
             WideButton(title: "Forget all TVs", kind: .secondary) { ask = "tvs" }
@@ -873,7 +876,7 @@ private struct LicensesPage: View {
     var body: some View {
         Page {
             Card {
-                InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit: part of iOS.")
+                InfoBlock("Apple frameworks", "SwiftUI, UIKit, Network, Security, CryptoKit, StoreKit: part of iOS.")
             }
             .padding(.top, 8)
             Text("The iOS app uses no third-party code, fonts or images. App logos are not bundled.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)

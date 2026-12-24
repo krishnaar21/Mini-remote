@@ -35,3 +35,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.krishna.miniremote
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # The tips, against Apple's local test store (MiniRemote.storekit): nothing is charged.
+  MiniRemoteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - MiniRemoteTests
+      - path: MiniRemote.storekit
+        buildPhase: resources
+    dependencies:
+      - target: MiniRemote
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.krishna.miniremote.tests
+schemes:
+  MiniRemote:
+    build:
+      targets:
+        MiniRemote: all
+        MiniRemoteTests: [test]
+    run:
+      config: Debug
+      storeKitConfiguration: MiniRemote.storekit
+    test:
+      targets: [MiniRemoteTests]
