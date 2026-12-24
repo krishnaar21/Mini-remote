@@ -215,6 +215,7 @@ fun AppShell(vm: RemoteVM) {
             "settingsheet" -> { Shot.openSetting = "look"; sheet = Page.Settings }
             "settingsheet2" -> { Shot.openSetting = "apps"; sheet = Page.Settings }
             "gestures" -> sheet = Page.Gestures
+            "review" -> { vm.unlocks.preview(0); Shot.openSetting = "review"; sheet = Page.Settings }
             "unlock" -> { vm.unlocks.preview(0); Shot.openSetting = "unlock"; sheet = Page.Settings }
             "unlockplus" -> { vm.unlocks.preview(1); Shot.openSetting = "unlock"; sheet = Page.Settings }
             "lockcontrol" -> { vm.unlocks.preview(0); Shot.openSetting = "control"; sheet = Page.Settings }

@@ -433,7 +433,10 @@ internal fun SettingsPage(vm: RemoteVM, accent: Color, manage: (() -> Unit)?, op
                 "Mini Remote is an independent app, not affiliated with or endorsed by them; it uses the TVs' published or documented remote-control interfaces on your own network.",
                 color = Muted, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp))
             if (openLicenses != null) SetCard { SetRow(Ico.LIST, SetTint.grey, "Licences") { open = null; openLicenses() } }
+            // For Google's app review, which must see the paid features without paying.
+            if (u.sells) SetCard(Modifier.padding(top = 10.dp)) { SetRow(Ico.LOCK, SetTint.grey, "Reviewer access") { open = "review" } }
         }
+        "review" -> ReviewSheet(u) { open = null }
     }
     want?.let { (x, go) -> UnlockSheet(u, accent, x) { want = null; if (u.has(x)) go() } }
 }

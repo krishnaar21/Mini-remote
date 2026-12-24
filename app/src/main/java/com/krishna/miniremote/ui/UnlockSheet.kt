@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +39,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,5 +123,23 @@ private fun TierCard(u: Unlocks, t: Tier, accent: Color, selected: Boolean, onPi
             LineIcon(Ico.CHECK, accent, 18.dp)
             Text("Yours", color = T.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         } else Text(u.price(t) ?: "", color = T.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Where Google's app reviewer types the code from Play Console. */
+@Composable
+internal fun ReviewSheet(u: Unlocks, onClose: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    val go = { if (u.review(code)) onClose() else wrong = true }
+    SetSheet("Reviewer access", "For Google Play's app review. Opens everything until the app closes.", onClose) {
+        Column(Modifier.imePadding().padding(top = 14.dp)) {
+            Field("Code", code, { code = it.take(40); wrong = false }, isError = wrong,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { go() }))
+            if (wrong) Text("That code doesn't match. Check it and try again.", color = T.Ink, fontSize = 14.sp,
+                modifier = Modifier.padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            Btn("Open everything", enabled = code.isNotBlank()) { go() }
+        }
     }
 }
