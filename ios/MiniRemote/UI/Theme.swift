@@ -1,4 +1,6 @@
+import Observation
 import SwiftUI
+import UIKit
 
 extension Color {
     init(hex: UInt32, alpha: Double = 1) {
@@ -28,11 +30,29 @@ enum Palettes {
     static func of(_ k: String) -> Palette { all.first { $0.key == k } ?? dark }
     /** The palette to draw with: Auto becomes Light or Dark as the iPhone is. */
     static func resolve(_ k: String, dark isDark: Bool) -> Palette { k == "auto" || k == "retro" ? (isDark ? dark : light) : of(k) }
+    /** What the system's own parts (title bars, glass buttons, keyboard) are set to. Auto leaves it to the iPhone. */
+    static func style(_ k: String) -> UIUserInterfaceStyle { k == "auto" || k == "retro" ? .unspecified : of(k).light ? .light : .dark }
 }
 
-/** The palette in use. The app's root view is rebuilt when it changes (see ContentView). */
+/** Counts changes of look. A view that reads a colour while drawing depends on it, so it's drawn again after one. */
+@Observable private final class LookChanges {
+    var count = 0
+    static let shared = LookChanges()
+}
+
+/**
+ * The palette in use. The app's root view is rebuilt when it changes (see ContentView). Open sheets
+ * aren't, and SwiftUI skips the parts of them whose own values are the same: those kept the old
+ * colours beside new ones. Reading [p] ties each part to [changed], so none is skipped.
+ */
 enum Look {
-    static var p = Palettes.dark
+    private static var palette = Palettes.dark
+    static var p: Palette {
+        get { _ = LookChanges.shared.count; return palette }
+        set { palette = newValue }
+    }
+    /** Call once the new palette is set, and not while a view is being drawn. */
+    static func changed() { LookChanges.shared.count += 1 }
     /** Depth (Settings › Appearance): keys, dial and trackpad raised with light and shadow. */
     static var depth = false
 }
