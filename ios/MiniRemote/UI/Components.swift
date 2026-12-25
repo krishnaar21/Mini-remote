@@ -136,6 +136,8 @@ struct WideButton: View {
     let title: String
     var kind: Kind = .primary
     var enabled = true
+    /** Raised like the keys, when Depth is on. */
+    var raised = false
     let action: () -> Void
     var body: some View {
         // Disabled: a flat, faded fill and label only, with no shadow or stroke, so no grey rim shows
@@ -144,7 +146,11 @@ struct WideButton: View {
         Button(action: action) {
             Text(title).font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 52)
                 .foregroundStyle((kind == .primary ? Color(hex: 0x111111) : (kind == .danger ? Color(hex: 0xFF8A8A) : T.ink)).opacity(a))
-                .background(RoundedRectangle(cornerRadius: 16).fill((kind == .primary ? Color(hex: 0xE3E3E3) : (kind == .danger ? Color(hex: 0x601410) : T.high)).opacity(a)))
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 16)
+                    let face = shape.fill((kind == .primary ? Color(hex: 0xE3E3E3) : (kind == .danger ? Color(hex: 0x601410) : T.high)).opacity(a))
+                    if raised && enabled { face.depth(shape) } else { face }
+                }
         }
         .disabled(!enabled)
         .padding(.top, 12)

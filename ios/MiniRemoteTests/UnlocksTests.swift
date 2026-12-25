@@ -28,6 +28,15 @@ final class LevelTests: XCTestCase {
         XCTAssertNil(Level.one.toBuy(from: .two)); XCTAssertNil(Level.five.toBuy(from: .five))
     }
 
+    func testTheButtonBuysThePickedLevel() {
+        XCTAssertEqual(Level.chosen(nil, of: [.one, .two, .five]), .one)
+        XCTAssertEqual(Level.chosen(.five, of: [.one, .two, .five]), .five)
+        // Opened from a locked choice, or once the picked one is owned: the first that's left.
+        XCTAssertEqual(Level.chosen(nil, of: [.two, .five]), .two)
+        XCTAssertEqual(Level.chosen(.one, of: [.two, .five]), .two)
+        XCTAssertNil(Level.chosen(.five, of: []))
+    }
+
     func testWhatPurchasesAddUpTo() {
         func level(_ ids: String...) -> Level { .of(owned: Set(ids.map { "com.krishna.miniremote." + $0 })) }
         XCTAssertEqual(level(), .free)
