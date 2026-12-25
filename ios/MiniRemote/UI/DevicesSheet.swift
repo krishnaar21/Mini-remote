@@ -575,7 +575,7 @@ private struct SettingsPage: View {
         // On its own at the top: what can be unlocked, then the version they have.
         let unlock = SCard {
             SRow(symbol: shop.level == .free ? "lock" : "checkmark", title: shop.level == .free ? "Unlock more" : "Mini Remote \(shop.level.title)",
-                 sub: shop.level == .free ? "Trackpad, themes, backup and more" : shop.level == .five ? "Everything is unlocked" : "Your version, and how to upgrade") { open = "tip" }
+                 sub: shop.level == .free ? "Trackpad, themes and backup" : shop.level == .five ? "Everything is unlocked" : "Your version and upgrades") { open = "tip" }
         }
         let about = row("info.circle", "About", version) { open = "about" }
         ScrollView {

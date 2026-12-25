@@ -175,6 +175,16 @@ final class Unlocks: ObservableObject {
         } catch { note = "The payment didn't go through. Try again." }
     }
 
+    #if DEBUG
+    /** Test builds only: forgets the pretend purchase, to see the app as someone new does. TVs and settings stay. */
+    func resetPretend() async {
+        guard pretend, !busy else { return }
+        note = nil
+        UserDefaults.standard.removeObject(forKey: "pretend.level")
+        await refresh()
+    }
+    #endif
+
     /** Bought before, on this or another iPhone with the same Apple Account. */
     func restore() async {
         guard !busy else { return }
@@ -244,6 +254,16 @@ struct SupportSheet: View {
                 }
                 .buttonStyle(Pressable()).disabled(shop.busy)
             }
+            #if DEBUG
+            if shop.pretend && has != .free && what == nil {
+                Button { pick = nil; Task { await shop.resetPretend() } } label: {
+                    Text("Reset test purchase").font(.system(size: 15, weight: .medium)).foregroundStyle(T.sub)
+                        .frame(maxWidth: .infinity).frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Pressable()).disabled(shop.busy).padding(.top, has == .five ? 0 : -12)
+                .accessibilityHint("Test build only. Shows the app as before buying. Your TVs stay.")
+            }
+            #endif
         }
         .task { shop.clearNote(); await shop.load() }
     }
@@ -261,8 +281,8 @@ struct SupportSheet: View {
         if let n = shop.note { return n }
         if shop.state == .unavailable { return "Couldn't reach the App Store. Check your connection and try again." }
         if shop.level == .five { return nil }
-        let parts = [shop.level == .free ? nil : "You pay only the difference.", shop.pretend ? "Test build: nothing is charged." : nil].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
+        if shop.level != .free { return "You pay only the difference." }
+        return shop.pretend ? "Test build: nothing is charged." : nil
     }
 
     private func card(_ l: Level, selected: Bool) -> some View {
