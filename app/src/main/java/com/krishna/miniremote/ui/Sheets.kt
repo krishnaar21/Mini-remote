@@ -200,7 +200,7 @@ fun RemoteSheet(vm: RemoteVM, accent: Color, start: Page, onClose: () -> Unit) {
                 }
                 Page.Gestures -> {
                     Header("Gestures", ::back, back = ::back)
-                    Body { GesturesPage(accent, vm.unlocks.has(com.krishna.miniremote.Paid.TRACKPAD)) }
+                    Body(side = 20.dp) { GesturesPage(accent, vm.unlocks.has(com.krishna.miniremote.Paid.TRACKPAD)) }
                 }
                 Page.News -> {
                     Header("What's new", ::back, back = ::back)

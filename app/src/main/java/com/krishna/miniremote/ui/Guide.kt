@@ -50,7 +50,7 @@ private val ONE = listOf(
 private val TWO = listOf(
     Move(Demo.TWO_UP, "Volume", "Slide two fingers up or down."),
     Move(Demo.TWO_SIDE, "Channel", "Slide two fingers left or right."),
-    Move(Demo.TWO_DOUBLE, "Switch pad", "Double-tap with two fingers: dial ⇄ trackpad."),
+    Move(Demo.TWO_DOUBLE, "Switch pad", "Double-tap with two fingers to swap the dial and trackpad."),
 )
 private val RING = listOf(Move(Demo.RING, "Volume ring", "On the dial, turn a finger around the ring. Clockwise is louder."))
 
