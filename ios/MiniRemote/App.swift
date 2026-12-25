@@ -5,9 +5,8 @@ struct MiniRemoteApp: App {
     @StateObject private var vm = RemoteModel()
     var body: some Scene {
         WindowGroup {
-            // Auto follows the iPhone; the others set light or dark.
             // While a troubleshooting log records, a pill at the top stops it and shares the file.
-            ContentView(vm: vm).overlay(alignment: .top) { LogPill(vm: vm) }.preferredColorScheme(["auto", "retro"].contains(vm.settings.theme) ? nil : (Palettes.of(vm.settings.theme).light ? .light : .dark))
+            ContentView(vm: vm).overlay(alignment: .top) { LogPill(vm: vm) }
         }
     }
 }
@@ -73,9 +72,9 @@ struct ContentView: View {
         return vm.assistant || apps != nil || vm.pairPrompt != nil
     }
     private var themeId: String {
-        let mode: String = scheme == .dark ? "-d" : "-l"
+        let look: String = Palettes.resolve(vm.settings.theme, dark: scheme == .dark).key
         let depth: String = vm.settings.depth ? "-3d" : ""
-        return "\(vm.settings.theme)\(mode)\(depth)-k\(Int(keySize))"
+        return "\(look)\(depth)-k\(Int(keySize))"
     }
     private var assistantShown: Binding<Bool> {
         Binding(get: { vm.assistant }, set: { if !$0 { vm.closeAssistant() } })
@@ -90,7 +89,7 @@ struct ContentView: View {
             T.screen.ignoresSafeArea()
                 // The window behind everything matches too: iOS shows it above the page when a
                 // full-height sheet pushes the page back (see WindowBackground).
-                .background(WindowBackground(color: UIColor(hex: Look.p.screen)))
+                .background(WindowBackground(color: UIColor(hex: Look.p.screen), style: Palettes.style(vm.settings.theme)))
             HomeView(vm: vm, accent: accent, numpad: $numpad, keyPage: $keyPage, keyShowing: $keyShowing, askPower: $askPower, peek: $peek,
                      openDevices: { showDevices = true }, openKeys: { keysVoice = false; showKeys = true },
                      openMore: { showMore = true }, openApps: { pick in apps = pick }, openSleep: { showSleep = true })
@@ -150,6 +149,8 @@ struct ContentView: View {
         // Not on the tour appearing and going: when it's rebuilt, the old one goes after the new one appears.
         .onChange(of: touring, initial: true) { _, on in if on { vm.startDemo() } else { vm.endDemo() } }
         .id(themeId)
+        // An open sheet isn't part of the tree above: it's told, so all of it takes the new colours.
+        .onChange(of: themeId) { _, _ in Look.changed() }
         .fullScreenCover(isPresented: Binding(get: { !vm.settings.onboarded }, set: { _ in })) {
             OnboardingView(accent: accent) { var s = vm.settings; s.onboarded = true; vm.update(s) }
         }
@@ -292,6 +293,12 @@ extension ContentView {
             case "moreapps": var st = vm.settings; st.appsIn = "more"; vm.update(st); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showMore = true }
             case "depthmore": var st = vm.settings; st.depth = true; vm.update(st); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showMore = true }
             case "sleep": showSleep = true
+            // The theme changes with the TV sheet open: every part of it must follow. RETHEME_FROM and RETHEME_TO name the themes.
+            case "retheme":
+                let env = ProcessInfo.processInfo.environment
+                var st = vm.settings; st.theme = env["RETHEME_FROM"] ?? "dark"; vm.update(st)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showDevices = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { var st = vm.settings; st.theme = env["RETHEME_TO"] ?? "auto"; vm.update(st) }
             case "homeicons": showIcons = true
             case "depth": var st = vm.settings; st.depth = true; vm.update(st)
             // An app is playing, then live TV comes on by itself.

@@ -13,6 +13,8 @@ struct DevicesSheet: View {
     @Environment(\.inPanel) private var inPanel
     /** Pages to open straight away (screenshots). */
     var start: [Route] = []
+    /** [start] was used: once only, as the list also appears again when Settings is closed. */
+    @State private var started = false
     @State private var path: [Route] = []
     @State private var stack = 0
     /** How tall each page is (its title bar and content), so the sheet fits the page showing (and grows with it). */
@@ -61,7 +63,11 @@ struct DevicesSheet: View {
         NavigationStack(path: $path) {
             DevicesList(vm: vm, accent: accent, path: $path)
                 .environment(\.pageKey, "root")
-                .onAppear { if path.isEmpty && !start.isEmpty && stack == 0 { path = start } }
+                .onAppear {
+                    guard !started else { return }
+                    started = true
+                    if !start.isEmpty { path = start }
+                }
                 .navigationTitle("Choose a TV").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) { Button(action: openSettings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }

@@ -90,8 +90,8 @@ private struct GestureDemo: View {
 
     private func finger(_ ctx: inout GraphicsContext, _ p: CGPoint, _ r: CGFloat, _ a: CGFloat) {
         guard a > 0 else { return }
-        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r * 1.9, y: p.y - r * 1.9, width: r * 3.8, height: r * 3.8)), with: .color(.white.opacity(0.18 * a)))
-        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.9 * a)))
+        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r * 1.9, y: p.y - r * 1.9, width: r * 3.8, height: r * 3.8)), with: .color(T.ink.opacity(0.18 * a)))
+        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(T.ink.opacity(0.9 * a)))
     }
 
     private func ripple(_ ctx: inout GraphicsContext, _ c: CGPoint, _ w: CGFloat, _ p: CGFloat) {

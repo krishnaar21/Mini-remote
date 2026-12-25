@@ -7,13 +7,25 @@ import UIKit
  * shows the window itself. Left at the system default, that gap is a plain strip that doesn't
  * match the theme; this keeps it the same colour as the page, in every theme and at every point
  * of a drag. It draws nothing itself and takes no touches.
+ *
+ * It also sets the window light or dark. preferredColorScheme did that before, but a sheet that was open
+ * when the theme went from Dark to Auto stayed dark: a white title on a light sheet. Sheets follow their window.
  */
 struct WindowBackground: UIViewRepresentable {
     let color: UIColor
+    let style: UIUserInterfaceStyle
 
     final class Probe: UIView {
         var color: UIColor = .black { didSet { apply() } }
-        override func didMoveToWindow() { super.didMoveToWindow(); apply() }
+        var style: UIUserInterfaceStyle = .unspecified {
+            // After this drawing pass: it changes the colour scheme the views are being drawn with.
+            didSet { if style != oldValue { DispatchQueue.main.async { [weak self] in self?.applyStyle() } } }
+        }
+        override func didMoveToWindow() { super.didMoveToWindow(); apply(); applyStyle() }
+        private func applyStyle() {
+            guard let w = window, w.overrideUserInterfaceStyle != style else { return }
+            w.overrideUserInterfaceStyle = style
+        }
         private func apply() {
             guard let w = window else { return }
             w.backgroundColor = color
@@ -27,10 +39,11 @@ struct WindowBackground: UIViewRepresentable {
         v.isUserInteractionEnabled = false
         v.isHidden = true
         v.color = color
+        v.style = style
         return v
     }
 
-    func updateUIView(_ v: Probe, context: Context) { v.color = color }
+    func updateUIView(_ v: Probe, context: Context) { v.color = color; v.style = style }
 }
 
 extension UIColor {
