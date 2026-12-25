@@ -574,7 +574,7 @@ private struct SettingsPage: View {
         let news = row("sparkles", "What's new") { path.append(.news) }
         // On its own at the top: what can be unlocked, then the version they have.
         let unlock = SCard {
-            SRow(symbol: shop.level == .free ? "lock.open" : "checkmark.seal", title: shop.level == .free ? "Unlock more" : "Mini Remote \(shop.level.title)",
+            SRow(symbol: shop.level == .free ? "lock" : "checkmark", title: shop.level == .free ? "Unlock more" : "Mini Remote \(shop.level.title)",
                  sub: shop.level == .free ? "Trackpad, themes, backup and more" : shop.level == .five ? "Everything is unlocked" : "Your version, and how to upgrade") { open = "tip" }
         }
         let about = row("info.circle", "About", version) { open = "about" }

@@ -14,7 +14,7 @@ private let ONE = [
 private let TWO = [
     Move(demo: .twoUp, title: "Volume", text: "Slide two fingers up or down."),
     Move(demo: .twoSide, title: "Channel", text: "Slide two fingers left or right."),
-    Move(demo: .twoDouble, title: "Switch pad", text: "Double-tap with two fingers: dial ⇄ trackpad."),
+    Move(demo: .twoDouble, title: "Switch pad", text: "Double-tap with two fingers to swap the dial and trackpad."),
 ]
 private let RING = [Move(demo: .ring, title: "Volume ring", text: "On the dial, turn a finger around the ring. Clockwise is louder.")]
 
@@ -43,7 +43,7 @@ struct GesturesPage: View {
                 }
                 Text("The same moves work in every control style. The ring is on the dial only.").font(.system(size: 13)).foregroundStyle(T.muted).padding(.top, 10)
             }
-            .padding(.horizontal, 24).sheetFoot()
+            .padding(.horizontal, 20).sheetFoot()
         }
         .footScroll()
         .background(T.sheet.ignoresSafeArea())
