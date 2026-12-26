@@ -1,0 +1,9 @@
+PASS Roku
+PASS Samsung
+PASS LG
+PASS Android TV
+PASS Unlock sheet
+PASS Reviewer page
+PASS Privacy policy
+PASS App logos
+PASS No crashes

@@ -1,0 +1,6 @@
+Archive:  play-check.apk
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+  3387056  1981-01-01 01:01   classes.dex
+---------                     -------
+  3387056                     1 file

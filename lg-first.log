@@ -1,0 +1,14 @@
+ready
+connect new
+ask ssap://audio/getVolume
+ask ssap://com.webos.service.tvpower/power/getPowerState
+ask ssap://com.webos.service.ime/registerRemoteKeyboard
+ask ssap://audio/getVolume
+ask ssap://com.webos.service.tvpower/power/getPowerState
+ask ssap://com.webos.service.connectionmanager/getinfo
+ask ssap://com.webos.applicationManager/getForegroundAppInfo
+ask ssap://com.webos.applicationManager/getForegroundAppInfo
+ask ssap://com.webos.service.networkinput/getPointerInputSocket
+key type:button name:ENTER
+ask ssap://com.webos.applicationManager/getForegroundAppInfo
+key type:button name:UP

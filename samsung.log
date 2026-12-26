@@ -1,0 +1,4 @@
+connect token
+http GET /api/v2/
+http GET /api/v2/
+key KEY_ENTER

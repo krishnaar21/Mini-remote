@@ -1,0 +1,14 @@
+ready
+http GET /query/device-info
+http GET /query/device-info
+http GET /query/device-info
+http GET /query/device-info
+http GET /query/device-info
+http GET /query/active-app
+http GET /query/active-app
+key /keypress/Select
+http POST /keypress/Select
+http GET /query/active-app
+key /keypress/Up
+http POST /keypress/Up
+http GET /query/active-app
