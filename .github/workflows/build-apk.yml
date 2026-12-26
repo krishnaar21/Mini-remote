@@ -77,6 +77,14 @@ jobs:
           gradle :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/bundle/release/app-release.aab MiniRemote-play.aab
           cp app/build/outputs/apk/release/app-release.apk MiniRemote-release.apk
+      - name: Keep the Play Store bundle with the run
+        # Google Play takes each version number once. Running this workflow by hand gives a fresh number
+        # without needing a code change, and the file to upload is then attached to that run.
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: MiniRemote-play
+          path: MiniRemote-play.aab
+          if-no-files-found: error
       - name: Delete the signing key from the runner
         if: always()
         run: rm -f "$RUNNER_TEMP/mini-remote.jks"
